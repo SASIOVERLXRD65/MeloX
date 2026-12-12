@@ -1,0 +1,70 @@
+name: Build MeloX iOS 1.6.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/melox-ios-1.6.2.yml]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: youshen2/MeloX
+          ref: 0b5ee73a9d0adfc4e35620059c90db033efa0460
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Apply source fix and version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          view = Path('MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift')
+          text = view.read_text()
+          old = '\n'.join((
+              '        lyricIndexByID = Dictionary(',
+              '            uniqueKeysWithValues: lyrics.enumerated().map { index, line in',
+              '                (line.id, index)',
+              '            }',
+              '        )',
+          ))
+          new = old.replace('uniqueKeysWithValues: ', '').replace(
+              '            }\n',
+              '            },\n            uniquingKeysWith: { firstIndex, _ in firstIndex }\n',
+          )
+          assert text.count(old) == 1
+          view.write_text(text.replace(old, new))
+          project = Path('MeloX.xcodeproj/project.pbxproj')
+          text = project.read_text()
+          assert text.count('MARKETING_VERSION = 2.0;') == 6
+          project.write_text(text.replace('MARKETING_VERSION = 2.0;', 'MARKETING_VERSION = 1.6.2;'))
+          PY
+          git diff --check
+      - name: Build and verify unsigned IPA
+        env:
+          MELOX_BUILD_BUNDLE_VARIANT: legacy
+          RELEASE_NOTES_CURRENT_REF: v1.6.1
+          RELEASE_NOTES_PREVIOUS_REF: v1.6.0
+        run: |
+          xcodebuild -version
+          bash build_ios_unsigned.sh
+          cp build/MeloX-iOS-unsigned.ipa build/MeloX-fixed.ipa
+          python3 - <<'PY'
+          import plistlib, zipfile
+          with zipfile.ZipFile('build/MeloX-fixed.ipa') as package:
+              assert package.testzip() is None
+              info = plistlib.loads(package.read('Payload/MeloX.app/Info.plist'))
+              assert info['CFBundleIdentifier'] == 'moye.MeloX'
+              assert info['CFBundleShortVersionString'] == '1.6.2'
+          PY
+          (cd build && shasum -a 256 MeloX-fixed.ipa > MeloX-fixed.ipa.sha256)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MeloX-1.6.2-ios-unsigned
+          path: |
+            build/MeloX-fixed.ipa
+            build/MeloX-fixed.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
