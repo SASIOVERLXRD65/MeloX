@@ -1,0 +1,453 @@
+name: MeloX 1.6.2 focus regression 9110603
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/melox-focus-9110603.yml]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: youshen2/MeloX
+          ref: 0b5ee73a9d0adfc4e35620059c90db033efa0460
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reproduce duplicate keys in original TTML parser
+        run: |
+          xcodebuild -version
+          mkdir -p Tests/Playback
+          cat > Tests/Playback/LyricsFocusRegression.swift <<'SWIFT'
+          import Foundation
+
+          // Stand-ins for network, localization and music catalog. All lyric parsing,
+          // playback position, transition and store code comes from the iOS target.
+          enum L10n {
+              static func string(_ key: String) -> String { key }
+              static func format(_ key: String, _ value: String) -> String { value }
+          }
+          struct Song {
+              struct Item { let name: String }
+              let id: Int
+              let name = "fixture"
+              let artists: [Item] = []
+              let album: Item? = nil
+              let isCloudUpload = false
+              let durationMS = 12000
+          }
+
+          @MainActor final class LyricsService {
+              var waits: [Int: CheckedContinuation<Void, Never>] = [:]
+              func load(for song: LyricsSongMetadata, onUpdate: @MainActor (ResolvedLyrics) -> Void) async throws -> ResolvedLyrics {
+                  await withCheckedContinuation { waits[song.id] = $0 }
+                  let result = ResolvedLyrics(source: .local, quality: .localSynchronized,
+                      lines: [LyricLine(time: 1, text: String(song.id))], isPureMusic: false)
+                  // Deliberately send the callback even after cancellation.
+                  onUpdate(result)
+                  return result
+              }
+              func waitForLoad(_ id: Int) async {
+                  while waits[id] == nil { await Task.yield() }
+              }
+              func finish(_ id: Int) { waits.removeValue(forKey: id)!.resume() }
+          }
+
+          @main struct LyricsFocusRegression {
+              @MainActor static func main() async {
+                  let source = """
+                  <tt><head><agent id="a"/><agent id="b"/></head><body><div>
+                  <p begin="1s" end="3s" agent="a"><span begin="1s" end="2s">echo</span><span role="x-translation">one</span></p>
+                  <p begin="1000ms" end="4s" agent="b">echo<span role="x-translation">two</span></p>
+                  <p begin="5s" end="6s">echo</p>
+                  <p begin="5s" end="7s">other</p>
+                  </div></body></tt>
+                  """
+                  let lines = TTMLLyricParser.parse(source)
+                  let ids = lines.map(\.id)
+                  precondition(lines.map(\.text) == ["echo","echo","echo","other"])
+                  precondition(lines.map(\.time) == [1,1,5,5])
+                  precondition(lines[0].translation == "one" && lines[1].translation == "two")
+                  precondition(lines[0].syllables.count == 1 && lines[1].duration == 3)
+                  precondition(lines[0].agent?.alignment == .normal && lines[1].agent?.alignment == .flipped)
+                  #if BASELINE
+                  precondition(ids[0] == ids[1] && Set(ids).count == 3)
+                  let old = Dictionary(lines.enumerated().map { ($0.element.id, $0.offset) },
+                                       uniquingKeysWith: { first, _ in first })
+                  precondition(old.count == 3 && old[ids[1]] == 0)
+                  print("BASELINE: 4 TTML rows, 3 distinct offset keys, first-index lookup aliases rows 0 and 1")
+                  #else
+                  precondition(Set(ids).count == 4 && TTMLLyricParser.parse(source) == lines)
+                  precondition(ids[0] == LyricLine.fallbackID(time: 1, text: "echo"))
+                  precondition(ids[2] == LyricLine.fallbackID(time: 5, text: "echo"))
+                  precondition(ids[3] == LyricLine.fallbackID(time: 5, text: "other"))
+                  let input = ["x","x","x#2","x","x#3","x#2"].map { LyricLine(id: $0, copying: lines[0]) }
+                  let resolved = LyricLine.indexedForPlayback(input)
+                  precondition(resolved.lines.map(\.id) == ["x","x#4","x#2","x#5","x#3","x#2#2"])
+                  precondition(LyricLine.indexedForPlayback(resolved.lines).lines == resolved.lines)
+                  precondition(LyricLine.indexedForPlayback([]).lines.isEmpty)
+                  let stress = LyricLine.indexedForPlayback(Array(repeating: lines[0], count: 4096))
+                  precondition(stress.indexByID.count == 4096 && stress.lines.count == 4096)
+                  print("PASS: TTML, metadata, reserved IDs, stable reload, empty input, 4096 identical rows")
+                  for parsed in [LyricParser.parseLRC("[00:01.00]echo\n[00:01.00]echo"),
+                                 LyricParser.parseYRC("[1000,500]echo\n[1000,500]echo")] {
+                      precondition(parsed.count == 2 && parsed[0].id != parsed[1].id)
+                      precondition(LyricLine.indexedForPlayback(parsed).lines == parsed)
+                  }
+                  let index = LyricLine.indexedForPlayback(lines).indexByID
+                  for (i,id) in ids.enumerated() {
+                      precondition(index[id] == i)
+                      let following = Dictionary(uniqueKeysWithValues: lines[(i+1)...].map { ($0.id, CGFloat(2)) })
+                      precondition(following.count == lines.count-i-1)
+                  }
+                  for _ in 0..<100 {
+                      for (time,expected) in [(1.5,0),(5.5,3),(1.5,0),(1.5,0),(6.5,3)] {
+                          let p = LyricPlaybackTimeline.position(at: time, in: lines)
+                          precondition(p.highlightedLyricID == ids[expected])
+                          if time == 1.5 { precondition(p.activeLyricIDs == Set(ids.prefix(2))) }
+                      }
+                  }
+                  print("PASS: LRC, YRC, ordered suffix maps, overlapping agents and 500 focus samples")
+                  let carried: [String: CGFloat] = [ids[0]: 4, ids[1]: -3, "stale": 42]
+                  let a = LyricMovementTransition.offsets(for: index, distance: 10, carrying: carried)
+                  let b = LyricMovementTransition.offsets(for: index, distance: -5, carrying: carried)
+                  precondition(ids.map { a[$0]! } == [14,7,10,10] && a.count == 4)
+                  precondition(ids.map { b[$0]! } == [-1,-8,-5,-5] && b.count == 4)
+                  let prepared = LyricMovementTransition(focusID: ids[1], initialOffsetsByID: a)
+                  let rebased = LyricMovementTransition(id: prepared.id, focusID: ids[1], initialOffsetsByID: b)
+                  let config = LyricMovementAnimationConfiguration(delay: 0, duration: 0.4, usesBounce: true, bounce: 0.2)
+                  let anim = Dictionary(uniqueKeysWithValues: ids.map { ($0,config) })
+                  let now = Date()
+                  let started = rebased.starting(with: anim, at: now)
+                  precondition(prepared.canResumePreparation(currentID: rebased.id))
+                  precondition(!prepared.canResumePreparation(currentID: UUID()))
+                  precondition(!prepared.canResumePreparation(currentID: nil))
+                  precondition(started.id == prepared.id && started.animationByID.count == 4)
+                  let sample = started.presentationStates(at: now.addingTimeInterval(0.1))
+                  precondition(sample.count == 4 && sample.values.allSatisfy { $0.offset.isFinite && $0.velocity.isFinite })
+                  precondition(started.presentationStates(at: now.addingTimeInterval(1)).values.allSatisfy { $0.offset == 0 })
+                  let cancelled = Task { @MainActor in prepared.canResumePreparation(currentID: prepared.id) }
+                  cancelled.cancel()
+                  let accepted = await cancelled.value
+                  precondition(!accepted)
+                  print("PASS: preparation, reverse rebase, interruption, spring sampling, settlement, cancellation")
+                  let service = LyricsService()
+                  let store = LyricsStore(service: service)
+                  let first = Task { @MainActor in await store.load(for: Song(id: 1)) }
+                  await service.waitForLoad(1)
+                  let second = Task { @MainActor in await store.load(for: Song(id: 2)) }
+                  await service.waitForLoad(2)
+                  service.finish(2)
+                  await second.value
+                  service.finish(1)
+                  await first.value
+                  precondition(store.songID == 2 && store.lyrics.first?.text == "2" && !store.isLoading)
+                  let last = Task { @MainActor in await store.load(for: Song(id: 3)) }
+                  await service.waitForLoad(3)
+                  last.cancel()
+                  service.finish(3)
+                  await last.value
+                  precondition(store.lyrics.isEmpty && !store.isLoading && store.errorMessage == nil)
+                  print("PASS: late track response and cancelled same-generation callback")
+                  #endif
+              }
+          }
+          SWIFT
+          cat > run-focus-tests.sh <<'RUN'
+          set -euo pipefail
+          core=MeloX/Core/Lyrics
+          sources=(
+            "$core"/{LyricModels,TTMLDocument,TTMLLyricParser,LyricParser,LyricDuetParser,LyricVocalDurationEstimator}.swift
+            "$core"/{LyricPhysicalSpringParameters,LyricFocusCascadePlanner,LyricPlaybackTimeline,LyricSourceModels,LyricsStore}.swift
+            MeloX/Features/Player/Lyrics/Shared/LyricMovementTransition.swift
+            Tests/Playback/LyricsFocusRegression.swift
+          )
+          mkdir -p build
+          xcrun swiftc -parse-as-library -swift-version 5 -O "$@" "${sources[@]}" -o build/lyrics-focus-tests
+          build/lyrics-focus-tests
+          RUN
+          bash run-focus-tests.sh -D BASELINE
+      - name: Apply lyric identity fix and run Swift regression tests
+        run: |
+          git apply - <<'PATCH'
+          diff --git a/MeloX/Core/Lyrics/LyricModels.swift b/MeloX/Core/Lyrics/LyricModels.swift
+          --- a/MeloX/Core/Lyrics/LyricModels.swift
+          +++ b/MeloX/Core/Lyrics/LyricModels.swift
+          @@ -1,4 +1,5 @@
+           import Foundation
+          +import OSLog
+
+           struct LyricSyllable: Identifiable, Hashable, Sendable {
+               let text: String
+          @@ -150,6 +151,43 @@
+                   !syllables.isEmpty
+               }
+
+          +    /// Resolve identity once in document order. A second singer can have
+          +    /// the same text and start time but a different duration or annotation.
+          +    static func indexedForPlayback(
+          +        _ input: [LyricLine]
+          +    ) -> (lines: [LyricLine], indexByID: [String: Int]) {
+          +        var lines = input
+          +        var indexByID = [String: Int](minimumCapacity: input.count)
+          +        var originalIDs: Set<String>?
+          +        var nextNumber: [String: Int] = [:]
+          +        var renamed = 0
+          +        for (index, line) in input.enumerated() {
+          +            let base = line.id
+          +            if indexByID[base] == nil {
+          +                indexByID[base] = index
+          +                continue
+          +            }
+          +
+          +            // Reserve even IDs which appear later in the document.
+          +            if originalIDs == nil { originalIDs = Set(input.map(\.id)) }
+          +            var number = nextNumber[base] ?? 2
+          +            var candidate: String
+          +            repeat {
+          +                candidate = "\(base)#\(number)"
+          +                number += 1
+          +            } while originalIDs?.contains(candidate) == true || indexByID[candidate] != nil
+          +            nextNumber[base] = number
+          +            lines[index] = LyricLine(id: candidate, copying: line)
+          +            indexByID[candidate] = index
+          +            renamed += 1
+          +        }
+          +        if renamed > 0 {
+          +            let logger = Logger(subsystem: "moye.MeloX", category: "LyricsIdentity")
+          +            logger.debug("Assigned independent IDs to \(renamed, privacy: .public) of \(input.count, privacy: .public) lyric rows")
+          +        }
+          +        return (lines, indexByID)
+          +    }
+          +
+               static func fallbackID(
+                   time: TimeInterval,
+                   text: String
+          diff --git a/MeloX/Core/Lyrics/TTMLLyricParser.swift b/MeloX/Core/Lyrics/TTMLLyricParser.swift
+          --- a/MeloX/Core/Lyrics/TTMLLyricParser.swift
+          +++ b/MeloX/Core/Lyrics/TTMLLyricParser.swift
+          @@ -14,7 +14,7 @@
+                       in: root
+                   )
+
+          -        return root.descendants { $0.localName == "p" }
+          +        let lines = root.descendants { $0.localName == "p" }
+                       .compactMap {
+                           parseLine(
+                               $0,
+          @@ -24,6 +24,8 @@
+                           )
+                       }
+                       .sorted { $0.time < $1.time }
+          +        // Playback, cache and geometry must see the same identities.
+          +        return LyricLine.indexedForPlayback(lines).lines
+               }
+
+               private static func parseLine(
+          diff --git a/MeloX/Core/Lyrics/LyricsStore.swift b/MeloX/Core/Lyrics/LyricsStore.swift
+          --- a/MeloX/Core/Lyrics/LyricsStore.swift
+          +++ b/MeloX/Core/Lyrics/LyricsStore.swift
+          @@ -46,7 +46,8 @@
+                       let loaded = try await service.load(
+                           for: LyricsSongMetadata(song: song)
+                       ) { [weak self] update in
+          -                guard let self, generation == self.loadGeneration else {
+          +                guard !Task.isCancelled, let self,
+          +                      generation == self.loadGeneration else {
+                               return
+                           }
+                           self.lyrics = update.lines
+          @@ -66,9 +67,14 @@
+                           : nil
+                       isLoading = false
+                   } catch is CancellationError {
+          +            if generation == loadGeneration { isLoading = false }
+                       return
+                   } catch {
+                       guard generation == loadGeneration else { return }
+          +            guard !Task.isCancelled else {
+          +                isLoading = false
+          +                return
+          +            }
+                       errorMessage = error.localizedDescription
+                       isLoading = false
+                   }
+          diff --git a/MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift b/MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift
+          --- a/MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift
+          +++ b/MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift
+          @@ -1,6 +1,7 @@
+           import SwiftUI
+           import UIKit
+
+          +@MainActor
+           struct AppleMusicLyricsView: View {
+               private typealias RetainedCascadeLyric =
+                   AppleMusicRetainedViewportPlanner.RetainedLyric<LyricLine.ID>
+          @@ -131,6 +132,8 @@
+                   onInterfaceVisibilityChange: ((Bool) -> Void)? = nil,
+                   onInitialFocusPrepared: (() -> Void)? = nil
+               ) {
+          +        let timeline = LyricLine.indexedForPlayback(lyrics)
+          +        let lyrics = timeline.lines
+                   self.lyrics = lyrics
+                   self.errorMessage = errorMessage
+                   self.highlightedLyricID = highlightedLyricID
+          @@ -141,11 +144,7 @@
+                   self.onInterfaceInteraction = onInterfaceInteraction
+                   self.onInterfaceVisibilityChange = onInterfaceVisibilityChange
+                   self.onInitialFocusPrepared = onInitialFocusPrepared
+          -        lyricIndexByID = Dictionary(
+          -            uniqueKeysWithValues: lyrics.enumerated().map { index, line in
+          -                (line.id, index)
+          -            }
+          -        )
+          +        lyricIndexByID = timeline.indexByID
+                   hasSyllableSyncedLyrics = lyrics.contains {
+                       $0.isSyllableSynced
+                   }
+          @@ -958,7 +957,7 @@
+                   viewportHeight: CGFloat,
+                   visibleViewportHeight: CGFloat
+               ) async {
+          -        guard isActive else { return }
+          +        guard isActive, !Task.isCancelled else { return }
+                   let preparesInitialFocus = isPreparingInitialFocus
+                   await cascadeMoveFocus(
+                       to: requestedFocusLyricID,
+          @@ -2186,14 +2185,10 @@
+                           destinationOffsetsByID: destinationOffsets,
+                           viewportHeight: cascadeViewportHeight
+                       )
+          -        let preparedMovementOffsets = Dictionary(
+          -            uniqueKeysWithValues: lyrics.map { line in
+          -                (
+          -                    line.id,
+          -                    expectedMovementDistance
+          -                        + carriedMovementOffsets[line.id, default: 0]
+          -                )
+          -            }
+          +        let preparedMovementOffsets = LyricMovementTransition.offsets(
+          +            for: lyricIndexByID,
+          +            distance: expectedMovementDistance,
+          +            carrying: carriedMovementOffsets
+                   )
+                   var preparedMovementTransition = LyricMovementTransition(
+                       focusID: highlightedLyricID,
+          @@ -2210,8 +2205,10 @@
+                       withTransaction(resetScrollTransaction) {
+                           scrollPositionID = nil
+                       }
+          +            let previousTransitionID = lyricMovementTransition?.id
+                       await Task.yield()
+          -            guard !Task.isCancelled else { return }
+          +            guard !Task.isCancelled,
+          +                  lyricMovementTransition?.id == previousTransitionID else { return }
+                   }
+
+                   var preparationTransaction = Transaction(animation: nil)
+          @@ -2229,7 +2226,9 @@
+                       focusPosition: focusPosition,
+                       initialFrame: nextFocusFrame
+                   )
+          -        guard !Task.isCancelled else { return }
+          +        guard preparedMovementTransition.canResumePreparation(
+          +            currentID: lyricMovementTransition?.id
+          +        ) else { return }
+                   guard let preparedFrame else {
+                       completeCascadeMovement(to: highlightedLyricID)
+                       await ensureFocusAlignment(
+          @@ -2262,14 +2261,10 @@
+                               destinationOffsetsByID: destinationOffsets,
+                               viewportHeight: cascadeViewportHeight
+                           )
+          -            let rebasedOffsets = Dictionary(
+          -                uniqueKeysWithValues: lyrics.map { line in
+          -                    (
+          -                        line.id,
+          -                        actualMovementDistance
+          -                            + carriedMovementOffsets[line.id, default: 0]
+          -                    )
+          -                }
+          +            let rebasedOffsets = LyricMovementTransition.offsets(
+          +                for: lyricIndexByID,
+          +                distance: actualMovementDistance,
+          +                carrying: carriedMovementOffsets
+                       )
+                       let rebasedTransition = LyricMovementTransition(
+                           id: preparedMovementTransition.id,
+          diff --git a/MeloX/Features/Player/Lyrics/Shared/LyricMovementTransition.swift b/MeloX/Features/Player/Lyrics/Shared/LyricMovementTransition.swift
+          --- a/MeloX/Features/Player/Lyrics/Shared/LyricMovementTransition.swift
+          +++ b/MeloX/Features/Player/Lyrics/Shared/LyricMovementTransition.swift
+          @@ -255,6 +255,24 @@
+                   self.startedAt = startedAt
+               }
+
+          +    /// Offset lookup never determines animation order. The view plans
+          +    /// movement from the ordered lines belonging to this same index.
+          +    static func offsets(
+          +        for indexByID: [LyricLine.ID: Int],
+          +        distance: CGFloat,
+          +        carrying previous: [LyricLine.ID: CGFloat]
+          +    ) -> [LyricLine.ID: CGFloat] {
+          +        var offsets = [LyricLine.ID: CGFloat](minimumCapacity: indexByID.count)
+          +        for id in indexByID.keys {
+          +            offsets[id] = distance + previous[id, default: 0]
+          +        }
+          +        return offsets
+          +    }
+          +
+          +    func canResumePreparation(currentID: UUID?) -> Bool {
+          +        !Task.isCancelled && currentID == id
+          +    }
+          +
+               func starting(
+                   with animationByID: [
+                       LyricLine.ID: LyricMovementAnimationConfiguration
+          PATCH
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('MeloX.xcodeproj/project.pbxproj')
+          s = p.read_text()
+          for key, old, new, count in [
+              ('MARKETING_VERSION', '2.0', '1.6.2', 6),
+              ('CURRENT_PROJECT_VERSION', '9110601', '9110603', 4),
+              ('CURRENT_PROJECT_VERSION', '9110401', '9110603', 2),
+          ]:
+              assert s.count(f'{key} = {old};') == count
+              s = s.replace(f'{key} = {old};', f'{key} = {new};')
+          p.write_text(s)
+          PY
+          git diff --check
+          bash run-focus-tests.sh
+      - name: Build and verify iOS release
+        env:
+          MELOX_BUILD_BUNDLE_VARIANT: legacy
+          RELEASE_NOTES_CURRENT_REF: v1.6.1
+          RELEASE_NOTES_PREVIOUS_REF: v1.6.0
+        run: |
+          bash build_ios_unsigned.sh
+          cd build
+          cp MeloX-iOS-unsigned.ipa MeloX-1.6.2-9110603-unsigned.ipa
+          python3 - <<'PY'
+          import plistlib, zipfile
+          with zipfile.ZipFile('MeloX-1.6.2-9110603-unsigned.ipa') as z:
+              assert z.testzip() is None
+              for name in ['Payload/MeloX.app', 'Payload/MeloX.app/PlugIns/MeloXLyricsWidget.appex', 'Payload/MeloX.app/Watch/MeloX Watch App.app']:
+                  plist = plistlib.loads(z.read(name + '/Info.plist'))
+                  print(name, plist['CFBundleIdentifier'], plist['CFBundleShortVersionString'], plist['CFBundleVersion'])
+                  assert plist['CFBundleShortVersionString'] == '1.6.2'
+                  assert plist['CFBundleVersion'] == '9110603'
+                  if name == 'Payload/MeloX.app':
+                      assert plist['CFBundleIdentifier'] == 'moye.MeloX'
+          PY
+          shasum -a 256 MeloX-1.6.2-9110603-unsigned.ipa | tee MeloX-1.6.2-9110603-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MeloX-1.6.2-9110603-unsigned
+          path: |
+            build/MeloX-1.6.2-9110603-unsigned.ipa
+            build/MeloX-1.6.2-9110603-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
