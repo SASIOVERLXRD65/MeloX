@@ -38,6 +38,51 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertEqual(visibleFeatured.map { $0.frame.maxX }.max() ?? 0, gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
+    func testQueueShufflePressAndApply() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch(page: "queue")
+        let shuffle = app.buttons["queue-shuffle"]
+        let cancel = app.buttons["shuffle-cancel"]
+        let apply = app.buttons["shuffle-apply"]
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 20))
+        let initialFrame = shuffle.frame
+        XCTAssertFalse(shuffle.isSelected)
+        shuffle.press(forDuration: 0.75)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(shuffle.isSelected, "A long press must never toggle shuffle on release.")
+
+        shuffle.press(forDuration: 0.75)
+        XCTAssertTrue(app.segmentedControls.firstMatch.waitForExistence(timeout: 3))
+        app.segmentedControls.firstMatch.buttons.element(boundBy: 2).tap()
+        let frequency = app.sliders.firstMatch
+        XCTAssertTrue(frequency.waitForExistence(timeout: 3))
+        frequency.adjust(toNormalizedSliderPosition: 0.85)
+        apply.tap()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(shuffle.isSelected)
+        XCTAssertEqual(shuffle.frame.width, initialFrame.width, accuracy: 1)
+        XCTAssertEqual(shuffle.frame.height, initialFrame.height, accuracy: 1)
+
+        shuffle.tap()
+        XCTAssertFalse(shuffle.isSelected)
+        XCTAssertFalse(apply.exists)
+        shuffle.press(forDuration: 0.75)
+        XCTAssertTrue(apply.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.segmentedControls.firstMatch.buttons.element(boundBy: 2).isSelected)
+        XCTAssertEqual(app.sliders.firstMatch.normalizedSliderPosition, 0.85, accuracy: 0.06)
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
+        shuffle.tap()
+        XCTAssertTrue(shuffle.isSelected)
+        app.buttons["tablet-page-lyrics"].tap()
+        XCTAssertTrue(app.buttons["tablet-page-lyrics"].isSelected)
+        app.buttons["tablet-page-queue"].tap()
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 3))
+        XCTAssertTrue(shuffle.isSelected)
+    }
+
     func testIPadNavigationAndPlayerRotation() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = launch()
