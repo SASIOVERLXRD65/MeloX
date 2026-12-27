@@ -132,6 +132,21 @@ struct PlaybackQueue {
         return order.indices.contains(position + offset) || wraps
     }
 
+    func reshuffledOrder(
+        preferences: ShufflePreferences, history: ShuffleHistory, keepNext: Bool
+    ) -> [Int] {
+        let order = isShuffled ? shuffledOrder : Array(songs.indices)
+        let position = isShuffled ? shuffledPosition : currentIndex
+        let split = min(order.count, position + (keepNext ? 2 : 1))
+        var rng = SystemRandomNumberGenerator()
+        return SmartShuffle.order(
+            songs: songs,
+            prefix: Array(order.prefix(split)),
+            remaining: Array(order.dropFirst(split)),
+            preferences: preferences, history: history, using: &rng
+        )
+    }
+
     mutating func setShuffleOrder(_ order: [Int]?) {
         guard let order, isValidShuffleOrder(order) else {
             isShuffled = false

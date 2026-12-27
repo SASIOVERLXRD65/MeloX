@@ -104,6 +104,9 @@ final class PlayerStore {
 
     private var playbackQueue = PlaybackQueue()
     private let shuffle = CloudShuffle()
+    // Keep the existing cloud behavior until the first explicit selection.
+    private(set) var shufflePreferences: ShufflePreferences?
+    @ObservationIgnored private var shuffleHistory = ShuffleHistory()
 
     var queue: [Song] { playbackQueue.songs }
     var currentIndex: Int { playbackQueue.currentIndex }
@@ -549,7 +552,7 @@ final class PlayerStore {
         if let songs, !songs.isEmpty, isShuffled {
             let index = songs.firstIndex { $0.id == song.id } ?? 0
             do {
-                order = try await shuffle.order(for: songs.map(\.cloudShuffleID), keeping: index, client: api.client)
+                order = try await newShuffleOrder(for: songs, keeping: index)
             } catch is CancellationError { return }
             catch { playbackQueue.setShuffleOrder(nil); updateQueueModeIndicator() }
         }
@@ -659,7 +662,7 @@ final class PlayerStore {
         var order: [Int]?
         if shuffled {
             do {
-                order = try await shuffle.order(for: songs.map(\.cloudShuffleID), client: api.client)
+                order = try await newShuffleOrder(for: songs)
             } catch is CancellationError { return }
             catch {
                 playbackIssue = PlaybackIssue(song: first, error: error)
@@ -1029,6 +1032,7 @@ final class PlayerStore {
                 throw AutoMixAnalysisError
                     .invalidModelOutput
             }
+            shuffleHistory.recordTempo(timeline.bpm, for: songID)
             currentBeatTimeline = timeline
             beatAnalysisStatus = .ready(
                 bpm: timeline.bpm,
@@ -1134,6 +1138,30 @@ final class PlayerStore {
         persistSnapshot()
     }
 
+    private func newShuffleOrder(for songs: [Song], keeping current: Int? = nil) async throws -> [Int] {
+        guard let shufflePreferences else {
+            return try await shuffle.order(
+                for: songs.map(\.cloudShuffleID), keeping: current, client: api.client
+            )
+        }
+        var rng = SystemRandomNumberGenerator()
+        return SmartShuffle.order(
+            songs: songs, prefix: current.map { [$0] } ?? [],
+            remaining: songs.indices.filter { $0 != current },
+            preferences: shufflePreferences, history: shuffleHistory, using: &rng
+        )
+    }
+
+    func applyShufflePreferences(_ preferences: ShufflePreferences) {
+        shuffle.cancel()
+        if isListenTogetherSessionActive { listenTogetherPlayModeTouched = true }
+        shufflePreferences = preferences
+        let order = playbackQueue.reshuffledOrder(
+            preferences: preferences, history: shuffleHistory, keepNext: isAutoMixTransitioning
+        )
+        applyShuffleOrder(order)
+    }
+
     func toggleShuffle() {
         if isListenTogetherSessionActive {
             listenTogetherPlayModeTouched = true
@@ -1147,9 +1175,15 @@ final class PlayerStore {
             return
         }
 
+        if let shufflePreferences {
+            applyShufflePreferences(shufflePreferences)
+            return
+        }
+
         let songs = queue
         let index = currentIndex
         Task {
+            guard shufflePreferences == nil, !isShuffled else { return }
             do {
                 let order = try await shuffle.order(
                     for: songs.map(\.cloudShuffleID),
@@ -1166,11 +1200,13 @@ final class PlayerStore {
     }
 
     private func applyShuffleOrder(_ order: [Int]?) {
-        cancelAutoMixPreparation()
+        let previousNext = upcomingQueueIndices.first
         playbackQueue.setShuffleOrder(order)
+        let nextChanged = previousNext != upcomingQueueIndices.first
+        if nextChanged { cancelAutoMixPreparation() }
         updateQueueModeIndicator(preferred: .shuffle)
         persistSnapshot()
-        prepareAutoMixIfNeeded()
+        if nextChanged { prepareAutoMixIfNeeded() }
     }
 
     func toggleAutoplay() {
@@ -1946,6 +1982,7 @@ final class PlayerStore {
     private func recordCurrentPlaybackStartIfNeeded() {
         guard !hasRecordedCurrentStart, let currentSong else { return }
         hasRecordedCurrentStart = true
+        shuffleHistory.record(currentSong.id)
         if isShuffled { shuffle.remember(currentSong.cloudShuffleID) }
         guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
         historyRecorder.recordRecentPlayback(
