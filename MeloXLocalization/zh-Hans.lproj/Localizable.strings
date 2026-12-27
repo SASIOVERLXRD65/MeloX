@@ -1004,7 +1004,8 @@
 "ui.release_notes.reset.scope" = "重置范围包含播放器、歌词、均衡器、全屏天际歌词、悬浮歌词与文字 PV；账号、歌单和播放记录不会受到影响。";
 "ui.release_notes.empty.invalid_build" = "此构建未包含有效的更新日志。";
 "ui.release_notes.empty.no_public_changes" = "本次没有需要公开展示的更新内容。";
-"ui.release_notes.start" = "开始体验";
+"ui.release_notes.whats_new" = "此版本的新功能";
+"ui.release_notes.start" = "继续使用";
 "ui.legal.pv_tool.noncommercial.title" = "PV Tool 仅限非商业使用";
 "ui.legal.pv_tool.noncommercial.message" = "文字 PV 模板、效果实现及相关衍生内容受 PV Tool 单独的 Non-Commercial License 约束。用于商业产品、付费服务或商业化嵌入前，必须另行取得原作者授权。";
 "ui.legal.pv_tool.view_license" = "查看完整许可与商业授权说明";

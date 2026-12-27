@@ -34,7 +34,8 @@ struct MeloXApp: App {
         }
         #endif
         let releaseNotes = AppReleaseNotesStore(
-            currentVersion: Bundle.main.appReleaseVersion,
+            currentVersion: Bundle.main.appVersion,
+            currentBuild: Bundle.main.appBuildNumber,
             hadCompletedOnboarding: settings.hasCompletedOnboarding,
             currentReleaseNotes: AppReleaseNotesLoader.load()
         )

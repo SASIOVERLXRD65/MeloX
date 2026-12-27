@@ -13,7 +13,7 @@ struct ReleaseNotesView: View {
 
     init(
         releaseNotes: AppReleaseNotes?,
-        currentVersion: String = Bundle.main.appReleaseVersion
+        currentVersion: String = Bundle.main.appVersion
     ) {
         self.releaseNotes = releaseNotes
         self.currentVersion = currentVersion
@@ -22,41 +22,19 @@ struct ReleaseNotesView: View {
     var body: some View {
         Form {
             Section {
-                VStack(spacing: 10) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 44))
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-
-                    Text("MeloX \(displayVersion)")
-                        .font(.title2.bold())
-
-                    Text("ui.release_notes.current_version")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            }
-
-            Section {
-                if !visibleEntries.isEmpty {
-                    ForEach(visibleEntries.indices, id: \.self) { index in
-                        Text(visibleEntries[index])
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if let releaseNotes {
+                    ReleaseHighlights(notes: releaseNotes, version: currentVersion)
+                        .padding(.vertical, 12)
                 } else {
                     ContentUnavailableView(
                         "ui.release_notes.empty.title",
                         systemImage: "doc.text.magnifyingglass",
-                        description: Text(emptyStateDescription)
+                        description: Text("ui.release_notes.empty.invalid_build")
                     )
                 }
-            } header: {
-                Text("ui.release_notes.section.changes")
             } footer: {
                 if let previousVersion = releaseNotes?.displayPreviousVersion {
-                    Text(L10n.format("ui.release_notes.version_range", previousVersion, displayVersion))
+                    Text(L10n.format("ui.release_notes.version_range", previousVersion, currentVersion))
                 }
             }
 
@@ -116,33 +94,11 @@ struct ReleaseNotesView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var displayVersion: String {
-        releaseNotes?.displayVersion
-            ?? AppVersion.displayName(for: currentVersion)
-    }
-
-    private var visibleEntries: [String] {
-        let entries = releaseNotes?.entries ?? []
-        guard !AppFeatureAvailability.downloads else { return entries }
-        let downloadTerms = L10n.values("ui.release_notes.download_terms")
-            .flatMap { $0.split(separator: "|").map(String.init) }
-        return entries.filter { entry in
-            !downloadTerms.contains { entry.localizedCaseInsensitiveContains($0) }
-        }
-    }
-
     private var resetScopeDescription: String {
         if AppFeatureAvailability.downloads {
             return L10n.string("ui.release_notes.reset.scope.downloads")
         }
         return L10n.string("ui.release_notes.reset.scope")
-    }
-
-    private var emptyStateDescription: String {
-        if releaseNotes == nil {
-            return L10n.string("ui.release_notes.empty.invalid_build")
-        }
-        return L10n.string("ui.release_notes.empty.no_public_changes")
     }
 
     private func resetPlayerSettings() {

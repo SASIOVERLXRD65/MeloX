@@ -15,6 +15,7 @@ enum SettingsRoute: Hashable {
     case skylineLyrics
     case floatingLyrics
     case developer
+    case releaseNotes
     case about
 }
 
@@ -165,6 +166,13 @@ enum SettingsCatalog {
                     subtitle: L10n.string("ui.settings.catalog.about.subtitle"),
                     systemImage: "info.circle",
                     keywords: L10n.keywords("ui.settings.catalog.about.keywords")
+                ),
+                SettingsCatalogItem(
+                    route: .releaseNotes,
+                    title: L10n.string("ui.about.release_notes"),
+                    subtitle: L10n.string("ui.release_notes.whats_new"),
+                    systemImage: "sparkles",
+                    keywords: [Bundle.main.appVersion, Bundle.main.appBuildNumber]
                 ),
                 SettingsCatalogItem(
                     route: .developer,

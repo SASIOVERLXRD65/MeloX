@@ -32,7 +32,7 @@ struct AboutView: View {
             }
 
             Section("ui.about.app_info.section") {
-                LabeledContent("ui.about.version", value: releaseVersion)
+                LabeledContent("ui.about.version", value: releaseNotes.currentVersion)
                 LabeledContent("ui.about.build", value: buildNumber)
             }
 
@@ -48,7 +48,7 @@ struct AboutView: View {
 
                         Spacer()
 
-                        Text("MeloX \(releaseVersion)")
+                        Text("MeloX \(releaseNotes.currentVersion)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
+    @Environment(AppReleaseNotesStore.self) private var notes
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerStore.self) private var player
 
@@ -153,6 +154,8 @@ struct SettingsView: View {
             FloatingLyricsSettingsView()
         case .developer:
             DeveloperSettingsView()
+        case .releaseNotes:
+            ReleaseNotesView(releaseNotes: notes.currentReleaseNotes, currentVersion: notes.currentVersion)
         case .about:
             AboutView()
         }

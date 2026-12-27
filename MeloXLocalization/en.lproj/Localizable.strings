@@ -1004,7 +1004,8 @@
 "ui.release_notes.reset.scope" = "The reset covers the player, lyrics, equalizer, full-screen Skyline Lyrics, Floating Lyrics, and Text PV. Accounts, playlists, and listening history are unaffected.";
 "ui.release_notes.empty.invalid_build" = "This build does not include valid release notes.";
 "ui.release_notes.empty.no_public_changes" = "There are no public changes to show in this release.";
-"ui.release_notes.start" = "Get Started";
+"ui.release_notes.whats_new" = "What’s New";
+"ui.release_notes.start" = "Continue";
 "ui.legal.pv_tool.noncommercial.title" = "PV Tool Is for Non-Commercial Use Only";
 "ui.legal.pv_tool.noncommercial.message" = "Text PV templates, effect implementations, and related derivative content are governed by PV Tool’s separate Non-Commercial License. Authorization from the original author is required before use in commercial products, paid services, or commercial integrations.";
 "ui.legal.pv_tool.view_license" = "View Full License & Commercial Authorization Details";

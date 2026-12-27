@@ -65,3 +65,25 @@ private struct AppReleaseNotesMetadata: Decodable {
     let previousVersion: String?
     let localizedEntries: [String: [String]]
 }
+
+/// Plain schema-3 bullets still work. Rich entries use [symbol] **title** detail.
+struct ReleaseHighlight: Equatable {
+    let symbol: String
+    let title: String?
+    let detail: String
+
+    init(_ entry: String) {
+        let parts = entry.components(separatedBy: "**")
+        let prefix = parts[0].trimmingCharacters(in: .whitespaces)
+        if parts.count == 3, prefix.hasPrefix("["), prefix.hasSuffix("]"),
+           prefix.count > 2, !parts[1].isEmpty, !parts[2].isEmpty {
+            symbol = String(prefix.dropFirst().dropLast())
+            title = parts[1]
+            detail = parts[2].trimmingCharacters(in: .whitespaces)
+        } else {
+            symbol = "sparkles"
+            title = nil
+            detail = entry
+        }
+    }
+}
