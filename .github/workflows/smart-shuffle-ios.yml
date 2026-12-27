@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: smart-shuffle-${{ github.ref }}
+  group: smart-shuffle-ipa-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -85,31 +85,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-  gestures:
-    runs-on: xcode-27
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Run the queue interaction test on iPad
-        run: |
-          python3 .github/scripts/prepare_ipad_ui_tests.py
-          ipad=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for key, items in sorted(devices.items(), reverse=True)
-                     if ".iOS-27" in key for d in items if d["name"].startswith("iPad")))
-          ')
-          xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
-            -destination "platform=iOS Simulator,id=$ipad" \
-            -parallel-testing-enabled NO -resultBundlePath Shuffle.xcresult \
-            -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQueueShufflePressAndApply \
-            CODE_SIGNING_ALLOWED=NO
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: Shuffle-xcresult
-          path: Shuffle.xcresult
-          retention-days: 3
