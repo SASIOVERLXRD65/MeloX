@@ -121,6 +121,8 @@ struct ArtistTopSongRow: View {
                 }
             }
 
+            FavoriteSongIndicator(song: song)
+
             Menu {
                 Button {
                     Task { await player.playNext(song) }

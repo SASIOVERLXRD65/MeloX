@@ -169,6 +169,8 @@ private struct PlaylistTrackRow: View {
                 }
             }
 
+            FavoriteSongIndicator(song: song)
+
             if !isSelectingDownloads {
                 Menu {
                     Button {

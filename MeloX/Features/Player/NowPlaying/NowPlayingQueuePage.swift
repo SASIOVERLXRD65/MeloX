@@ -395,6 +395,7 @@ private struct NowPlayingQueueRow: View {
                 }
 
                 Spacer(minLength: 4)
+                FavoriteSongIndicator(song: entry.song)
             }
             .contentShape(.rect)
         }

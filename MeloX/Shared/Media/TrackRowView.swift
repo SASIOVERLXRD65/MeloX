@@ -57,6 +57,7 @@ struct TrackRowView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+            FavoriteSongIndicator(song: song)
         }
         .contentShape(.rect)
         .musicMatchedTransitionSource(for: .song(song))
