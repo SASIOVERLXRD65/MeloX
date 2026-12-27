@@ -1,0 +1,115 @@
+name: MeloX smart shuffle iOS
+on:
+  push:
+    branches: [feature/smart-shuffle]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smart-shuffle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check shuffle, persistence, lyrics and song changes
+        run: |
+          xcodebuild -version
+          python3 Tools/Tests/test_smart_shuffle.py
+          python3 Tools/Tests/test_playback_song_switch.py
+      - name: Build unsigned iOS release from this commit
+        env:
+          MELOX_BUILD_BUNDLE_VARIANT: legacy
+          RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          project = Path("MeloX.xcodeproj/project.pbxproj")
+          source = project.read_text()
+          for key, old, new, count in [
+              ("MARKETING_VERSION", "2.0", "1.6.2", 6),
+              ("CURRENT_PROJECT_VERSION", "9110601", "9110604", 4),
+              ("CURRENT_PROJECT_VERSION", "9110401", "9110604", 2),
+          ]:
+              assert source.count(f"{key} = {old};") == count
+              source = source.replace(f"{key} = {old};", f"{key} = {new};")
+          project.write_text(source)
+          PY
+          bash build_ios_unsigned.sh
+      - name: Verify both IPA variants and record checksums
+        run: |
+          cd build
+          python3 - <<'PY'
+          import json, os, plistlib, zipfile
+          base = "Payload/MeloX.app/"
+          watch = base + "Watch/MeloX Watch App.app/"
+          widget = base + "PlugIns/MeloXLyricsWidget.appex/"
+          for suffix in ("", "-no-watch"):
+              with zipfile.ZipFile(f"MeloX-iOS{suffix}-unsigned.ipa") as ipa:
+                  assert ipa.testzip() is None
+                  revision = json.loads(ipa.read(base + "ReleaseNotes.json"))["sourceRevision"]
+                  assert revision == os.environ["GITHUB_SHA"]
+                  print("Source revision", revision)
+                  bundles = {base: "moye.MeloX", widget: "moye.MeloX.LyricsWidget"}
+                  if not suffix:
+                      bundles[watch] = "moye.MeloX.watchkitapp"
+                  else:
+                      assert not any(name.startswith(base + "Watch/") for name in ipa.namelist())
+                  for path, identifier in bundles.items():
+                      info = plistlib.loads(ipa.read(path + "Info.plist"))
+                      assert info["CFBundleIdentifier"] == identifier
+                      assert info["CFBundleShortVersionString"] == "1.6.2"
+                      assert info["CFBundleVersion"] == "9110604"
+                      executable = ipa.read(path + info["CFBundleExecutable"])
+                      assert len(executable) > 4096
+                      if path == base:
+                          assert executable[:4] == bytes.fromhex("cffaedfe")
+                          assert b"player.shufflePreferences.v1" in executable
+                          assert b"ui.shuffle.title" in executable
+                      print("Verified", identifier, len(executable))
+          PY
+          for suffix in "" "-no-watch"; do
+            file="MeloX-1.6.2-9110604-smart-shuffle${suffix}-unsigned.ipa"
+            mv "MeloX-iOS${suffix}-unsigned.ipa" "$file"
+            shasum -a 256 "$file" | tee "$file.sha256"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MeloX-smart-shuffle-9110604
+          path: build/MeloX-1.6.2-9110604-*.ipa*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  gestures:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the queue interaction test on iPad
+        run: |
+          python3 .github/scripts/prepare_ipad_ui_tests.py
+          ipad=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for key, items in sorted(devices.items(), reverse=True)
+                     if ".iOS-27" in key for d in items if d["name"].startswith("iPad")))
+          ')
+          xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
+            -destination "platform=iOS Simulator,id=$ipad" \
+            -parallel-testing-enabled NO -resultBundlePath Shuffle.xcresult \
+            -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQueueShufflePressAndApply \
+            CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: Shuffle-xcresult
+          path: Shuffle.xcresult
+          retention-days: 3
