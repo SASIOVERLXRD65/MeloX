@@ -49,11 +49,36 @@ jobs:
           assert expected >= 9 and summary["passedTests"] == expected, summary
           assert summary["skippedTests"] == summary["failedTests"] == 0, summary
           PY
-          data=$(xcrun simctl get_app_container "$ipad" azki.moye.MeloX data)
-          python3 - "$data/Library/Preferences/azki.moye.MeloX.plist" <<'PY'
-          import json, plistlib, sys
+          # Xcode may disconnect from CoreSimulator as it finishes testing.
+          # Use the device that actually ran the suite, even after a shutdown.
+          python3 - <<'PY'
+          import json, plistlib, subprocess, time
           from pathlib import Path
-          settings = plistlib.loads(Path(sys.argv[1]).read_bytes())
+          summary = json.loads(Path("summary.json").read_text())
+          device = summary["devicesAndConfigurations"][0]["device"]["deviceId"]
+          bundle = "azki.moye.MeloX"
+          preferences = f"Library/Preferences/{bundle}.plist"
+          containers = Path.home() / "Library/Developer/CoreSimulator/Devices" / device / "data/Containers/Data/Application"
+          for attempt in range(5):
+              files = list(containers.glob(f"*/{preferences}"))
+              if len(files) == 1:
+                  path = files[0]
+              else:
+                  query = subprocess.run(["xcrun", "simctl", "get_app_container", device, bundle, "data"],
+                                         capture_output=True, text=True)
+                  if query.returncode:
+                      print(query.stderr)
+                      time.sleep(3)
+                      continue
+                  path = Path(query.stdout.strip()) / preferences
+              if path.is_file():
+                  settings = plistlib.loads(path.read_bytes())
+                  if "player.shufflePreferences.v1" in settings:
+                      print("Verified simulator preferences at", path)
+                      break
+              time.sleep(3)
+          else:
+              raise RuntimeError(f"Missing shuffle preferences on simulator {device}")
           saved = json.loads(settings["player.shufflePreferences.v1"])
           print("Saved pad coordinates after reopening:", saved)
           assert saved["strategy"] == "custom"
