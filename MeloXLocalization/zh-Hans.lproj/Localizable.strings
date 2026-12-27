@@ -2285,3 +2285,10 @@
 "ui.desktop.artist.all_albums" = "全部专辑";
 "ui.desktop.artist.all_songs" = "全部歌曲";
 "ui.desktop.artist.catalog_empty" = "暂无可显示的作品";
+
+"ui.output.title" = "耳机与音频输出";
+"ui.output.none" = "当前没有音频输出";
+"ui.output.current" = "当前输出";
+"ui.output.select" = "选择播放设备";
+"ui.output.airpods" = "AirPods 系统设置";
+"ui.output.guidance" = "佩戴兼容的 AirPods 后，在控制中心长按音量条，可切换聆听模式或调整对话感知。在「设置」中轻点 AirPods 名称，可调整自适应音频和个性化音量。可用选项因机型和固件而异。";

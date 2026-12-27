@@ -2285,3 +2285,10 @@
 "ui.desktop.artist.all_albums" = "All Albums";
 "ui.desktop.artist.all_songs" = "All Songs";
 "ui.desktop.artist.catalog_empty" = "No releases available";
+
+"ui.output.title" = "Headphones & Audio Output";
+"ui.output.none" = "No active audio output";
+"ui.output.current" = "Current Output";
+"ui.output.select" = "Choose Playback Device";
+"ui.output.airpods" = "AirPods System Settings";
+"ui.output.guidance" = "While wearing compatible AirPods, touch and hold the volume control in Control Center for listening modes and Conversation Awareness. Tap your AirPods in Settings for Adaptive Audio and Personalized Volume. Options vary by model and firmware.";

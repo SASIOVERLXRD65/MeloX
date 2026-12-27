@@ -32,6 +32,10 @@ struct NowPlayingSongActions: View {
                 ListenTogetherView()
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+            case .output:
+                PlaybackOutputSheet()
+                    .presentationDetents([.height(510), .large])
+                    .presentationDragIndicator(.visible)
             case .sleepTimer:
                 PlaybackSleepTimerSheet()
                     .presentationDetents([.medium])
@@ -67,6 +71,13 @@ struct NowPlayingSongActions: View {
     private var songMenu: some View {
         Menu {
             lyricsSourceMenu
+
+            Button {
+                presentedSheet = .output
+            } label: {
+                Label("ui.output.title", systemImage: "headphones")
+            }
+            .accessibilityIdentifier("playback-output-open")
 
             Divider()
             Button {
@@ -252,6 +263,7 @@ private enum NowPlayingSongSheet: Identifiable {
     case comments(Song)
     case songWiki(Song)
     case listenTogether
+    case output
     case sleepTimer
     case beatNetDebug
     var id: String {
@@ -264,6 +276,8 @@ private enum NowPlayingSongSheet: Identifiable {
             "song-wiki-\(song.id)"
         case .listenTogether:
             "listen-together"
+        case .output:
+            "output"
         case .sleepTimer:
             "sleep-timer"
         case .beatNetDebug:
