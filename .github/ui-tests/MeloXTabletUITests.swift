@@ -38,6 +38,43 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertEqual(visibleFeatured.map { $0.frame.maxX }.max() ?? 0, gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
+    func testPlaybackOutputPanel() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launch(page: "queue")
+        let more = app.buttons["now-playing-more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        more.tap()
+        let output = app.descendants(matching: .any)["playback-output-open"].firstMatch
+        XCTAssertTrue(output.waitForExistence(timeout: 5))
+        output.tap()
+        let name = app.staticTexts["playback-output-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertFalse(name.label.isEmpty)
+        capture("system-output", app: app)
+    }
+
+    func testVersionNotesOnceAfterUpgrade() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        // Use normal launch, since the design preview suppresses launch dialogs.
+        let app = XCUIApplication()
+        app.launchArguments = ["-melox.hasCompletedOnboarding", "YES",
+                               "-checksUpdatesOnLaunch", "NO",
+                               "-appReleaseNotes.lastPresentedVersion", "0.0.1"]
+        app.launch()
+        let next = app.buttons["release-notes-continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20))
+        capture("offline-notes", app: app)
+        next.tap()
+        XCTAssertTrue(next.waitForNonExistence(timeout: 5))
+        let account = app.buttons["tablet-sidebar-account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        XCTAssertFalse(next.waitForExistence(timeout: 3))
+        XCTAssertTrue(account.isHittable)
+    }
+
     func testQueueShufflePressAndApply() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch(page: "queue")

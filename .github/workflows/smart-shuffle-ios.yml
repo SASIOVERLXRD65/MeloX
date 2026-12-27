@@ -1,11 +1,7 @@
-name: MeloX smart shuffle iOS
+name: MeloX pre-audio iOS checks and test IPA
 on:
   push:
-    branches: [feature/smart-shuffle]
-    paths-ignore:
-      - '.github/ui-tests/**'
-      - '.github/workflows/smart-shuffle-ipad.yml'
-      - '.github/workflows/smart-shuffle-ios.yml'
+    branches: [dev/pre-audio-controls]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,23 +10,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  simulator:
+    uses: ./.github/workflows/smart-shuffle-ipad.yml
+
+  regression:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run Swift and Python regressions
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          git diff --check 8b75caf0a48444e435e2b4c9b097a423cd69923b HEAD
+          plutil -lint -- MeloXLocalization/*.lproj/Localizable.strings
+          bash .github/scripts/pre_audio_checks.sh 2>&1 | tee regressions.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Regression-log-${{ github.run_attempt }}
+          path: regressions.log
+          retention-days: 14
+
   ipa:
+    needs: [simulator, regression]
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check shuffle, persistence, lyrics and song changes
-        run: |
-          xcodebuild -version
-          python3 Tools/Tests/test_smart_shuffle.py
-          python3 Tools/Tests/test_playback_song_switch.py
       - name: Build unsigned iOS release from this commit
         env:
           MELOX_BUILD_BUNDLE_VARIANT: legacy
           RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}
         run: |
+          set -euo pipefail
+          cp Tests/Updates/StageNotes.md RELEASE_NOTES.md
           python3 - <<'PY'
           from pathlib import Path
           project = Path("MeloX.xcodeproj/project.pbxproj")
@@ -44,9 +63,11 @@ jobs:
               source = source.replace(f"{key} = {old};", f"{key} = {new};")
           project.write_text(source)
           PY
-          bash build_ios_unsigned.sh
+          bash build_ios_unsigned.sh 2>&1 | tee build.log
       - name: Verify both IPA variants and record checksums
         run: |
+          set -euo pipefail
+          python3 .github/scripts/check_ipa_binaries.py build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee binaries.log
           cd build
           python3 - <<'PY'
           import json, os, plistlib, zipfile
@@ -56,7 +77,10 @@ jobs:
           for suffix in ("", "-no-watch"):
               with zipfile.ZipFile(f"MeloX-iOS{suffix}-unsigned.ipa") as ipa:
                   assert ipa.testzip() is None
-                  revision = json.loads(ipa.read(base + "ReleaseNotes.json"))["sourceRevision"]
+                  notes = json.loads(ipa.read(base + "ReleaseNotes.json"))
+                  assert notes["version"] == "1.6.4"  # 91-prefixed build metadata
+                  assert notes["localizedEntries"]["en"][0].startswith("[star.fill]")
+                  revision = notes["sourceRevision"]
                   assert revision == os.environ["GITHUB_SHA"]
                   print("Source revision", revision)
                   bundles = {base: "moye.MeloX", widget: "moye.MeloX.LyricsWidget"}
@@ -78,14 +102,23 @@ jobs:
                       print("Verified", identifier, len(executable))
           PY
           for suffix in "" "-no-watch"; do
-            file="MeloX-1.6.2-9110604-smart-shuffle${suffix}-unsigned.ipa"
+            file="MeloX-1.6.2-9110604-pre-audio${suffix}-unsigned.ipa"
             mv "MeloX-iOS${suffix}-unsigned.ipa" "$file"
             shasum -a 256 "$file" | tee "$file.sha256"
           done
       - uses: actions/upload-artifact@v7
         with:
-          name: MeloX-smart-shuffle-9110604
+          name: MeloX-pre-audio-9110604-${{ github.run_attempt }}
           path: build/MeloX-1.6.2-9110604-*.ipa*
           if-no-files-found: error
           compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: IPA-logs-${{ github.run_attempt }}
+          path: |
+            build.log
+            binaries.log
           retention-days: 14

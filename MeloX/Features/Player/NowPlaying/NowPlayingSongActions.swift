@@ -234,6 +234,7 @@ struct NowPlayingSongActions: View {
         .tint(.white)
         .menuOrder(.fixed)
         .accessibilityLabel("ui.common.more")
+        .accessibilityIdentifier("now-playing-more")
     }
 
     private var lyricsSourceMenu: some View {
