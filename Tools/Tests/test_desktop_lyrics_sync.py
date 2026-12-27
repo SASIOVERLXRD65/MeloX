@@ -28,6 +28,7 @@ struct LyricsSongMetadata {
 struct ResolvedLyrics {
     let lines: [LyricLine]
     let source: LyricSource
+    var plainText: String? = nil
 }
 enum L10n {
     static func string(_ key: String) -> String { key }
@@ -67,7 +68,8 @@ enum L10n {
         }
         let result = ResolvedLyrics(
             lines: [LyricLine(text: "\(song.id):\(preference.rawValue)")],
-            source: preference == .amll ? .amll : .netease
+            source: preference == .amll ? .amll : .netease,
+            plainText: "plain-\(song.id)-\(preference.rawValue)"
         )
         onUpdate(result)
         completedRequests.append(song.id)
@@ -105,7 +107,7 @@ enum L10n {
         try await waitUntil("Next song did not start loading") {
             service.pendingLoad != nil
         }
-        precondition(lyrics.songID == 2 && lyrics.lyrics.isEmpty)
+        precondition(lyrics.songID == 2 && lyrics.lyrics.isEmpty && lyrics.plainText == nil)
 
         player.currentSong = Song(id: 3)
         try await waitUntil("Rapid song switch did not publish current lyrics") {
@@ -117,6 +119,7 @@ enum L10n {
             service.completedRequests.contains(2)
         }
         precondition(lyrics.songID == 3)
+        precondition(lyrics.plainText == "plain-3-automatic")
         precondition(lyrics.lyrics.map(\.text) == ["3:automatic"])
         precondition(player.publishedLyrics == ["3:automatic"])
 
@@ -125,10 +128,11 @@ enum L10n {
             player.publishedLyrics == ["3:amll"]
         }
         precondition(service.requests == [1, 2, 3, 3])
+        precondition(lyrics.plainText == "plain-3-amll")
 
         player.currentSong = nil
         try await waitUntil("Clearing the current song left stale lyrics") {
-            lyrics.songID == nil && lyrics.lyrics.isEmpty
+            lyrics.songID == nil && lyrics.lyrics.isEmpty && lyrics.plainText == nil
         }
         withExtendedLifetime(synchronizer) {}
         print("PASS: window-independent loading, rapid switching, stale response rejection, source changes, and clearing")
