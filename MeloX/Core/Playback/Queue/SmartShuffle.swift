@@ -1,7 +1,7 @@
 import Foundation
 
-struct ShufflePreferences: Equatable {
-    enum Strategy: String, CaseIterable {
+struct ShufflePreferences: Equatable, Codable {
+    enum Strategy: String, CaseIterable, Codable {
         case pure, balanced, custom
     }
 
@@ -16,6 +16,10 @@ struct ShufflePreferences: Equatable {
 struct ShuffleHistory {
     private(set) var starts: [Int] = []
     private(set) var tempos: [Int: Double] = [:]
+
+    init(starts: [Int] = []) {
+        self.starts = Array(starts.suffix(512))
+    }
 
     mutating func record(_ id: Int) {
         guard id != 0 else { return }

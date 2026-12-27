@@ -288,7 +288,10 @@ final class PlayerStore {
         self.api = api
         self.settings = settings
         self.downloads = downloads
-        self.persistence = persistence ?? PlaybackPersistence()
+        let storage = persistence ?? PlaybackPersistence()
+        self.persistence = storage
+        shufflePreferences = storage.loadShufflePreferences()
+        shuffleHistory = storage.loadShuffleHistory()
         historyRecorder = PlaybackHistoryRecorder(
             api: api,
             settings: settings,
@@ -1155,7 +1158,11 @@ final class PlayerStore {
     func applyShufflePreferences(_ preferences: ShufflePreferences) {
         shuffle.cancel()
         if isListenTogetherSessionActive { listenTogetherPlayModeTouched = true }
-        shufflePreferences = preferences
+        if shufflePreferences != preferences {
+            shufflePreferences = preferences
+            persistence.saveShufflePreferences(preferences)
+            persistence.saveShuffleHistory(shuffleHistory)
+        }
         let order = playbackQueue.reshuffledOrder(
             preferences: preferences, history: shuffleHistory, keepNext: isAutoMixTransitioning
         )
@@ -1983,6 +1990,7 @@ final class PlayerStore {
         guard !hasRecordedCurrentStart, let currentSong else { return }
         hasRecordedCurrentStart = true
         shuffleHistory.record(currentSong.id)
+        if shufflePreferences != nil { persistence.saveShuffleHistory(shuffleHistory) }
         if isShuffled { shuffle.remember(currentSong.cloudShuffleID) }
         guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
         historyRecorder.recordRecentPlayback(
