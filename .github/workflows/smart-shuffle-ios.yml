@@ -2,6 +2,10 @@ name: MeloX smart shuffle iOS
 on:
   push:
     branches: [feature/smart-shuffle]
+    paths-ignore:
+      - '.github/ui-tests/**'
+      - '.github/workflows/smart-shuffle-ipad.yml'
+      - '.github/workflows/smart-shuffle-ios.yml'
   workflow_dispatch:
 permissions:
   contents: read

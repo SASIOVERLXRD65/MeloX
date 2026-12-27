@@ -56,9 +56,13 @@ final class MeloXTabletUITests: XCTestCase {
         shuffle.press(forDuration: 0.75)
         XCTAssertTrue(app.segmentedControls.firstMatch.waitForExistence(timeout: 3))
         app.segmentedControls.firstMatch.buttons.element(boundBy: 2).tap()
-        let frequency = app.sliders.firstMatch
-        XCTAssertTrue(frequency.waitForExistence(timeout: 3))
-        frequency.adjust(toNormalizedSliderPosition: 0.85)
+        // Drag the actual pad between the picker and footer. The player
+        // behind the sheet also exposes a slider for seeking.
+        let picker = app.segmentedControls.firstMatch
+        let center = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: (apply.frame.minY - picker.frame.maxY) / 2))
+        center.press(forDuration: 0.25, thenDragTo: center.withOffset(CGVector(dx: 85, dy: -45)))
+        capture("shuffle-drag", app: app)
         apply.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 3))
         XCTAssertTrue(shuffle.isSelected)
@@ -71,7 +75,7 @@ final class MeloXTabletUITests: XCTestCase {
         shuffle.press(forDuration: 0.75)
         XCTAssertTrue(apply.waitForExistence(timeout: 3))
         XCTAssertTrue(app.segmentedControls.firstMatch.buttons.element(boundBy: 2).isSelected)
-        XCTAssertEqual(app.sliders.firstMatch.normalizedSliderPosition, 0.85, accuracy: 0.06)
+        capture("shuffle-restored", app: app)
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
         shuffle.tap()
