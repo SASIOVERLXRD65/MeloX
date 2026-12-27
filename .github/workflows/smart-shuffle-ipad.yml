@@ -19,7 +19,7 @@ concurrency:
 jobs:
   gestures:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
         with:
@@ -73,6 +73,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: Shuffle-xcresult
+          name: Shuffle-xcresult-${{ github.run_attempt }}
           path: Shuffle.xcresult
           retention-days: 14

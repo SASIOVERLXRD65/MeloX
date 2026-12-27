@@ -17,25 +17,31 @@ final class MeloXTabletUITests: XCTestCase {
         add(attachment)
     }
 
-    private func assertExploreRowsAlign(app: XCUIApplication) {
-        let firstGrid = app.descendants(matching: .any)["explore-grid-902004"].firstMatch
-        let secondGrid = app.descendants(matching: .any)["explore-grid-902005"].firstMatch
-        XCTAssertTrue(firstGrid.exists && secondGrid.exists)
-        XCTAssertEqual(firstGrid.frame.minY, secondGrid.frame.minY, accuracy: 1.5, "Short and long playlist titles must leave covers aligned at the top.")
-        let gridElements = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-grid-"))
-            .allElementsBoundByIndex
-            .filter { abs($0.frame.minY - firstGrid.frame.minY) < 1.5 }
-        let featuredElements = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-featured-"))
-            .allElementsBoundByIndex
-        let gridRight = gridElements.map { $0.frame.maxX }.max() ?? 0
-        let visibleFeatured = featuredElements.filter {
-            $0.frame.minX >= firstGrid.frame.minX - 1.5 && $0.frame.maxX <= gridRight + 1.5
+    private func assertExploreRowsAlign(app: XCUIApplication) throws {
+        // Resolve all frames in one accessibility snapshot. Re-querying XCUIElement.frame
+        // for every comparison repeatedly traverses the lazy grid on the simulator.
+        var frames: [String: CGRect] = [:]
+        var pending = [try app.snapshot()]
+        while let node = pending.popLast() {
+            let id = node.identifier
+            if id.hasPrefix("explore-grid-") || id.hasPrefix("explore-featured-") {
+                frames[id] = node.frame
+            } else {
+                pending.append(contentsOf: node.children)
+            }
         }
+        let firstGrid = try XCTUnwrap(frames["explore-grid-902004"])
+        let secondGrid = try XCTUnwrap(frames["explore-grid-902005"])
+        XCTAssertEqual(firstGrid.minY, secondGrid.minY, accuracy: 1.5, "Short and long playlist titles must leave covers aligned at the top.")
+        let gridRow = frames.filter { $0.key.hasPrefix("explore-grid-") && abs($0.value.minY - firstGrid.minY) < 1.5 }
+        let gridRight = try XCTUnwrap(gridRow.values.map(\.maxX).max())
+        let visibleFeatured = frames.filter {
+            $0.key.hasPrefix("explore-featured-") &&
+                $0.value.minX >= firstGrid.minX - 1.5 && $0.value.maxX <= gridRight + 1.5
+        }.values
         XCTAssertGreaterThan(visibleFeatured.count, 1)
-        XCTAssertEqual(visibleFeatured.map { $0.frame.minX }.min() ?? 0, firstGrid.frame.minX, accuracy: 1.5)
-        XCTAssertEqual(visibleFeatured.map { $0.frame.maxX }.max() ?? 0, gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
+        XCTAssertEqual(try XCTUnwrap(visibleFeatured.map(\.minX).min()), firstGrid.minX, accuracy: 1.5)
+        XCTAssertEqual(try XCTUnwrap(visibleFeatured.map(\.maxX).max()), gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
     func testPlaybackOutputPanel() {
@@ -242,7 +248,7 @@ final class MeloXTabletUITests: XCTestCase {
         capture("ipad-portrait-toplist", app: app)
     }
 
-    func testExploreFeaturedShelfLeavesRoomForMorePlaylists() {
+    func testExploreFeaturedShelfLeavesRoomForMorePlaylists() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = launch()
         let discover = app.cells["safari"].firstMatch
@@ -256,7 +262,7 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertLessThanOrEqual(featured.frame.height, 390)
         XCTAssertTrue(nextFeatured.isHittable, "The iPad should display a row of feature cards.")
         XCTAssertTrue(gridCard.isHittable, "The next section must remain visible without scrolling past the feature.")
-        assertExploreRowsAlign(app: app)
+        try assertExploreRowsAlign(app: app)
         Thread.sleep(forTimeInterval: 2)
         capture("ipad-landscape-discover", app: app)
 
@@ -264,7 +270,7 @@ final class MeloXTabletUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertLessThanOrEqual(featured.frame.height, 390)
         XCTAssertTrue(gridCard.isHittable)
-        assertExploreRowsAlign(app: app)
+        try assertExploreRowsAlign(app: app)
         capture("ipad-portrait-discover", app: app)
     }
 }
