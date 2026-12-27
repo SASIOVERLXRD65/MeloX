@@ -99,6 +99,12 @@ final class LibraryStore {
         favoriteSongIDSet.contains(song.id)
     }
 
+    func showsFavoriteIndicator(for song: Song) -> Bool {
+        guard song.id > 0, !song.isPodcastProgram, contains(song: song) else { return false }
+        // A row can outlive its account while the replacement library is loading.
+        return hasCurrentFavoriteStatus || (favoriteStatusCookie == nil && isLoggedIn)
+    }
+
     func contains(playlist: Playlist) -> Bool {
         favoritePlaylists.contains { $0.id == playlist.id }
     }

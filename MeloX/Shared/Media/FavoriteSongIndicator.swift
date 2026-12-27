@@ -7,7 +7,7 @@ struct FavoriteSongIndicator: View {
     let song: Song
 
     var body: some View {
-        let liked = song.id > 0 && !song.isPodcastProgram && library.contains(song: song)
+        let liked = library.showsFavoriteIndicator(for: song)
         Image(systemName: "star.fill")
             .font(.system(size: 13))
             .foregroundStyle(Color.secondary)
