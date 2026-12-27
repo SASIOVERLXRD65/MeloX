@@ -243,18 +243,29 @@ struct NowPlayingQueuePage: View {
 private struct NowPlayingQueueModeControls: View {
     @Environment(PlayerStore.self) private var player
 
+    @State private var showsShufflePreferences = false
+
     var body: some View {
         HStack(spacing: 14) {
-            modeButton(
-                systemImage: "shuffle",
-                isSelected: player.isShuffled,
-                isEnabled: true,
-                accessibilityLabel:
-                    player.isShuffled
-                        ? L10n.string("ui.player.shuffle_off")
-                        : L10n.string("ui.player.shuffle_on"),
-                action: toggleShuffle
-            )
+            Button(action: toggleShuffle) {
+                modeLabel(systemImage: "shuffle", isSelected: player.isShuffled)
+            }
+            .buttonStyle(ShufflePressStyle { showsShufflePreferences = true })
+            .accessibilityLabel(player.isShuffled
+                ? L10n.string("ui.player.shuffle_off")
+                : L10n.string("ui.player.shuffle_on"))
+            .accessibilityAddTraits(player.isShuffled ? .isSelected : [])
+            .accessibilityIdentifier("queue-shuffle")
+            .accessibilityHint(L10n.string("ui.shuffle.hint"))
+            .accessibilityAction(named: L10n.string("ui.shuffle.title")) {
+                showsShufflePreferences = true
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: showsShufflePreferences) { _, showing in
+                showing
+            }
+            .sheet(isPresented: $showsShufflePreferences) {
+                ShufflePreferencesSheet(preferences: player.shufflePreferences ?? .init())
+            }
 
             modeButton(
                 systemImage: player.repeatMode.systemImage,
@@ -297,23 +308,7 @@ private struct NowPlayingQueueModeControls: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .contentTransition(
-                    .symbolEffect(.replace.downUp.wholeSymbol)
-                )
-                .font(.title3.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .foregroundStyle(
-                    isSelected
-                        ? .black.opacity(0.62)
-                        : .white.opacity(0.86)
-                )
-                .background(
-                    .white.opacity(isSelected ? 0.7 : 0.12),
-                    in: .rect(cornerRadius: 22)
-                )
-                .contentShape(.rect(cornerRadius: 22))
+            modeLabel(systemImage: systemImage, isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -324,6 +319,29 @@ private struct NowPlayingQueueModeControls: View {
                 : L10n.string("ui.listen_together.playback_mode_managed")
         )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func modeLabel(systemImage: String, isSelected: Bool) -> some View {
+        Image(systemName: systemImage)
+            .contentTransition(.symbolEffect(.replace.downUp.wholeSymbol))
+            .font(.title3.weight(.semibold))
+            .overlay(alignment: .topTrailing) {
+                if systemImage == "shuffle", isSelected,
+                   let strategy = player.shufflePreferences?.strategy, strategy != .pure {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 10, weight: .bold))
+                        .offset(x: 10, y: -4)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .foregroundStyle(isSelected ? .black.opacity(0.62) : .white.opacity(0.86))
+            .background(
+                .white.opacity(isSelected ? 0.7 : 0.12),
+                in: .rect(cornerRadius: 22)
+            )
+            .contentShape(.rect(cornerRadius: 22))
     }
 
     private func toggleShuffle() {
