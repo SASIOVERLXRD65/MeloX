@@ -167,7 +167,8 @@ private struct ShufflePreferencePad: View {
                             }
                     )
                 }
-                .frame(minWidth: 110, height: 190)
+                .frame(minWidth: 110)
+                .frame(height: 190)
                 Text("ui.shuffle.often")
             }
             Text("ui.shuffle.similar")
