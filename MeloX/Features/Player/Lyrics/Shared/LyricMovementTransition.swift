@@ -255,6 +255,24 @@ struct LyricMovementTransition: Equatable {
         self.startedAt = startedAt
     }
 
+    /// Offset lookup never determines animation order. The view plans
+    /// movement from the ordered lines belonging to this same index.
+    static func offsets(
+        for indexByID: [LyricLine.ID: Int],
+        distance: CGFloat,
+        carrying previous: [LyricLine.ID: CGFloat]
+    ) -> [LyricLine.ID: CGFloat] {
+        var offsets = [LyricLine.ID: CGFloat](minimumCapacity: indexByID.count)
+        for id in indexByID.keys {
+            offsets[id] = distance + previous[id, default: 0]
+        }
+        return offsets
+    }
+
+    func canResumePreparation(currentID: UUID?) -> Bool {
+        !Task.isCancelled && currentID == id
+    }
+
     func starting(
         with animationByID: [
             LyricLine.ID: LyricMovementAnimationConfiguration

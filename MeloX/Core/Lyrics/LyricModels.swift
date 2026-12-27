@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 struct LyricSyllable: Identifiable, Hashable, Sendable {
     let text: String
@@ -148,6 +149,43 @@ struct LyricLine: Identifiable, Hashable, Sendable {
 
     var isSyllableSynced: Bool {
         !syllables.isEmpty
+    }
+
+    /// Resolve identity once in document order. A second singer can have
+    /// the same text and start time but a different duration or annotation.
+    static func indexedForPlayback(
+        _ input: [LyricLine]
+    ) -> (lines: [LyricLine], indexByID: [String: Int]) {
+        var lines = input
+        var indexByID = [String: Int](minimumCapacity: input.count)
+        var originalIDs: Set<String>?
+        var nextNumber: [String: Int] = [:]
+        var renamed = 0
+        for (index, line) in input.enumerated() {
+            let base = line.id
+            if indexByID[base] == nil {
+                indexByID[base] = index
+                continue
+            }
+
+            // Reserve even IDs which appear later in the document.
+            if originalIDs == nil { originalIDs = Set(input.map(\.id)) }
+            var number = nextNumber[base] ?? 2
+            var candidate: String
+            repeat {
+                candidate = "\(base)#\(number)"
+                number += 1
+            } while originalIDs?.contains(candidate) == true || indexByID[candidate] != nil
+            nextNumber[base] = number
+            lines[index] = LyricLine(id: candidate, copying: line)
+            indexByID[candidate] = index
+            renamed += 1
+        }
+        if renamed > 0 {
+            let logger = Logger(subsystem: "moye.MeloX", category: "LyricsIdentity")
+            logger.debug("Assigned independent IDs to \(renamed, privacy: .public) of \(input.count, privacy: .public) lyric rows")
+        }
+        return (lines, indexByID)
     }
 
     static func fallbackID(

@@ -14,7 +14,7 @@ enum TTMLLyricParser {
             in: root
         )
 
-        return root.descendants { $0.localName == "p" }
+        let lines = root.descendants { $0.localName == "p" }
             .compactMap {
                 parseLine(
                     $0,
@@ -24,6 +24,8 @@ enum TTMLLyricParser {
                 )
             }
             .sorted { $0.time < $1.time }
+        // Playback, cache and geometry must see the same identities.
+        return LyricLine.indexedForPlayback(lines).lines
     }
 
     private static func parseLine(

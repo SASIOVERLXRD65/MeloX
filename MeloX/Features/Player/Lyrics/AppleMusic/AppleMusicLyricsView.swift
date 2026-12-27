@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 
+@MainActor
 struct AppleMusicLyricsView: View {
     private typealias RetainedCascadeLyric =
         AppleMusicRetainedViewportPlanner.RetainedLyric<LyricLine.ID>
@@ -131,6 +132,8 @@ struct AppleMusicLyricsView: View {
         onInterfaceVisibilityChange: ((Bool) -> Void)? = nil,
         onInitialFocusPrepared: (() -> Void)? = nil
     ) {
+        let timeline = LyricLine.indexedForPlayback(lyrics)
+        let lyrics = timeline.lines
         self.lyrics = lyrics
         self.errorMessage = errorMessage
         self.highlightedLyricID = highlightedLyricID
@@ -141,11 +144,7 @@ struct AppleMusicLyricsView: View {
         self.onInterfaceInteraction = onInterfaceInteraction
         self.onInterfaceVisibilityChange = onInterfaceVisibilityChange
         self.onInitialFocusPrepared = onInitialFocusPrepared
-        lyricIndexByID = Dictionary(
-            uniqueKeysWithValues: lyrics.enumerated().map { index, line in
-                (line.id, index)
-            }
-        )
+        lyricIndexByID = timeline.indexByID
         hasSyllableSyncedLyrics = lyrics.contains {
             $0.isSyllableSynced
         }
@@ -958,7 +957,7 @@ struct AppleMusicLyricsView: View {
         viewportHeight: CGFloat,
         visibleViewportHeight: CGFloat
     ) async {
-        guard isActive else { return }
+        guard isActive, !Task.isCancelled else { return }
         let preparesInitialFocus = isPreparingInitialFocus
         await cascadeMoveFocus(
             to: requestedFocusLyricID,
@@ -2186,14 +2185,10 @@ struct AppleMusicLyricsView: View {
                 destinationOffsetsByID: destinationOffsets,
                 viewportHeight: cascadeViewportHeight
             )
-        let preparedMovementOffsets = Dictionary(
-            uniqueKeysWithValues: lyrics.map { line in
-                (
-                    line.id,
-                    expectedMovementDistance
-                        + carriedMovementOffsets[line.id, default: 0]
-                )
-            }
+        let preparedMovementOffsets = LyricMovementTransition.offsets(
+            for: lyricIndexByID,
+            distance: expectedMovementDistance,
+            carrying: carriedMovementOffsets
         )
         var preparedMovementTransition = LyricMovementTransition(
             focusID: highlightedLyricID,
@@ -2210,8 +2205,10 @@ struct AppleMusicLyricsView: View {
             withTransaction(resetScrollTransaction) {
                 scrollPositionID = nil
             }
+            let previousTransitionID = lyricMovementTransition?.id
             await Task.yield()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled,
+                  lyricMovementTransition?.id == previousTransitionID else { return }
         }
 
         var preparationTransaction = Transaction(animation: nil)
@@ -2229,7 +2226,9 @@ struct AppleMusicLyricsView: View {
             focusPosition: focusPosition,
             initialFrame: nextFocusFrame
         )
-        guard !Task.isCancelled else { return }
+        guard preparedMovementTransition.canResumePreparation(
+            currentID: lyricMovementTransition?.id
+        ) else { return }
         guard let preparedFrame else {
             completeCascadeMovement(to: highlightedLyricID)
             await ensureFocusAlignment(
@@ -2262,14 +2261,10 @@ struct AppleMusicLyricsView: View {
                     destinationOffsetsByID: destinationOffsets,
                     viewportHeight: cascadeViewportHeight
                 )
-            let rebasedOffsets = Dictionary(
-                uniqueKeysWithValues: lyrics.map { line in
-                    (
-                        line.id,
-                        actualMovementDistance
-                            + carriedMovementOffsets[line.id, default: 0]
-                    )
-                }
+            let rebasedOffsets = LyricMovementTransition.offsets(
+                for: lyricIndexByID,
+                distance: actualMovementDistance,
+                carrying: carriedMovementOffsets
             )
             let rebasedTransition = LyricMovementTransition(
                 id: preparedMovementTransition.id,

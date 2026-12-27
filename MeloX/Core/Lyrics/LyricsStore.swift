@@ -46,7 +46,8 @@ final class LyricsStore {
             let loaded = try await service.load(
                 for: LyricsSongMetadata(song: song)
             ) { [weak self] update in
-                guard let self, generation == self.loadGeneration else {
+                guard !Task.isCancelled, let self,
+                      generation == self.loadGeneration else {
                     return
                 }
                 self.lyrics = update.lines
@@ -66,9 +67,14 @@ final class LyricsStore {
                 : nil
             isLoading = false
         } catch is CancellationError {
+            if generation == loadGeneration { isLoading = false }
             return
         } catch {
             guard generation == loadGeneration else { return }
+            guard !Task.isCancelled else {
+                isLoading = false
+                return
+            }
             errorMessage = error.localizedDescription
             isLoading = false
         }
