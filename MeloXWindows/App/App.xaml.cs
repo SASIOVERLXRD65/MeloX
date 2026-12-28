@@ -134,10 +134,19 @@ sealed class Desktop : Window
         body.Children.Add(lyrics.View);
         side.Children.Add(ActionButton("载入本地歌词", async (_,_) => {
             if (queue.SelectedItem is not StorageFile song) { status.Text = "请先选择歌曲"; return; }
-            try { await lyrics.Attach(this,song,()=>queue.SelectedItem==song); }
+            try { await lyrics.Attach(this,song,()=>ReferenceEquals(queue.SelectedItem,song)); }
             catch (Exception) { status.Text = "无法读取歌词，请选择有效的 LRC 或 YRC"; }
         }));
         queue.Header = new TextBlock { Text = "播放队列", FontSize = 24, Margin = new Thickness(12) };
+        media = new Lazy<MediaPlayer>(() => {
+            var instance = new MediaPlayer { AutoPlay = true };
+            instance.MediaEnded += (_,_) => DispatcherQueue.TryEnqueue(() => Next(1));
+            instance.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
+            return instance;
+        });
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        transport = new Transport(media,strip,status,lyrics);
+        Closed += (_,_) => { transport.Stop(); if (media.IsValueCreated) player.Dispose(); };
         queue.SelectionChanged += (_,_) => {
             if (queue.SelectedItem is StorageFile song) {
                 status.Text = song.DisplayName;
@@ -146,15 +155,6 @@ sealed class Desktop : Window
                 catch (Exception) { status.Text = "无法加载系统媒体组件或文件"; }
             }
         };
-        media = new Lazy<MediaPlayer>(() => {
-            var instance = new MediaPlayer { AutoPlay = true };
-            instance.MediaEnded += (_,_) => DispatcherQueue.TryEnqueue(() => Next(1));
-            instance.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
-            return instance;
-        });
-        Closed += (_,_) => { transport.Stop(); if (media.IsValueCreated) player.Dispose(); };
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        transport = new Transport(media,strip,status,lyrics);
         Grid.SetRow(transport.View,2);
         root.Children.Add(transport.View);
         strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));

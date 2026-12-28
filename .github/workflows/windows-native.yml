@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: MeloXWindows/global.json
-      - run: dotnet run --project Tests/Domain
+      - run: ./Tests/domain.ps1
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |

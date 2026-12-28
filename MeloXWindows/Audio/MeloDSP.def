@@ -1,0 +1,8 @@
+LIBRARY MeloDSP
+EXPORTS
+    mx_new
+    mx_free
+    mx_set
+    mx_render
+    mx_capture
+    mx_samples

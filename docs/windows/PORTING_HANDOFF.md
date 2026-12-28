@@ -34,3 +34,13 @@ Linux x64 Python 3.12 的独立数值回归，未集成到播放器。按 docs/a
     "$WORK/venv/bin/python" MeloXWindows/Inference/convert.py "$WORK/1.tflite" "$WORK/patches.bin" "$WORK/model.onnx"
 
 本次 ONNX SHA256 3397fcc5fb9bc71ff325d399bf31aba7f1c3edec0fbba427bf62cbd0a7d2bda4。C++20 对照 MoodChecks.swift 六种采样率、三窗各两处频带、静音、取消、六类阈值与弱证据拒绝通过。ORT CPU 三窗有限，首窗七输出满足绝对误差小于 max(2e-7, 参考值 × 4%)，音乐分 0.00860667，低于 0.6。此输入应回退。尚需 Windows ORT 加载、版本化缓存、切歌中断、实链融合及性能验证。
+
+## 播放、歌词、Interop 检查点
+
+53ff2e8 为模型工具，1001ddb 加入进度、音量、歌词。播放时手动选择合法本地 LRC 或 YRC（每首单独绑定，退出清除）。示例可将下面一行 UTF-8 保存为 signal.yrc，配合 1 秒测试信号。点击行应跳回行首，两个字分别在前后半秒高亮。
+
+    [0,1000](0,500,0)测(500,500,0)试
+
+当前歌词只实现基本行及词时间，仍缺翻译、罗马音、伪逐字、长音、弹簧、辉光、沉浸布局与拖动细节。进度从 PlaybackSession 读取，50 ms 刷新间隔尚未按显示器帧率优化。1001ddb 的 Windows Server 2022 runner 已通过原 C、C++ 和 .NET 歌词测试。
+
+在 Windows 的 MeloXWindows 目录执行 ./Tests/domain.ps1（需 x64 clang 与 MSVC 链接器），Linux 从仓库根执行 sh MeloXWindows/Tests/domain.sh。Linux .NET 8.0.408 已用原 C 共享库通过九种参数配置、有限采样、原声旁路和低音改变信号检查。音频回调尚未集成。Windows App SDK 使用包内 Microsoft 软件许可，已用于开发测试，正式分发前另核可再分发文件及通知。

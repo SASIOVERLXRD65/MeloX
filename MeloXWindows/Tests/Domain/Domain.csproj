@@ -3,5 +3,5 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../Lyrics/Lyrics.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../Lyrics/Lyrics.csproj" /><ProjectReference Include="../../Audio/Audio.csproj" /></ItemGroup>
 </Project>

@@ -6,3 +6,6 @@ dsp-check
 signal.wav
 mood-check
 smoke.error
+/MeloDSP.dll
+/MeloDSP.lib
+/MeloDSP.exp
