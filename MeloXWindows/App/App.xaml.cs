@@ -141,6 +141,7 @@ sealed partial class Desktop : Window
             bool highContrast;
             try { highContrast = accessibility.HighContrast; }
             catch (System.Runtime.InteropServices.COMException) { highContrast = true; }
+            TintPlayer(dark,highContrast);
             bool mica = glass.IsOn && !highContrast;
             if (mica != hasMica) {
                 hasMica = mica;

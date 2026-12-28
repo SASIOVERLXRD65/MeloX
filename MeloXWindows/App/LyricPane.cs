@@ -23,7 +23,7 @@ sealed class LyricPane
     Word[] segments=[];
     readonly TextBlock countdown=new(){FontSize=24,HorizontalAlignment=HorizontalAlignment.Center};
     readonly SolidColorBrush highlight=new(Microsoft.UI.Colors.IndianRed);
-    public bool Reduced;
+    public bool Reduced,Contrast;
     public double Offset;
     public string Focus { get; private set; }="";
     int lit=-1;
@@ -138,7 +138,7 @@ sealed class LyricPane
             }
             lit=next;
             if(lit>=0) {
-                words[lit].Foreground=highlight;
+                if(!Contrast) words[lit].Foreground=highlight;
                 words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
             }
         }

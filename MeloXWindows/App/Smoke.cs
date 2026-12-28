@@ -66,7 +66,7 @@ sealed partial class Desktop
 
     async Task<string> CheckPlayerViews()
     {
-        title.Text=miniTitle.Text="合成信号";
+        status.Text=title.Text=miniTitle.Text="合成信号";
         artist.Text="MeloX · 440 Hz";
         var timeline=new Timeline("[0,1500](0,500)窗(500,1000)前\n[1500,2000](1500,900)落(2400,1100)雨\n[3500,2000](3500,2000)天晴","");
         lyrics.Display(timeline,new Timeline("","[00:01.50]Rain falls"),new Timeline("","[00:01.50]luò yǔ"));
@@ -82,6 +82,8 @@ sealed partial class Desktop
         Mini(true);
         if(mini) {
             details+=await Snapshot("compact");
+            if(controls.ActualWidth>root.ActualWidth || controls.ActualHeight>root.ActualHeight)
+                throw new InvalidOperationException("Compact controls clipped");
             Mini(false);
         } else details+=" compact unsupported";
         if(full || mini || body.Visibility!=Visibility.Visible) throw new InvalidOperationException("Presenter restore");
