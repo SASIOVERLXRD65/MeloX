@@ -383,6 +383,7 @@ private struct DesktopPlaybackSettingsView: View {
                 }
             }
 
+            Section("音效") { AudioEffectCenterView(eq: equalizer) }
             Section("ui.settings.equalizer.title") {
                 Toggle("ui.settings.equalizer.enabled", isOn: $equalizer.isEnabled)
                 Picker(

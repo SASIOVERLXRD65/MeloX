@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v13)],
     products: [.library(name: "AudioStreaming", targets: ["AudioStreaming"])],
     targets: [
-        .target(name: "AudioStreaming"),
+        .target(name: "MeloDSP"),
+        .target(name: "AudioStreaming", dependencies: ["MeloDSP"]),
         .testTarget(name: "AudioStreamingTests", dependencies: ["AudioStreaming"], resources: [.copy("Fixtures")]),
     ]
 )

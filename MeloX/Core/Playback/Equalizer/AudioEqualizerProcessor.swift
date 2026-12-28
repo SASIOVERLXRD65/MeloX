@@ -4,7 +4,7 @@ import AudioStreaming
 @MainActor
 final class AudioEqualizerProcessor {
     private var configuration: AudioEqualizerConfiguration
-    private var equalizer: AVAudioUnitEQ?
+    private weak var effects: DSPProcessingGraph?
     private var autoMixEqualizer: AVAudioUnitEQ?
 
     init(configuration: AudioEqualizerConfiguration) {
@@ -12,16 +12,10 @@ final class AudioEqualizerProcessor {
     }
 
     func attach(to player: AudioStreaming.AudioPlayer) {
-        let equalizer = AVAudioUnitEQ(numberOfBands: AudioEqualizerBand.count)
+        effects = player.effects
+        AudioEffectStateManager.shared.register(self)
         let autoMixEqualizer = AVAudioUnitEQ(numberOfBands: 3)
-        self.equalizer = equalizer
         self.autoMixEqualizer = autoMixEqualizer
-        for (band, frequency) in zip(equalizer.bands, AudioEqualizerBand.allCases) {
-            band.filterType = .parametric
-            band.frequency = Float(frequency.centerFrequency)
-            band.bandwidth = 1.4
-            band.bypass = false
-        }
         for (band, frequency) in zip(autoMixEqualizer.bands, [120.0, 1_500, 7_000]) {
             band.filterType = .parametric
             band.frequency = Float(frequency)
@@ -29,16 +23,19 @@ final class AudioEqualizerProcessor {
             band.bypass = false
         }
         update(configuration: configuration)
-        player.attach(nodes: [equalizer, autoMixEqualizer])
+        player.attach(nodes: [autoMixEqualizer])
     }
 
     func update(configuration: AudioEqualizerConfiguration) {
         self.configuration = configuration
-        equalizer?.bypass = !configuration.isEnabled
-        equalizer?.globalGain = Float(configuration.preamp)
-        if let equalizer {
-            for (band, gain) in zip(equalizer.bands, configuration.bandGains) { band.gain = Float(gain) }
-        }
+        refresh()
+    }
+
+    func refresh() {
+        let state = AudioEffectStateManager.shared
+        let mode = state.mode == .custom && !configuration.isEnabled ? .original : state.mode
+        let params = mode.parameters(eq: configuration.bandGains, trim: configuration.preamp)
+        effects?.apply(params, strength: state.compare ? 0 : state.strength)
     }
 
     func setAutoMixGains(low: Float, mid: Float, high: Float) {

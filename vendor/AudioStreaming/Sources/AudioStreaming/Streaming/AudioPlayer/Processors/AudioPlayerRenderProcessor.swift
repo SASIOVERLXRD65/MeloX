@@ -18,6 +18,7 @@ final class AudioPlayerRenderProcessor: NSObject {
     private let playerContext: AudioPlayerContext
     private let rendererContext: AudioRendererContext
     private let outputAudioFormat: AudioStreamBasicDescription
+    let effects: DSPProcessingGraph
 
     init(playerContext: AudioPlayerContext,
          rendererContext: AudioRendererContext,
@@ -26,6 +27,8 @@ final class AudioPlayerRenderProcessor: NSObject {
         self.playerContext = playerContext
         self.rendererContext = rendererContext
         self.outputAudioFormat = outputAudioFormat
+        let valid = outputAudioFormat.mFormatID == kAudioFormatLinearPCM && outputAudioFormat.mFormatFlags & kAudioFormatFlagIsFloat != 0 && outputAudioFormat.mBitsPerChannel == 32 && outputAudioFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+        effects = DSPProcessingGraph(rate: outputAudioFormat.mSampleRate, channels: valid ? Int(outputAudioFormat.mChannelsPerFrame) : 0)
     }
 
     func attachCallback(on player: AVAudioUnit, audioFormat: AVAudioFormat) {
@@ -283,6 +286,9 @@ final class AudioPlayerRenderProcessor: NSObject {
         // `mDataByteSize` field will indicate the amount of PCM data bytes
         // rendered by the engine
         let bytesTotal = rendererContext.inOutAudioBufferList[0].mBuffers.mDataByteSize
+        if renderStatus == .success, status == noErr, outputAudioFormat.mBytesPerFrame > 0 {
+            effects.render(ioData.pointee.mBuffers.mData, frames: Int(min(inNumberFrames, bytesTotal / outputAudioFormat.mBytesPerFrame)))
+        }
 
         if bytesTotal == 0 {
             guard let renderStatus = renderStatus else { return noErr }

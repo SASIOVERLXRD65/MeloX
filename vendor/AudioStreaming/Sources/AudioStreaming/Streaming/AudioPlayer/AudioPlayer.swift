@@ -171,6 +171,7 @@ open class AudioPlayer {
 
     private let fileStreamProcessor: AudioFileStreamProcessor
     private let playerRenderProcessor: AudioPlayerRenderProcessor
+    public var effects: DSPProcessingGraph { playerRenderProcessor.effects }
     private let frameFilterProcessor: FrameFilterProcessor
 
     private let serializationQueue: DispatchQueue
@@ -811,6 +812,7 @@ open class AudioPlayer {
                     samplePCM.frameLength = AVAudioFrameCount(min(Double(samplePCM.frameLength), validFrames.rounded(.up)))
                 }
                 guard samplePCM.frameLength > 0 else { break }
+                effects.render(samplePCM.mutableAudioBufferList.pointee.mBuffers.mData, frames: Int(samplePCM.frameLength))
                 sampleOutput.append(samplePCM, sourceStart: samplePosition, rate: rate)
                 samplePosition += Double(samplePCM.frameLength) / outputAudioFormat.sampleRate * rate
                 if playerContext.internalState != .playing {

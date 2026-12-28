@@ -1,3 +1,4 @@
+import AudioStreaming
 import SwiftUI
 
 struct PlaybackSettingsView: View {
@@ -45,11 +46,14 @@ struct PlaybackSettingsView: View {
 
             Section {
                 NavigationLink {
-                    EqualizerSettingsView()
+                    Form {
+                        Section { AudioEffectCenterView(eq: settings.equalizer) }
+                        NavigationLink("高级自定义均衡器") { EqualizerSettingsView() }
+                    }.navigationTitle("音效")
                 } label: {
                     LabeledContent(
-                        L10n.string("ui.settings.equalizer.title"),
-                        value: settings.equalizer.summary
+                        "音效",
+                        value: AudioEffectStateManager.shared.mode.rawValue
                     )
                 }
 

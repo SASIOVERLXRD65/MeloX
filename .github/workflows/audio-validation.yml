@@ -1,0 +1,30 @@
+name: Audio signal and Apple builds
+on:
+  push:
+    branches: [dev/audio-phase1-2]
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple:
+    runs-on: xcode-27
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash Tests/Audio/run.sh
+      - name: Build desktop and phone
+        run: |
+          set -eo pipefail
+          for scheme in "MeloX Desktop" "MeloX"; do
+            destination="platform=macOS"
+            if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
+            xcodebuild build -project MeloX.xcodeproj -scheme "$scheme" -configuration Debug -destination "$destination" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$scheme.log" | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' || exit 1
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: audio-build-logs
+          path: '*.log'
