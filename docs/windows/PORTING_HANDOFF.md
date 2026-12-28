@@ -130,3 +130,8 @@ C6 应用 checkpoint 0297c1e，CI 52306293556。ZIP 5a7b4da0359afc137d61bb5494d8
 ### C6 当前用户安装包
 基于 Windows 11 自带 .NET Framework 4.8、WPF、ZipArchive 和当前用户注册表，构建引用 Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3（仅编译，不重分发框架）。不使用私有 hook 或管理员权限，无静默安装参数。首次安装可选位置，每次创建独立 GUID 版本目录，完成校验才切换开始菜单与卸载项。卸载保留用户设置和修改过的文件，独立维护程序留在 %LocalAppData%/MeloX Setup。入口与权限见 Setup/Window.cs、Package.cs。
 从干净工作区执行 C4 构建后在 MeloXWindows 目录用 Windows PowerShell -STA -File ./Setup/build.ps1，生成 Setup/obj/MeloX Setup.exe。Setup/verify.ps1 仅供临时 GitHub hosted Windows runner 的 UI Automation，可见确认安装、升级、应用 --smoke、卸载。开发版未签名。不可把预览到同一 payload 版本的升级当作跨版本数据迁移验收。
+
+### C6 安装验收 aafa347
+[Windows Server 2022 CI 52308671444](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52308671444) 通过。独立未签名 x64 MeloX Setup.exe SHA256 为 f706e23419cace9580c1ee922ed14bd609797adfc0deeb5ef225f81c725586d6。修复英文系统中文快捷方式乱码，改用 IShellLinkW / IPersistFile。
+UI Automation 点击可见按钮，默认目录 C6-preview → C6（同一应用内容），验证 HKCU、中文快捷方式及目标、旧程序清理、安装目录启动 --smoke、卸载清理与合成设置、修改过的 LICENSE、额外文件保留。维护缓存保留。自选目录与真正跨版本迁移待验。
+安装后焦点采样 DIP 0.8 → 82.6 → 0.0，玻璃 pills=4 reused=True scene=2 art=308.0。下一步平滑远行模糊并铺满迷你背景，再验 Windows 11 多 DPI、实际扫码、音频与高刷设备。
