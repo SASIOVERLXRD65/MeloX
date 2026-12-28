@@ -233,7 +233,8 @@ sealed partial class Desktop
         foreach(var child in heroes.Children.Cast<Button>()) {
             var tile=(Grid)child.Content;
             double unit=heroes.Height/320;
-            ((FontIcon)tile.Children[0]).FontSize=Math.Clamp(94*unit,44,124);
+            var art=(Viewbox)tile.Children[0];
+            art.Width=art.Height=Math.Clamp(104*unit,48,140);
             var caption=(StackPanel)tile.Children[2];
             caption.Margin=new Thickness(width<600?9:20,0,4,width<600?11:21);
             ((TextBlock)caption.Children[1]).FontSize=Math.Clamp(25*unit,16,30);
@@ -248,10 +249,24 @@ sealed partial class Desktop
             0=>Wash(0x8D80FF,0x3278EC,0x00A6DB,0x071A32),
             1=>Wash(0xFF9C32,0xFF7041,0xEF4933,0x360F19),
             _=>Wash(0x65DADA,0x6860CD,0xA63898,0x240F32)}};
-        var icon=Symbol(new[]{"\uE787","\uEB52","\uE909"}[index],98);
-        icon.Foreground=Paint(0xFFFFFF,100);
-        icon.Margin=new Thickness(0,0,0,42);
-        tile.Children.Add(icon);
+        var art=new Grid{Width=100,Height=100};
+        if(index==0) {
+            var ink=Paint(0xFFFFFF,90);
+            art.Children.Add(new Border{Margin=new Thickness(3,7,3,7),CornerRadius=new CornerRadius(11),
+                BorderBrush=ink,BorderThickness=new Thickness(7,20,7,7)});
+            for(int i=1;i<12;i++) art.Children.Add(new Border{Width=7,Height=7,CornerRadius=new CornerRadius(1.5),
+                Background=ink,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
+                Margin=new Thickness(21+i%4*17,37+i/4*17,0,0)});
+        } else if(index==1) {
+            var heart=Symbol("\uEB52",93);
+            heart.Foreground=Paint(0xFFFFFF,92);
+            art.Children.Add(heart);
+        } else {
+            art.Children.Add(new Ellipse{Width=80,Height=80,Fill=Wash(0xFDF4DE,0xF395C6,0x8647C0)});
+            art.Children.Add(new Ellipse{Width=110,Height=25,Stroke=Paint(0xFFFAFF,180),StrokeThickness=3,
+                RenderTransformOrigin=new Windows.Foundation.Point(.5,.5),RenderTransform=new RotateTransform{Angle=-26}});
+        }
+        tile.Children.Add(new Viewbox{Child=art,Margin=new Thickness(0,0,0,42)});
         var mark=Label("♫  MeloX",13,true);
         mark.Margin=new Thickness(0,15,15,0);
         mark.VerticalAlignment=VerticalAlignment.Top;
@@ -270,7 +285,7 @@ sealed partial class Desktop
 
     static Viewbox Orbit(int seed)
     {
-        var canvas=new Canvas{Width=230,Height=230};
+        var canvas=new Canvas{Width=230,Height=230,RenderTransformOrigin=new Windows.Foundation.Point(.5,.5),RenderTransform=new RotateTransform{Angle=seed*53}};
         for(int j=0;j<8;j++){
             var ring=new Ellipse{Width=260-j*24,Height=260-j*24,Stroke=Paint(0xffffff,65),StrokeThickness=1.6};
             Canvas.SetLeft(ring,-75+j*17+seed*6);

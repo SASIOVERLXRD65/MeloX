@@ -24,3 +24,6 @@
 ## C1 焦点画面
 
 [WinUI 客户区截图](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52258507432/artifacts/18034916826) 中的 focus.png 已查看。右侧双语焦点位于歌词区上部约四分之一处，当前字着色，前后行可见。顶部一行在边界处直接截断，仍需渐隐遮罩。画面由测试代码向歌词组件传入固定时间，底栏保持未播放状态，不代表真机同步。
+
+### C2 首页
+对照 youshen2/MeloX 3ab37b7 的 DesktopRootView、DesktopHomeView / DesktopHomeQuickActionsView、DesktopSidebar、DesktopBottomPlayer / DesktopBottomPlayerMetrics、DesktopNowPlayingGlass 和小茗的官方预览。常规侧栏 199 DIP，精选卡 3:4，间距 20，窄窗缩小。内容区浮条上限 700 × 56，底距 10。WinUI AcrylicBrush 仅用于播放器，侧栏用透明填充，窗口 Mica 单独控制，不等同 Apple glassEffect。第三卡用原创行星，歌单用几何占位。RenderTargetBitmap 无法验收桌面合成折射与实际多屏 DPI。

@@ -44,7 +44,7 @@ sealed class Transport
 
     static Button ControlIcon(FontIcon icon,string name,Action click)
     {
-        var b=new Button{Content=icon,Padding=new Thickness(0),BorderThickness=new Thickness(0),
+        var b=new Button{Style=(Style)Application.Current.Resources["ChromeButton"],Content=icon,Padding=new Thickness(0),BorderThickness=new Thickness(0),
             Background=new SolidColorBrush(Colors.Transparent),Width=34,Height=34,CornerRadius=new CornerRadius(17)};
         AutomationProperties.SetName(b,name);
         ToolTipService.SetToolTip(b,name);

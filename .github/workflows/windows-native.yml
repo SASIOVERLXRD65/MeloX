@@ -32,12 +32,17 @@ jobs:
         with:
           global-json-file: MeloXWindows/global.json
       - run: ./Tests/domain.ps1
-      - run: dotnet run --project Tests/Services
+      - name: QR transitions and cross-process DPAPI restore
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "melox-fixture"
+          dotnet run --project Tests/Services -- --save $dir
+          if ($LASTEXITCODE) { throw "Session save failed" }
+          dotnet run --no-build --project Tests/Services -- --restore $dir
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |
           ./Tests/signal.ps1
-          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke','--signal','--metadata' -PassThru
+          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
           if (!$p.WaitForExit(60000)) { throw "Launch timeout" }
           if (Test-Path smoke.error) { Get-Content smoke.error }
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
@@ -45,9 +50,6 @@ jobs:
             throw "Launch failed $($p.ExitCode)"
           }
           Get-Content smoke.ok
-          $signal = Get-Content media.result
-          Write-Host $signal
-          if ($signal -notmatch 'clock advanced') { Write-Warning "Playback requires verification on Windows 11 with an audio endpoint" }
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-native-views

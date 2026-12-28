@@ -124,9 +124,15 @@ sealed partial class Desktop
                 new Item(1,"清晨 · 窗前的光",Kind.Playlist),new Item(2,"慢慢走过小城",Kind.Playlist),
                 new Item(3,"雨后的街角",Kind.Playlist),new Item(4,"沿岸夜色",Kind.Playlist),new Item(5,"远山",Kind.Playlist)});
             ShowHome();
-            string captures=await Snapshot("home");
+            string captures=$"scale={root.XamlRoot.RasterizationScale} "+await Snapshot("home");
+            if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
+            glassOn=false;
+            ApplySurface();
+            captures+=await Snapshot("home-opaque");
+            glassOn=true;
+            ApplySurface();
             SearchLanding();
             captures+=await Snapshot("search");
             if(results.Items.Count==0 || query.ActualWidth<60) throw new InvalidOperationException("Search landing missing");

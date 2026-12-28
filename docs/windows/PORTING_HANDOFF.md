@@ -92,3 +92,9 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 [未签名 x64 工件](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52258507432/artifacts/18033394738) 保存为 MeloX-x64-C1.zip，68,275,630 字节。实测 SHA256 5feef7495096cb44d48a4a2e19dc5271d7690af5a2633cf2bcdace3f0eea1735，ZIP 完整性和 PE32+ x86-64 GUI 已确认。复现见 VERIFY_X64.md 的 C1 小节。
 
 下一步仅沿阶段 C 继续。先修复首尾硬裁切，加入边缘渐隐及遮罩安全区。然后验证触控惯性、滚轮、窗口缩放和焦点设置持久化，补齐侧栏与沉浸视图可打断转场。未启动阶段 D 或 E。
+
+## C2 扫码与首页恢复点
+- 从 9c9ae5f 恢复。登录 cbd1b91、b666239，首页 d80022a，后续模板与 CI 在本节同一提交。Apple 基线 d75e91c 保持不动。
+- 核对 youshen2/MeloX v0.6.0_mac (8dc1142) 到 v0.6.1_mac (0b5ee73) 的 35060e8。NeteaseLoginSession 改用 type=3 和 login?codekey，兼容 data.unikey。QRSignInView 无差异，NeteaseAPI 的变更与扫码无关。C1 已用新协议。用户看到旧“扫码未完成”说明出现未知状态码，现无法确定实际回包。新代码区分状态、会话和账号校验错误，支持刷新。授权后资料请求短暂失败只重试资料，不重用授权码。
+- dotnet run --project Tests/Services 在 MeloXWindows 下验证合成响应。Windows 工作流用两个进程和独立临时目录测试 PrivateStore。真实手机确认、重启登录态待测，只收集非敏感阶段提示，不记录二维码或凭据。
+- 本次仅测首页、窄窗、不透明和搜索，--smoke 保留合成队列恢复，跳过无端点设备播放及在线元数据。心动和漫游尚未接入。Mac 源码对照及差异见 VISUAL_REVIEW.md。

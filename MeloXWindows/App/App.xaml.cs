@@ -124,7 +124,7 @@ sealed partial class Desktop : Window
         var theme = new ComboBox { ItemsSource = new[]{"跟随系统","浅色","深色"}, SelectedIndex = 2 };
         theme.SelectionChanged += (_,_) => root.RequestedTheme = (ElementTheme)theme.SelectedIndex;
         side.Children.Add(theme);
-        var glass = new ToggleSwitch { Header = "云母材质", IsOn = true };
+        var glass = new ToggleSwitch { Header = "玻璃与背景材质", IsOn = true };
         side.Children.Add(glass);
         var motion = new ToggleSwitch { Header = "减少动态效果" };
         motion.Toggled += (_,_) => { reduced = lyrics.Reduced = motion.IsOn; Animate(); };
@@ -219,7 +219,7 @@ sealed partial class Desktop : Window
 
     static Button ActionButton(object content, RoutedEventHandler handler)
     {
-        var b = new Button { Content = content, CornerRadius = new CornerRadius(12), BorderThickness=new Thickness(0),Background=Paint(0x888890,32) };
+        var b = new Button { Style=(Style)Application.Current.Resources["ChromeButton"], Content = content, CornerRadius = new CornerRadius(12), BorderThickness=new Thickness(0),Background=Paint(0x888890,32) };
         b.Click += handler;
         return b;
     }
