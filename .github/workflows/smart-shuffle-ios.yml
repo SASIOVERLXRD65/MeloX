@@ -1,0 +1,20 @@
+name: MeloX pre-audio iOS checks and test IPA
+
+# The development branches carry their own real build/test workflow at this path.
+# Register the entry on the default branch so GitHub permits workflow_dispatch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  select-development-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Prevent an accidental build or release from main
+        run: |
+          echo 'Select dev/pre-audio-controls or dev/audio-phase1-2 in Run workflow.'
+          echo 'This main-branch entry intentionally performs no build or release.'
+          exit 1
