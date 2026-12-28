@@ -95,6 +95,8 @@ sealed partial class Desktop : Window
     public Desktop()
     {
         Title = "MeloX";
+        var iconFile=System.IO.Path.Combine(AppContext.BaseDirectory,"mark.ico");
+        if(File.Exists(iconFile)) AppWindow.SetIcon(iconFile);
         root.RequestedTheme=ElementTheme.Dark;
         Content = root;
         normal = (OverlappedPresenter)AppWindow.Presenter;

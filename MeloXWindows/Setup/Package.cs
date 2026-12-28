@@ -16,7 +16,8 @@ static class Package
     static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.Programs);
     static readonly string Support=Path.Combine(Local,"MeloX Setup");
-    static readonly string Link=Path.Combine(Programs,"MeloX (测试版).lnk");
+    static readonly string Link=Path.Combine(Programs,"MeloX.lnk");
+    static readonly string LegacyLink=Path.Combine(Programs,"MeloX (测试版).lnk");
     public static string Default=>Path.Combine(Local,"Programs","MeloX");
     public static string Installed=>Read("InstallLocation");
     public static string Version=>Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion;
@@ -129,7 +130,7 @@ static class Package
             LinkTo(exe,oldExe);
             linked=true;
             using(var key=Registry.CurrentUser.CreateSubKey(Key)) {
-                key.SetValue("DisplayName","MeloX (Windows 开发测试版)");
+                key.SetValue("DisplayName","MeloX");
                 key.SetValue("DisplayVersion",Version);
                 key.SetValue("InstallLocation",dest);
                 key.SetValue("DisplayIcon",Path.Combine(dest,"mark.ico"));
@@ -148,6 +149,11 @@ static class Package
                 }
                 foreach(var file in created) File.Delete(file);
             }
+        }
+        // Only remove a legacy shortcut that still points at our previous installation.
+        if(oldExe!=null && File.Exists(LegacyLink)) {
+            try { Shortcut.Save(LegacyLink,null,oldExe); }
+            catch(Exception) { /* Leave foreign, locked or unreadable shortcuts untouched. */ }
         }
         try {Prune(old,oldHash);} catch(IOException) { /* Leave locked or changed files alone. */ }
         return exe;

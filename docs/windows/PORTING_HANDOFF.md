@@ -147,3 +147,6 @@ C6.1 真机短信仍报 8821。参考 https://github.com/NeteaseCloudMusicApiEnh
 
 ### C7 播放和歌词（接续 33a4d85）
 登录检查点 6094b74 Windows CI 52353559791 已通过。当前 Linux SDK 8.0.408 运行 sh Tests/domain.sh、dotnet run --project Tests/Services，覆盖九模式独立 DSP、逐字间隙与回跳、流音质降档标示。WinUI 仍由 MediaPlayer 直接播放，DSP 未串入，尚不能断言听感改善。队列自动连播为当前会话开关，自动过渡未接入。远行仍为缩放栅格近似，已加强切换后失效检查；网络封面取色与歌词独立加载。
+
+### C7 图标及升级（接续 5945819）
+python MeloXWindows/Setup/icon.py 原样打包 Desktop 的 16/32/64/128/256 PNG；identify 已验证五档。Windows 流程改用已发布 C6（固定 SHA256）→ C7-preview-x64，核对快捷方式、保留文件和卸载，从已安装程序执行 --smoke --signal。待核对结果。用户手动固定的任务栏图标、启动台缓存和 Windows 11 真机高 DPI 仍需现场检查。CI 仅构建测试。

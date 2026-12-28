@@ -43,7 +43,7 @@ jobs:
       - name: Package unsigned per-user installer
         run: |
           ./Optics/build.ps1
-          powershell.exe -NoProfile -STA -File ./Setup/build.ps1 -IncludeUpgradeFixture
+          powershell.exe -NoProfile -STA -File ./Setup/build.ps1
           if ($LASTEXITCODE) { throw "Installer build failed" }
       - name: Visible install, upgrade, installed application smoke and uninstall
         run: |

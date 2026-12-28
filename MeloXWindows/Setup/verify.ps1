@@ -36,24 +36,32 @@ $profileDir=Join-Path $env:LOCALAPPDATA 'MeloX'
 New-Item -Type Directory -Force $profileDir | Out-Null
 $probe=Join-Path $profileDir "fixture-$([guid]::NewGuid()).txt"
 Set-Content $probe "settings"
-Invoke-InstallerWindow "$PWD/Setup/obj/preview.exe"
+$legacy="$PWD/Setup/obj/C6.exe"
+Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c6-test-20261228-aafa347/MeloX-Setup-x64.exe' -OutFile $legacy
+if((Get-FileHash $legacy).Hash -ne 'f706e23419cace9580c1ee922ed14bd609797adfc0deeb5ef225f81c725586d6'){throw "C6 digest mismatch"}
+Invoke-InstallerWindow $legacy
 $first=Get-ItemProperty $key
-if($first.DisplayVersion -notlike '*-preview' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
+if($first.DisplayVersion -notlike 'C6*' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
 $data=Join-Path $first.InstallLocation 'keep-user-file.txt'
 Set-Content $data 'untouched'
 Invoke-InstallerWindow "$PWD/Setup/obj/MeloX Setup.exe"
 $current=Get-ItemProperty $key
 if($first.DisplayVersion -eq $current.DisplayVersion -or (Test-Path "$($first.InstallLocation)/MeloX.exe") -or (Get-Content $data) -ne 'untouched') {throw "Upgrade failed"}
 if((Get-FileHash "$($current.InstallLocation)/MeloX.exe").Hash -ne (Get-FileHash ./out/MeloX.exe).Hash){throw "App hash"}
-$entry=Join-Path ([Environment]::GetFolderPath('Programs')) ('MeloX ('+[char]0x6d4b+[char]0x8bd5+[char]0x7248+').lnk')
-if(!(Test-Path -LiteralPath $entry)){throw "Missing Unicode shortcut"}
+$entry=Join-Path ([Environment]::GetFolderPath('Programs')) 'MeloX.lnk'
+$oldEntry=Join-Path ([Environment]::GetFolderPath('Programs')) ('MeloX ('+[char]0x6d4b+[char]0x8bd5+[char]0x7248+').lnk')
+if(!(Test-Path -LiteralPath $entry) -or (Test-Path $oldEntry) -or $current.DisplayName -ne 'MeloX'){throw "Shortcut migration failed"}
+$link=(New-Object -ComObject WScript.Shell).CreateShortcut($entry)
+if($link.TargetPath -ne (Join-Path $current.InstallLocation 'MeloX.exe') -or
+   (Get-FileHash $current.DisplayIcon).Hash -ne (Get-FileHash ./App/mark.ico).Hash){throw "Shortcut or icon mismatch"}
 Write-Host "Visible install + upgrade $($first.DisplayVersion) -> $($current.DisplayVersion) passed"
-$p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke' -PassThru
+$p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke','--signal' -PassThru
 if(!$p.WaitForExit(75000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
     if(Test-Path smoke.error) {Get-Content smoke.error}
     throw "Installed app start failed"
 }
 Get-Content smoke.ok
+Get-Content media.result
 if((Get-Content smoke.ok -Raw) -notmatch "drag-reverse-cancel=ok"){throw "Optics verification failed"}
 $sentinel=Join-Path $current.InstallLocation 'LICENSE'
 Add-Content $sentinel 'fixture-modified'
