@@ -126,3 +126,7 @@ C5 构建 8678525cb92dee2a7aa7949e7676abf8cf99156d，CI 52304163463 一次通过
 --smoke 使用原创月夜图案、内存 PNG 取色、自写歌词和临时队列。播放/暂停状态仅为验证图形切换。音量走 Transport，面板选择映射到原队列，故不调用 --signal。默认页、迷你、沉浸三处需逐图核查。
 
 C6 应用 checkpoint 0297c1e，CI 52306293556。ZIP 5a7b4da0359afc137d61bb5494d8150bf63f907bb970c456f61c7200d3988381，C6-views.zip e908db2eb7f6764566dced52d5dd9db82c75ee7ee80a9dbf238287744242bf0b。截图和边界见 VISUAL_REVIEW.md。后续先做安装程序，再平滑邻行与铺满迷你材质。登录和音频真机待验。
+
+### C6 当前用户安装包
+基于 Windows 11 自带 .NET Framework 4.8、WPF、ZipArchive 和当前用户注册表，构建引用 Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3（仅编译，不重分发框架）。不使用私有 hook 或管理员权限，无静默安装参数。首次安装可选位置，每次创建独立 GUID 版本目录，完成校验才切换开始菜单与卸载项。卸载保留用户设置和修改过的文件，独立维护程序留在 %LocalAppData%/MeloX Setup。入口与权限见 Setup/Window.cs、Package.cs。
+从干净工作区执行 C4 构建后在 MeloXWindows 目录用 Windows PowerShell -STA -File ./Setup/build.ps1，生成 Setup/obj/MeloX Setup.exe。Setup/verify.ps1 仅供临时 GitHub hosted Windows runner 的 UI Automation，可见确认安装、升级、应用 --smoke、卸载。开发版未签名。不可把预览到同一 payload 版本的升级当作跨版本数据迁移验收。

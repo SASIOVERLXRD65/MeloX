@@ -40,18 +40,27 @@ jobs:
           dotnet run --no-build --project Tests/Services -- --restore $dir
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
-      - run: |
+      - name: Package unsigned per-user installer
+        run: |
           ./Optics/build.ps1
+          powershell.exe -NoProfile -STA -File ./Setup/build.ps1 -IncludeUpgradeFixture
+          if ($LASTEXITCODE) { throw "Installer build failed" }
+      - name: Visible install, upgrade, installed application smoke and uninstall
+        run: |
           ./Tests/signal.ps1
-          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
-          if (!$p.WaitForExit(60000)) { throw "Launch timeout" }
-          if (Test-Path smoke.error) { Get-Content smoke.error }
-          if ($p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
-            Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-1)} | Where-Object Message -Match 'MeloX.exe' | Select-Object -ExpandProperty Message
-            throw "Launch failed $($p.ExitCode)"
-          }
-          Get-Content smoke.ok
-          if ((Get-Content smoke.ok -Raw) -notmatch "drag-reverse-cancel=ok") { throw "Optics verification failed" }
+          powershell.exe -NoProfile -STA -File ./Setup/verify.ps1
+          if ($LASTEXITCODE) { throw "Installer validation failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-setup-views
+          path: MeloXWindows/setup-views/*.png
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeloX-Setup-x64
+          path: MeloXWindows/Setup/obj/MeloX Setup.exe
+          retention-days: 2
       - name: Isolated Win2D displacement experiment
         continue-on-error: true
         run: |
