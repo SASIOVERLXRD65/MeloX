@@ -127,15 +127,21 @@ sealed class Desktop : Window
         var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16),
             Child = queue };
         var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
+        bool closing = false, hasMica = true;
+        AppWindow.Closing += (_,_) => closing = true;
+        Closed += (_,_) => closing = true;
         void Palette()
         {
+            if (closing) return;
             bool dark = root.ActualTheme == ElementTheme.Dark;
             bool highContrast;
             try { highContrast = accessibility.HighContrast; }
             catch (System.Runtime.InteropServices.COMException) { highContrast = true; }
             bool mica = glass.IsOn && !highContrast;
-            if (!mica) SystemBackdrop = null;
-            else SystemBackdrop ??= new MicaBackdrop();
+            if (mica != hasMica) {
+                hasMica = mica;
+                SystemBackdrop = mica ? new MicaBackdrop() : null;
+            }
             byte shade = dark ? (byte)32 : (byte)247;
             root.Background = mica || highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(255,shade,shade,shade));
@@ -144,7 +150,7 @@ sealed class Desktop : Window
         }
         // Desktop hosts can reject the WinRT HighContrastChanged subscription.
         // Refresh on window activation and XAML theme changes instead.
-        Activated += (_,_) => Palette();
+        Activated += (_,e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Palette(); };
         root.ActualThemeChanged += (_,_) => Palette();
         glass.Toggled += (_,_) => Palette();
         Palette();
