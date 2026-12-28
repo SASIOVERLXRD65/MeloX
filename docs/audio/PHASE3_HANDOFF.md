@@ -1,5 +1,31 @@
 # MeloX 音效交接记录
 
+## Phase 3 接收记录与验收入口
+
+本节覆盖下文早期交接中的状态、模型接口和验证缺口。后文保留 Phase 1/2 原始记录，方便复现。
+
+- 开发分支 `dev/audio-phase3`。基线 `73ef49bd95d3a74e868c475927cd7289164b9f5c` 与原交接 `cf2da6043eff7c1c1f64c9df4e07a28207c642be` 的差异仅有 codemagic.yaml。接收时工作区干净。根据用户提供的验证记录，前两阶段已通过 Codemagic M2 和 Xcode 27.2，[Phase 2 运行](https://codemagic.io/app/6b31d0f7d35a7279505f3fd9/build/6b31da2a2ec2fb6a1d46559f) 用时 8 分 31 秒。该结果不覆盖 Phase 3。
+- 独立实现提交 `58a74d255d02b0903f896e9e313277ca90f1a32f`。未更改版本号、主分支或前两阶段分支。当前只准备测试，禁止以此记录作为发行或签名验收。正式发行仍需用户确认。没有 DJ 相关变更。
+- [模型与许可、数值验证、测试素材、性能和复现](MOOD_MODEL.md)。模型与 Apache 2.0 全文在 MeloXShared/Playback。现有智能音效、十段 EQ、BeatNet、自动混音、渲染和峰值保护仍由原有代码负责。
+
+### 操作和数据流
+
+1. iOS 打开设置 → 播放 → 音效 → 智能音效。macOS 打开播放设置 → 音效 → 智能音效。成功加载本地 Core ML 模型并核对版本、输入输出后，才出现「AI 情绪调音」。默认关闭，开关保存在 `effects.mood.enabled`。沿用强度、临时原声 A/B、清理缓存和恢复默认。两端项目许可页可查看 Google YAMNet。
+2. `AudioEffectStateManager.checkMoodModel()` 在独立 actor 上预检。每个 `AdaptiveDeck.parameters(active:warmth:)` 先提供 Phase 2 实测结果，选择开启且 Phase 2 特征就绪时才调用 `startMoodIfNeeded()`。不等待模型再起播。每个 deck 独立持有结果，当前歌曲按 ID 查找，避免混音过程中共用一个标签。Apple Watch 维持原控制路径，没有在表端运行模型。
+3. 包内 `AudioAnalysisCache.shared.mood` 持有 `MusicMoodAnalyzer`。其 `analyze(_:songKey:) async throws -> EmotionInput?` 先检查模型与缓存，再由 `DSPProcessingGraph.moodPatches()` 和 `predict(_:)` 串行推理。模型 CPU 执行，无上传、付费 API 或渲染线程推理。三窗独立分数由 `MoodEvidence.resolve(_:)` 处理，证据不足返回 nil。换曲、禁用、重绑定和销毁取消任务，FFT、重采样、单窗推理间和写缓存前检查取消，主线程还要匹配 graph 身份。正在执行的单次同步 Core ML 调用不会被强行中止。
+4. 新缓存 `melox.mood.scores.v1` 最多 128 条，以模型版本加原 Phase 2 键区分。缓存三窗各七个分数，包括有效但证据不足的结果，重新解释时无需再次推理。无 ID 不落盘。失败不落盘。缓存仅保存数值与键，保留原 Phase 2 同 ID 同质量换源局限。清理操作同时清除两种分析缓存，当前已应用效果可继续使用。任务在等待样本时若清理缓存会丢弃旧请求。
+5. `IntelligentSoundEngine.decide(_:beatBPM:genre:warmth:emotion:)` 先计算 Phase 2，再调用 `blend(_:features:weight:emotion:)`。只在版本正确、证据至少 0.60、两轴均有效时使用。结合分带能量与已有曲风处理权重，单段 EQ 改变量上限 0.53 dB，最终仍限 ±2 dB。动态低频、展宽、混响最多为 0.34、0.18、0.065，原压缩和峰值保护不变，不增加前置增益。原 32 ms 平滑和强度映射继续生效。缺失、异常、低电量或严重热状态阻止新的推理。资源恢复后如本曲未重试，可重新进入音效页或重开开关。首段静音或缺乏代表性可能使整曲沿用 Phase 2。
+
+### 验证结果与下一步
+
+- 基线及当前分支的 MeloDSP 构建、`bash Tests/Audio/run.sh` 主机信号测试通过。Linux Swift 6.2.4 验证前处理、低证据回退、缓存版本和歌曲隔离、取消、情绪融合边界、真实渲染输出与原有 DSP 测试。Apple SwiftUI 文件做了语法解析，尚未完成 Apple 类型检查。独立 NumPy 网络验证和 25 段公有领域录音的测量见模型记录。7 段启用微调，18 段输出与 Phase 2 完全一致，没有人工准确率结论。
+- 扩展测试发现 `Tools/Tests/test_playback_song_switch.py` 的测试替身缺少原引擎已使用的 identifier 参数。只补齐替身并增加 ID 断言，两端各 16 种场景通过。Linux 运行 `python3 -m unittest discover -v -s Tools/Tests`，14 项中 6 项直接通过，覆盖歌手分页、完整播放队列、切歌、收藏、离线公告和输出标签、随机播放核心。另以本地 swiftc 直接运行桌面歌词同步测试体通过。其余受 xcrun、AVFoundation、SwiftUI、OSLog、CryptoKit 等环境限制，不能算全套通过。
+- Codemagic 选 `dev/audio-phase3`，两个手动工作流二选一。仅验证选 `audio-phase3`。需要包选 `audio-phase3-watch-ipa`，同一次运行先验证再打包，无需重复启动。沿用 M2、Xcode 27.2 和 Metal 预检。验证含实际 Core ML 编译、七项数值对照、取消测试、两端 Debug 构建、模型和许可资源检查、14 项回归。通过后校验同一 SHA 和干净工作区，调用既有未签名脚本；两种包检查 ZIP、来源、载荷、签名、依赖、模型、许可及 SHA256，仅保留 Watch 测试包和校验文件、日志。YAML schema、Shell、内嵌 Python 和构造的异常包拒绝逻辑在 Linux 已检查。未触发远端任务。
+- 仍须核验 Apple 模型加载、内存、功耗、实际延迟、UI 入口、切歌取消、开关重启、原声对比、低电量恢复、在线播放、缓存、后台、歌词进度、混音、外部路由和 Watch 遥控。未有第三阶段真机或试装结论。未创建 Release、Tag 或正式下载链接。
+
+---
+
+
 ## 状态与追溯
 
 开发分支 `dev/audio-phase1-2`，从 `dev/pre-audio-controls` 的 `a30d251919189313b73fbf16c087b785b78db132` 分出。写本文前工作区干净，代码已推送。原基线 run 52125497790 的测试只覆盖基线。没有取消或重跑该构建。
