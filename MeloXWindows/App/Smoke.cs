@@ -2,6 +2,11 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Windows.Storage;
+using Windows.Devices.Enumeration;
+using Windows.Media.MediaProperties;
+using Windows.Media.Transcoding;
+using System.Threading;
+using MeloX.Services;
 using Microsoft.UI.Xaml;
 
 namespace MeloX;
@@ -10,6 +15,28 @@ sealed partial class Desktop
 {
     readonly string smokeFolder=Path.Combine(Path.GetTempPath(),"MeloX-"+Guid.NewGuid().ToString("N"));
     bool verifyingState;
+
+    async Task<string> InspectSignal(StorageFile file)
+    {
+        string info;
+        try {
+            var endpoints=await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
+            info=$"AudioRender endpoints={endpoints.Count}";
+        } catch(Exception e) { info=$"Endpoint query HRESULT={e.HResult:X8}"; }
+        try {
+            var temp=await StorageFolder.GetFolderFromPathAsync(smokeFolder);
+            var output=await temp.CreateFileAsync("resampled.wav");
+            var profile=MediaEncodingProfile.CreateWav(AudioEncodingQuality.Low);
+            profile.Audio=AudioEncodingProperties.CreatePcm(16000,1,16);
+            var transcoder=new MediaTranscoder { AlwaysReencode=true };
+            var prepare=await transcoder.PrepareFileTranscodeAsync(file,output,profile);
+            if(!prepare.CanTranscode) return info+"; transcoder: "+prepare.FailureReason;
+            await prepare.TranscodeAsync();
+            ulong size=(await output.GetBasicPropertiesAsync()).Size;
+            info+=$"; resampled wave bytes={size}";
+        } catch(Exception e) { info+=$"; transcoder HRESULT={e.HResult:X8}"; }
+        return info;
+    }
 
     async Task SmokeCheck()
     {
@@ -43,6 +70,7 @@ sealed partial class Desktop
             if(queue.Items.Count!=1) throw new InvalidOperationException("Queue delete");
             string result="loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
+                result+="; "+await InspectSignal(file);
                 TogglePlayback();
                 double elapsed=0;
                 for(int i=0;i<60;i++) {
@@ -53,6 +81,15 @@ sealed partial class Desktop
                 }
                 File.WriteAllText("media.result",elapsed>.65 ? $"System media clock advanced {elapsed:F3}s" :
                     "No verified clock advance: "+status.Text);
+            }
+            if(Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--metadata")) {
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try {
+                    Page(true);
+                    visible=await api.Search("钢琴",Kind.Album,timeout.Token);
+                    RenderResults();
+                    result+=$"; online album rows={results.Items.Count}";
+                } catch(Exception e) {result+="; metadata unavailable: "+e.GetType().Name;}
             }
             File.WriteAllText("smoke.ok",result);
         } catch(Exception error) {

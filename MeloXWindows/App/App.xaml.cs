@@ -169,7 +169,7 @@ sealed partial class Desktop : Window
         transport = new Transport(media,strip,status,lyrics);
         Closed += (_,_) => Shutdown();
         queue.SelectionChanged += async (_,_) => {
-            if (!editing && !restoring && queue.SelectedItem is Entry entry) {
+            if (!editing && queue.SelectedItem is Entry entry) {
                 resumeAt=0;
                 await Start(entry);
             }

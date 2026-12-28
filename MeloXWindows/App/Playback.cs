@@ -49,11 +49,12 @@ sealed partial class Desktop
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) Next(1);});
         };
-        p.MediaFailed += (_,_) => {
+        p.MediaFailed += (_,failure) => {
+            var reason=$"{failure.Error} 0x{failure.ExtendedErrorCode?.HResult:X8}";
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
                 if(!stopped && active!=null && ReferenceEquals(active,source)) {
-                    status.Text="播放失败，请检查格式、网络或权限";
+                    status.Text=$"播放失败 · {reason}";
                     active=null;
                 }
             });
@@ -74,7 +75,10 @@ sealed partial class Desktop
         selection.Dispose();
         selection=new();
         active=null;
-        if(media.IsValueCreated) { player.Pause(); player.Source=null; }
+        if(media.IsValueCreated) {
+            try { player.Pause(); player.Source=null; }
+            catch(System.Runtime.InteropServices.COMException) { status.Text="系统媒体设备不可用"; }
+        }
         lyrics.View.Visibility=Visibility.Collapsed;
     }
 
@@ -118,6 +122,11 @@ sealed partial class Desktop
     {
         if(queue.SelectedItem is not Entry entry) return;
         if(active==null) {await Start(entry,resumeAt);return;}
+        if(player.PlaybackSession.NaturalDuration>TimeSpan.Zero &&
+           player.PlaybackSession.Position>=player.PlaybackSession.NaturalDuration) {
+            await Start(entry);
+            return;
+        }
         if(player.PlaybackSession.PlaybackState==MediaPlaybackState.Playing) player.Pause();
         else player.Play();
     }
@@ -156,6 +165,7 @@ sealed partial class Desktop
     async Task RestoreState()
     {
         restoring=true;
+        var token=selection.Token;
         try {
             var data=Store.Read("queue.v1");
             if(data==null) return;
@@ -164,7 +174,7 @@ sealed partial class Desktop
             var recovered=new System.Collections.Generic.List<Entry>();
             int selected=-1;
             for(int i=0;i<state.Entries.Length;i++) {
-                if(stopped || queue.Items.Count>0) return;
+                if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
                 var saved=state.Entries[i];
                 StorageFile? file=null;
                 if(saved.Song==null) {
@@ -175,11 +185,12 @@ sealed partial class Desktop
                 if(i==state.Current) selected=recovered.Count;
                 recovered.Add(new Entry(saved.Song,file));
             }
-            if(stopped || queue.Items.Count>0) return;
+            if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
             foreach(var entry in recovered) queue.Items.Add(entry);
             if(Netease.Levels.Contains(state.Quality)) quality.SelectedItem=state.Quality;
             transport.Volume=Math.Clamp(state.Volume,0,1);
-            queue.SelectedIndex=selected;
+            editing=true;
+            try { queue.SelectedIndex=selected; } finally { editing=false; }
             if(selected>=0) {
                 resumeAt=Math.Max(0,state.Seconds);
                 status.Text=$"已恢复 · {recovered[selected].DisplayName}，按播放继续";

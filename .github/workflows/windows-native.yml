@@ -37,8 +37,8 @@ jobs:
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |
           ./Tests/signal.ps1
-          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke','--signal' -PassThru
-          if (!$p.WaitForExit(30000)) { throw "Launch timeout" }
+          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke','--signal','--metadata' -PassThru
+          if (!$p.WaitForExit(60000)) { throw "Launch timeout" }
           if (Test-Path smoke.error) { Get-Content smoke.error }
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
             Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-1)} | Where-Object Message -Match 'MeloX.exe' | Select-Object -ExpandProperty Message

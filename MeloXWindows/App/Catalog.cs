@@ -81,6 +81,7 @@ sealed partial class Desktop
         queue.Header=tools;
         checkpoint.Tick+=(_,_)=>SaveState();
         if(!Smoke) root.Loaded+=Restore;
+        side.Children.Add(ActionButton("退出并清空队列",(_,_)=>ForgetLogin()));
     }
 
     async void Restore(object sender,RoutedEventArgs e)
@@ -105,6 +106,10 @@ sealed partial class Desktop
     void Page(bool show)
     {
         browse.Cancel();
+        if(show && !stopped) {
+            browse.Dispose();
+            browse=new();
+        }
         if(qr.Source!=null || signingIn) login.Cancel();
         qr.Source=null;
         qr.Visibility=Visibility.Collapsed;
@@ -123,8 +128,6 @@ sealed partial class Desktop
     async void Load(Func<CancellationToken,Task<Item[]>> fetch,string title)
     {
         Page(true);
-        browse.Dispose();
-        browse=new();
         var ct=browse.Token;
         visible=[];
         results.Items.Clear();
@@ -202,8 +205,35 @@ sealed partial class Desktop
         api=pending.Client;
         pending.Adopted=true;
         liked=null;
-        account.Content=api.User!.Name+" · 退出";
+        account.Content=api.User!.Name+" · 退出并清空队列";
         notice.Text="已验证网易云账号";
+    }
+
+    async void ForgetLogin()
+    {
+        var dialog=new ContentDialog {
+            XamlRoot=root.XamlRoot,Title="退出并清空此设备的队列？",
+            Content="会移除此设备的登录信息与播放队列，保留音乐文件和云端收藏。",
+            PrimaryButtonText="退出并清空",CloseButtonText="取消",DefaultButton=ContentDialogButton.Close
+        };
+        try { if(await dialog.ShowAsync()!=ContentDialogResult.Primary || stopped) return; }
+        catch(System.Runtime.InteropServices.COMException) {return;}
+        Page(true);
+        login.Cancel();
+        results.Items.Clear();
+        visible=[];
+        try {
+            Store.Delete("session.v1");
+            StopTrack();
+            queue.Items.Clear();
+            api.Dispose();
+            api=new();
+            liked=null;
+            account.Content="网易云扫码登录";
+            Store.Delete("queue.v1");
+            notice.Text="已从此设备退出并清空队列";
+            status.Text="队列为空";
+        } catch(Exception) {notice.Text="无法清除本地数据，请重试";}
     }
 
     async void AccountAction()
@@ -211,21 +241,7 @@ sealed partial class Desktop
         Page(true);
         results.Items.Clear();
         visible=[];
-        if(api.User!=null) {
-            try {
-                Store.Delete("session.v1");
-                StopTrack();
-                queue.Items.Clear();
-                Store.Delete("queue.v1");
-                api.Dispose();
-                api=new();
-                liked=null;
-                account.Content="网易云扫码登录";
-                notice.Text="已从此设备退出";
-                status.Text="队列为空";
-            } catch(Exception) {notice.Text="无法清除本地数据，请重试";}
-            return;
-        }
+        if(api.User!=null) { ForgetLogin();return; }
         login.Cancel();
         login.Dispose();
         login=new();
