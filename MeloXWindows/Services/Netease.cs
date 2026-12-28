@@ -12,7 +12,10 @@ public record Item(long Id, string Name, Kind Kind, string Artist="",long Creato
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
 }
 public record Account(long Id,string Name);
-public sealed class ServiceError(string message):Exception(message);
+public sealed class ServiceError(string message):Exception(message)
+{
+    public Uri? VerificationPage { get; internal init; }
+}
 
 public sealed partial class Netease : IDisposable
 {
@@ -38,13 +41,44 @@ public sealed partial class Netease : IDisposable
         using var request=new HttpRequestMessage(fields==null?HttpMethod.Get:HttpMethod.Post,uri);
         if(fields!=null) request.Content=new FormUrlEncodedContent(fields);
         using var response=await client.SendAsync(request,ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if(uri.Host==Site.Host && (int)response.StatusCode is >=300 and <500) {
+            if(response.StatusCode==HttpStatusCode.TooManyRequests)
+                throw new ServiceError("网易云限制了请求频率，请稍后重试");
+            if(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) {
+                try {
+                    if(JsonNode.Parse(await response.Content.ReadAsByteArrayAsync(ct)) is JsonObject denied)
+                        CheckChallenge(denied);
+                } catch(JsonException) { }
+            }
+            throw new ServiceError($"网易云拒绝了请求（HTTP {(int)response.StatusCode}），请稍后重试");
+        }
         response.EnsureSuccessStatusCode();
-        return JsonNode.Parse(await response.Content.ReadAsByteArrayAsync(ct)) ?? throw new ServiceError("网易云响应为空");
+        var root=JsonNode.Parse(await response.Content.ReadAsByteArrayAsync(ct)) ?? throw new ServiceError("网易云响应为空");
+        if(uri.Host==Site.Host && root is JsonObject login) CheckChallenge(login);
+        return root;
     }
 
-    // Never echo arbitrary service text, redirect URLs or verification tokens.
+    // Only launch this literal. Never relay service parameters or arbitrary redirects.
+    const string SafetyPage="https://qa-yyy.igame.163.com/anquanhuanjingfengxian";
+    static void CheckChallenge(JsonObject root)
+    {
+        var data=root["data"] as JsonObject;
+        var body=Number(root["code"])==8821 ? root : data;
+        if(body==null || Number(body["code"])!=8821) return;
+        bool allowed=(body["redirectUrl"]??root["redirectUrl"]??data?["redirectUrl"])?.ToString()==SafetyPage;
+        bool required=Number(body["hitType"]??root["hitType"])==60001 ||
+            body["message"]?.ToString()=="需要行为验证码验证";
+        var reason=required ? "网易云要求行为验证（8821）" : "网易云安全检查未通过（8821）";
+        throw new ServiceError(reason+(allowed
+            ? "。请查看官方安全页，按提示处理后返回重试。网页不会自动登录 MeloX。"
+            : "。请在网易云官方 App 检查账号安全，稍后重试。")) {
+            VerificationPage=allowed ? new Uri(SafetyPage) : null
+        };
+    }
+
     static ServiceError LoginFailure(int code,string stage) => code switch {
-        8821 or -462 or 8810 or 10004 => new($"网易云未允许本次{stage}（{code}）。如需额外验证，请在官方 App 处理，或切换登录方式。"),
+        -462 or 8810 or 10004 => new($"网易云拒绝本次{stage}（{code}），请在官方 App 检查账号状态。"),
         _ => new($"网易云{stage}失败（{code}），请核对后稍后重试")
     };
 

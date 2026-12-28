@@ -138,3 +138,6 @@ UI Automation 点击可见按钮，默认目录 C6-preview → C6（同一应用
 
 ### C6.1 登录修复候选
 C6 真机 8821，原版 NeteaseLoginSession.swift 与本端 type=3、codekey、轮询一致。匿名实测 dotnet run --project Tests/Services -- --qr-probe 创建成功、801。https://github.com/qier222/YesPlayMusic/issues/2493 记录同码要求切换方式，无法确定本次额外验证原因，不打开响应中的任意跳转，不模拟设备。用户主动选扫码或 +86 短信。短信字段参考 campanula-music/hana-music-api 的 src/modules/captcha_sent.ts 与 login_cellphone.ts，直接向网易云 HTTPS 提交，不经过第三方。服务是否接受本客户端、真实短信送达、手机授权与登录后重启仍待本人验证。无验证码、号码或错误原文日志。切换取消独立会话，核验账号后才保存。合成服务测试通过，Windows CI 待查。
+
+### C7 登录安全检查（起点 74630db，当前提交见 git log -1 -- MeloXWindows/Services/Netease.cs）
+C6.1 真机短信仍报 8821。参考 https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/issues/4 的 60001 记录和 https://github.com/chaunsin/netease-cloud-music/issues/26 。仅允许逐字匹配记录中的无参数安全页，手动打开。未查到可核实的第三方授权回调，浏览器处理后仍须重新登录。HTTP 4xx 不再自动轮询。Linux SDK 8.0.408 在 MeloXWindows 运行 dotnet run --project Tests/Services 通过，包括合成拒绝、链接、取消、恢复。Windows CI 待查。真机待验：扫码或短信遇到验证时检查停止请求、打开、取消、返回手动重试，成功后重启核对同一账号并退出。不记录验证码、二维码、响应或 Cookie。

@@ -89,6 +89,16 @@ foreach(var (response,expected,cookie,id) in new (string,int,bool,long)[]{
 }
 Console.WriteLine("QR 800-803, nested response, missing session, rejected account, export and restore passed");
 
+const string safety="https://qa-yyy.igame.163.com/anquanhuanjingfengxian";
+foreach(var url in new[]{safety,safety+"?private",safety+"/..",safety.Replace("https","http"),safety.Replace(".com",".com.invalid"),safety.Replace(".com",".com@invalid")})
+foreach(int status in new[]{200,400,403}) {
+    var denial=System.Text.Json.JsonSerializer.Serialize(new {code=8821,hitType=60001,redirectUrl=url,message="private"});
+    using var attempt=new Netease(jar=>new LoginFixture(jar,denial,true,7,status));
+    try { await attempt.Poll("fixture",default); throw new Exception("challenge accepted"); }
+    catch(ServiceError error) when(error.Message.Contains("行为验证") && !error.ToString().Contains("private")
+        && error.VerificationPage?.AbsoluteUri==(url==safety?safety:null)) {}
+    try {attempt.Export();throw new Exception("unverified export");} catch(ServiceError){}
+}
 byte[] session;
 foreach(var reply in new[]{"""{"code":8821,"redirectUrl":"private"}""","""{"code":200,"data":{"code":"8821","message":"private"}}"""}) {
     using var qr=new Netease(jar=>new LoginFixture(jar,reply,true,7));
@@ -163,7 +173,7 @@ sealed class SequenceFixture(System.Net.CookieContainer jar,bool restore=false):
     }
 }
 
-sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool cookie,long id):HttpMessageHandler
+sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool cookie,long id,int status=200):HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
@@ -176,6 +186,6 @@ sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool co
             reply=response;
         } else if(uri.AbsolutePath.EndsWith("/account/get")) reply=$"{{\"code\":200,\"account\":{{\"id\":{id}}}}}";
         else throw new Exception("Unexpected route");
-        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(reply)});
+        return Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status){Content=new StringContent(reply)});
     }
 }

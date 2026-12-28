@@ -378,6 +378,23 @@ sealed partial class Desktop
         ShowHome();
     }
 
+    void LoginError(Exception ex,CancellationToken ct,bool sms)
+    {
+        if(ct.IsCancellationRequested) return;
+        notice.Text=Message(ex);
+        if(ex is not ServiceError {VerificationPage: { } page}) return;
+        actions.Children.Clear();
+        actions.Children.Add(ActionButton("打开网易云安全页",async (_,_)=>{
+            if(ct.IsCancellationRequested) return;
+            bool opened=false;
+            try { opened=await Windows.System.Launcher.LaunchUriAsync(page); }
+            catch(Exception) { }
+            if(!ct.IsCancellationRequested && !opened) notice.Text="无法打开浏览器，请在网易云官方 App 检查账号安全。";
+        }));
+        actions.Children.Add(ActionButton(sms?"返回短信登录":"重新扫码",(_,_)=>AccountAction(sms)));
+        actions.Children.Add(ActionButton("取消",(_,_)=>AccountAction()));
+    }
+
     void SmsForm(CancellationToken ct)
     {
         var pending=new PendingAccount();
@@ -420,7 +437,7 @@ sealed partial class Desktop
                     CompleteLogin(pending);
                 }
             } catch(Exception ex) {
-                if(!ct.IsCancellationRequested) notice.Text=Message(ex);
+                LoginError(ex,ct,true);
             } finally {
                 pin.Password="";
                 phone.IsEnabled=pin.IsEnabled=box.IsHitTestVisible=true;
@@ -476,8 +493,8 @@ sealed partial class Desktop
             qr.Source=image;
             qr.Visibility=Visibility.Visible;
             notice.Text="请用网易云音乐 App 扫码，切换页面可取消";
-            for(int i=0;i<120;i++) {
-                await Task.Delay(1000,ct);
+            for(int i=0;i<60;i++) {
+                await Task.Delay(2000,ct);
                 int result;
                 try { result=await pending.Client.Poll(key,ct); retries=0; }
                 catch(Exception ex) when(!ct.IsCancellationRequested && retries<2 &&
@@ -488,7 +505,7 @@ sealed partial class Desktop
                     continue;
                 }
                 ct.ThrowIfCancellationRequested();
-                if(result==800) break;
+                if(result==800) { notice.Text="二维码已过期，请重新扫码"; return; }
                 if(result==801) notice.Text="等待网易云音乐 App 扫码";
                 if(result==802) notice.Text="已扫码 · 请在手机上确认登录";
                 if(result==803) {
@@ -496,9 +513,9 @@ sealed partial class Desktop
                     return;
                 }
             }
-            notice.Text="二维码已过期，请重新扫码";
+            notice.Text="等待扫码超时，请刷新二维码";
         } catch(Exception ex) {
-            if(!ct.IsCancellationRequested) notice.Text=Message(ex);
+            LoginError(ex,ct,false);
         } finally {
             if(ct==login.Token) signingIn=false;
             if(!ct.IsCancellationRequested) {qr.Source=null;qr.Visibility=Visibility.Collapsed;}
