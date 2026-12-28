@@ -4,38 +4,6 @@
       <ResourceDictionary.MergedDictionaries>
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
       </ResourceDictionary.MergedDictionaries>
-      <Style x:Key="ChromeButton" TargetType="Button">
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="Padding" Value="12,6"/>
-        <Setter Property="UseSystemFocusVisuals" Value="True"/>
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="Button">
-              <Grid x:Name="Surface" CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}">
-                <VisualStateManager.VisualStateGroups>
-                  <VisualStateGroup x:Name="CommonStates">
-                    <VisualState x:Name="Normal"/>
-                    <VisualState x:Name="PointerOver">
-                      <VisualState.Setters><Setter Target="Light.Opacity" Value=".10"/></VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Pressed">
-                      <VisualState.Setters><Setter Target="Surface.Opacity" Value=".68"/></VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Disabled">
-                      <VisualState.Setters><Setter Target="Surface.Opacity" Value=".38"/></VisualState.Setters>
-                    </VisualState>
-                  </VisualStateGroup>
-                </VisualStateManager.VisualStateGroups>
-                <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                  Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                <Border x:Name="Light" IsHitTestVisible="False" Background="{ThemeResource SystemControlForegroundBaseHighBrush}" Opacity="0"/>
-              </Grid>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

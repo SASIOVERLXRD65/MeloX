@@ -22,6 +22,43 @@ namespace MeloX;
 
 public partial class App : Application
 {
+    // Keep the template in the executable for self-contained, unpackaged launches.
+    static Style? chromeButton;
+    internal static Style ChromeButton => chromeButton ??= (Style)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
+      <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Grid x:Name="Surface" CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}">
+                <VisualStateManager.VisualStateGroups>
+                  <VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal"/>
+                    <VisualState x:Name="PointerOver">
+                      <VisualState.Setters><Setter Target="Light.Opacity" Value=".10"/></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Pressed">
+                      <VisualState.Setters><Setter Target="Surface.Opacity" Value=".68"/></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Disabled">
+                      <VisualState.Setters><Setter Target="Surface.Opacity" Value=".38"/></VisualState.Setters>
+                    </VisualState>
+                  </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                  Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                <Border x:Name="Light" IsHitTestVisible="False" Background="#FF9B9BA4" Opacity="0"/>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    """);
+
     Window? window;
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -219,7 +256,7 @@ sealed partial class Desktop : Window
 
     static Button ActionButton(object content, RoutedEventHandler handler)
     {
-        var b = new Button { Style=(Style)Application.Current.Resources["ChromeButton"], Content = content, CornerRadius = new CornerRadius(12), BorderThickness=new Thickness(0),Background=Paint(0x888890,32) };
+        var b = new Button { Style=App.ChromeButton, Content = content, CornerRadius = new CornerRadius(12), BorderThickness=new Thickness(0),Background=Paint(0x888890,32) };
         b.Click += handler;
         return b;
     }
