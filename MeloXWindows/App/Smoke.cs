@@ -120,6 +120,17 @@ sealed partial class Desktop
     async Task SmokeCheck()
     {
         try {
+            ShowShelf(new[]{
+                new Item(1,"清晨 · 窗前的光",Kind.Playlist),new Item(2,"慢慢走过小城",Kind.Playlist),
+                new Item(3,"雨后的街角",Kind.Playlist),new Item(4,"沿岸夜色",Kind.Playlist),new Item(5,"远山",Kind.Playlist)});
+            ShowHome();
+            string captures=await Snapshot("home");
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
+            captures+=await Snapshot("home-small");
+            SearchLanding();
+            captures+=await Snapshot("search");
+            if(results.Items.Count==0 || query.ActualWidth<60) throw new InvalidOperationException("Search landing missing");
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");
@@ -147,7 +158,7 @@ sealed partial class Desktop
                 throw new InvalidOperationException("Queue restore");
             EditQueue(0,true);
             if(queue.Items.Count!=1) throw new InvalidOperationException("Queue delete");
-            string result="loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";
+            string result=captures+" loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
                 result+=await CheckPlayerViews();
                 result+="; "+await InspectSignal(file);

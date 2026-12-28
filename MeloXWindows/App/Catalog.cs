@@ -17,6 +17,7 @@ sealed partial class Desktop
 {
     Netease api=new();
     CancellationTokenSource browse=new(),login=new();
+    readonly Grid searchBar=new(){ColumnSpacing=8};
     readonly Grid catalog=new(){Visibility=Visibility.Collapsed,RowSpacing=8};
     readonly ListView results=new(){SelectionMode=ListViewSelectionMode.None};
     readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap};
@@ -38,13 +39,26 @@ sealed partial class Desktop
         panel.Child=host;
         foreach(var h in new[]{GridLength.Auto,GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star)})
             catalog.RowDefinitions.Add(new RowDefinition{Height=h});
-        var search=new Grid{ColumnSpacing=8};
+        var search=searchBar;
+        query.CornerRadius=new CornerRadius(18);
+        query.Padding=new Thickness(16,7,12,7);
+        query.BorderThickness=new Thickness(0);
+        query.Background=Paint(0x888899,40);
+        kinds.CornerRadius=new CornerRadius(16);
+        kinds.BorderThickness=new Thickness(0);
+        notice.Margin=new Thickness(6,14,0,10);
+        notice.FontSize=18;
+        notice.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
         foreach(var w in new[]{new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
             search.ColumnDefinitions.Add(new ColumnDefinition{Width=w});
         search.Children.Add(query);
         Grid.SetColumn(kinds,1);
         search.Children.Add(kinds);
         var submit=ActionButton("搜索",(_,_)=>Search());
+        submit.Background=Paint(0xD00B19);
+        submit.Foreground=Paint(0xffffff);
+        submit.CornerRadius=new CornerRadius(18);
+        submit.Padding=new Thickness(18,6,18,6);
         Grid.SetColumn(submit,2);
         search.Children.Add(submit);
         query.KeyDown+=(_,e)=>{if(e.Key==VirtualKey.Enter) Search();};
@@ -58,7 +72,7 @@ sealed partial class Desktop
         account=ActionButton("网易云扫码登录",(_,_)=>AccountAction());
         var links=new UIElement[]{
             account,
-            ActionButton("搜索",(_,_)=>{Page(true); query.Focus(FocusState.Programmatic);}),
+            ActionButton("搜索",(_,_)=>{SearchLanding();}),
             ActionButton("发现歌单",(_,_)=>Load(ct=>api.Discover(ct),"推荐歌单")),
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
             ActionButton("我的歌单",(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单")),
@@ -106,6 +120,9 @@ sealed partial class Desktop
 
     void Page(bool show)
     {
+        home.Visibility=Visibility.Collapsed;
+        if(!full) browser.Visibility=Visibility.Visible;
+        searchBar.Visibility=Visibility.Visible;
         browse.Cancel();
         if(show && !stopped) {
             browse.Dispose();
@@ -118,10 +135,27 @@ sealed partial class Desktop
         queue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
     }
 
+    void SearchLanding()
+    {
+        Page(true);
+        visible=[];
+        results.Items.Clear();
+        actions.Children.Clear();
+        notice.Text="搜索音乐";
+        var intro=new StackPanel{Spacing=12,Margin=new Thickness(6,12,0,0)};
+        intro.Children.Add(Label("搜索歌曲、专辑、歌手、歌单或播客",16));
+        var choices=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};
+        choices.Children.Add(ActionButton("浏览推荐歌单",(_,_)=>Load(ct=>api.Discover(ct),"推荐歌单")));
+        choices.Children.Add(ActionButton("我的收藏",(_,_)=>Load(async ct=>await api.Songs(await api.Favorites(ct),ct),"收藏歌曲")));
+        intro.Children.Add(choices);
+        results.Items.Add(intro);
+        query.Focus(FocusState.Programmatic);
+    }
+
     void Search()
     {
         string text=query.Text.Trim();
-        if(text.Length==0) return;
+        if(text.Length==0) { SearchLanding(); return; }
         var kind=Enum.GetValues<Kind>()[kinds.SelectedIndex];
         void Find(int offset)=>Load(ct=>api.Search(text,kind,ct,offset),"搜索结果",null,
             offset>0?()=>Find(offset-30):null,()=>Find(offset+30));
@@ -227,7 +261,8 @@ sealed partial class Desktop
         liked=null;
         try { Store.Save("last-owner.v1",BitConverter.GetBytes(api.User!.Id)); }
         catch(Exception) {status.Text="离线记录无法保存";}
-        account.Content=api.User!.Name+" · 退出并清空队列";
+        profileText.Text=api.User!.Name;
+        _=RefreshHome();
         notice.Text="已验证网易云账号";
     }
 
@@ -254,7 +289,8 @@ sealed partial class Desktop
             api.Dispose();
             api=new();
             liked=null;
-            account.Content="网易云扫码登录";
+            profileText.Text="登录网易云音乐";
+            _=RefreshHome();
             Store.Delete("queue.v1");
             notice.Text="已从此设备退出并清空队列";
             status.Text="队列为空";
@@ -273,6 +309,8 @@ sealed partial class Desktop
         login=new();
         var ct=login.Token;
         using var pending=new PendingAccount();
+        searchBar.Visibility=Visibility.Collapsed;
+        Highlight("");
         signingIn=true;
         int retries=0;
         actions.Children.Add(ActionButton("刷新二维码",(_,_)=>AccountAction()));

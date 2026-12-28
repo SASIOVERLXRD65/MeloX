@@ -140,7 +140,9 @@ sealed partial class Desktop
     {
         if(stopped || browser==null) return;
         bool showLyrics=lyrics.HasText && (!full || !immersiveQueue);
-        root.RowDefinitions[2].Height=new GridLength(mini?0:82);
+        root.RowDefinitions[2].Height=new GridLength(0);
+        if(full) transport.Inset(26);
+        body.Padding=new Thickness(10,0,10,full?76:0);
         compact.Visibility=mini?Visibility.Visible:Visibility.Collapsed;
         body.Visibility=transport.View.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         now.Visibility=backdrop.Visibility=full?Visibility.Visible:Visibility.Collapsed;
@@ -148,7 +150,8 @@ sealed partial class Desktop
         body.ColumnDefinitions[0].Width=new GridLength(full?0:208);
         body.ColumnDefinitions[2].Width=full?new GridLength(1,GridUnitType.Star):GridLength.Auto;
         Grid.SetColumn(browser,full?2:1);
-        browser.Visibility=full && showLyrics?Visibility.Collapsed:Visibility.Visible;
+        browser.Visibility=(full && showLyrics) || (!full && home.Visibility==Visibility.Visible)?Visibility.Collapsed:Visibility.Visible;
+        if(!full && !mini) FitHome();
         lyrics.View.MaxWidth=full?680:360;
         if(showLyrics) lyrics.ResumeFocus();
         lyrics.View.VerticalAlignment=VerticalAlignment.Center;
@@ -187,7 +190,7 @@ sealed partial class Desktop
                 if(thumb!=null && thumb.Type==ThumbnailType.Image && !ct.IsCancellationRequested) {
                     var bitmap=new BitmapImage();
                     await bitmap.SetSourceAsync(thumb);
-                    if(!ct.IsCancellationRequested) artwork.Source=bitmap;
+                    if(!ct.IsCancellationRequested) { artwork.Source=bitmap;transport.SetCover(bitmap); }
                 }
             } else if(entry.Song is {} song) {
                 var texts=await api.Lyrics(song.Id,ct);

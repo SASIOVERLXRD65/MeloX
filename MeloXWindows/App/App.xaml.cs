@@ -49,7 +49,7 @@ sealed partial class Desktop : Window
     readonly Lazy<MediaPlayer> media;
     readonly Transport transport;
     MediaPlayer player => media.Value;
-    readonly TextBlock status = new() { Text = "选择本地音乐", VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock status = new() { Text = "MeloX  ·  暂未播放", VerticalAlignment = VerticalAlignment.Center };
     readonly OverlappedPresenter normal;
     readonly InputNonClientPointerSource input;
     readonly string folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeloX");
@@ -58,15 +58,17 @@ sealed partial class Desktop : Window
     public Desktop()
     {
         Title = "MeloX";
+        root.RequestedTheme=ElementTheme.Dark;
         Content = root;
         normal = (OverlappedPresenter)AppWindow.Presenter;
         normal.SetBorderAndTitleBar(true, false);
         input = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new SizeInt32(1200,768));
-        foreach (var height in new[]{new GridLength(44), new GridLength(1,GridUnitType.Star), new GridLength(82)})
+        foreach (var height in new[]{new GridLength(44), new GridLength(1,GridUnitType.Star), new GridLength(0)})
             root.RowDefinitions.Add(new RowDefinition { Height = height });
         root.Children.Add(bar);
+        Canvas.SetZIndex(bar,8);
         bar.Children.Add(lights);
         lights.Margin = new Thickness(12,0,12,0);
         right = File.Exists(System.IO.Path.Combine(folder,"right"));
@@ -119,7 +121,7 @@ sealed partial class Desktop : Window
                 Align();
             } catch (Exception) { status.Text = "无法保存窗口设置"; }
         }));
-        var theme = new ComboBox { ItemsSource = new[]{"跟随系统","浅色","深色"}, SelectedIndex = 0 };
+        var theme = new ComboBox { ItemsSource = new[]{"跟随系统","浅色","深色"}, SelectedIndex = 2 };
         theme.SelectionChanged += (_,_) => root.RequestedTheme = (ElementTheme)theme.SelectedIndex;
         side.Children.Add(theme);
         var glass = new ToggleSwitch { Header = "云母材质", IsOn = true };
@@ -128,7 +130,7 @@ sealed partial class Desktop : Window
         motion.Toggled += (_,_) => { reduced = lyrics.Reduced = motion.IsOn; Animate(); };
         side.Children.Add(motion);
         Animate();
-        var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16),
+        var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(20,12,20,76),
             Child = queue };
         var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
         bool closing = false, hasMica = true;
@@ -141,12 +143,14 @@ sealed partial class Desktop : Window
             bool highContrast;
             try { highContrast = accessibility.HighContrast; }
             catch (System.Runtime.InteropServices.COMException) { highContrast = true; }
+            darkMode=dark;glassOn=glass.IsOn;contrastMode=highContrast;
             TintPlayer(dark,highContrast);
             bool mica = glass.IsOn && !highContrast;
             if (mica != hasMica) {
                 hasMica = mica;
                 SystemBackdrop = mica ? new MicaBackdrop() : null;
             }
+            if(homeReady) { ApplySurface(); return; }
             byte shade = dark ? (byte)32 : (byte)247;
             root.Background = mica || highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(255,shade,shade,shade));
@@ -172,7 +176,11 @@ sealed partial class Desktop : Window
         }));
         media = new Lazy<MediaPlayer>(CreatePlayer);
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        transport = new Transport(media,strip,status,lyrics);
+        transport = new Transport(media,strip,status,lyrics,()=>Next(-1),TogglePlayback,()=>Next(1),
+            ()=>{ if(!lyrics.HasText){status.Text="当前没有歌词，请先播放歌曲或载入本地歌词";return;}
+                if(full){immersiveQueue=false;LayoutPlayer();}
+                else lyrics.View.Visibility=lyrics.View.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+            },()=>{if(full){immersiveQueue=true;LayoutPlayer();}else{Page(false);Highlight("播放队列");}},()=>Full(true));
         Closed += (_,_) => Shutdown();
         queue.SelectionChanged += async (_,_) => {
             if (!editing && queue.SelectedItem is Entry entry) {
@@ -182,11 +190,9 @@ sealed partial class Desktop : Window
         };
         SetupCatalog(side,panel);
         SetupViews(side,panel);
-        Grid.SetRow(transport.View,2);
+        Grid.SetRow(transport.View,1);
         root.Children.Add(transport.View);
-        strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));
-        strip.Children.Add(ActionButton("播放 / 暂停", (_,_) => TogglePlayback()));
-        strip.Children.Add(ActionButton("下一首", (_,_) => Next(1)));
+        SetupHome(side);
 
     }
 
@@ -213,7 +219,7 @@ sealed partial class Desktop : Window
 
     static Button ActionButton(object content, RoutedEventHandler handler)
     {
-        var b = new Button { Content = content, CornerRadius = new CornerRadius(12) };
+        var b = new Button { Content = content, CornerRadius = new CornerRadius(12), BorderThickness=new Thickness(0),Background=Paint(0x888890,32) };
         b.Click += handler;
         return b;
     }

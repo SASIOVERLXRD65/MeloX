@@ -3,6 +3,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Media.Playback;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI;
+using Windows.UI;
 
 namespace MeloX;
 
@@ -18,28 +22,92 @@ sealed class Transport
     readonly Lazy<MediaPlayer> media;
     readonly LyricPane lyrics;
     bool updating;
-    public Grid View { get; } = new() { ColumnSpacing = 12, Margin = new Thickness(28,0,28,0) };
-
-    public Transport(Lazy<MediaPlayer> media, StackPanel buttons, TextBlock title, LyricPane lyrics)
+    public Grid View { get; } = new() { ColumnSpacing=10, MaxWidth=700, Height=56,
+        VerticalAlignment=VerticalAlignment.Bottom,CornerRadius=new CornerRadius(28),
+        Padding=new Thickness(14,0,14,0),BorderThickness=new Thickness(1) };
+    readonly Image thumbnail=new(){Stretch=Stretch.UniformToFill};
+    readonly Border played=new(){HorizontalAlignment=HorizontalAlignment.Left,CornerRadius=new CornerRadius(3)};
+    readonly Grid rail=new(){Height=3,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Center};
+    readonly StackPanel trailing=new(){Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+    readonly FontIcon play=new(){Glyph="\uE768",FontSize=19};
+    public void SetCover(ImageSource? source)=>thumbnail.Source=source;
+    public void Inset(double left)=>View.Margin=new Thickness(left,0,26,10);
+    public void Surface(bool dark,bool glass,bool contrast)
     {
-        this.media = media;
-        this.lyrics = lyrics;
-        lyrics.Seek += seconds => { if (seek.IsEnabled) seek.Value = Math.Min(seconds,seek.Maximum); };
+        var bg=dark?Color.FromArgb(255,29,28,32):Color.FromArgb(255,245,244,247);
+        View.Background=glass && !contrast ? new AcrylicBrush{TintColor=bg,TintOpacity=.66,
+            TintLuminosityOpacity=.64,FallbackColor=bg}:new SolidColorBrush(bg);
+        View.BorderBrush=new SolidColorBrush(Color.FromArgb(72,255,255,255));
+        rail.Background=new SolidColorBrush(Color.FromArgb(70,146,146,153));
+        played.Background=new SolidColorBrush(dark?Colors.White:Colors.Black);
+    }
+
+    static Button ControlIcon(FontIcon icon,string name,Action click)
+    {
+        var b=new Button{Content=icon,Padding=new Thickness(0),BorderThickness=new Thickness(0),
+            Background=new SolidColorBrush(Colors.Transparent),Width=34,Height=34,CornerRadius=new CornerRadius(17)};
+        AutomationProperties.SetName(b,name);
+        ToolTipService.SetToolTip(b,name);
+        b.Click+=(_,_)=>click();
+        return b;
+    }
+
+    public Transport(Lazy<MediaPlayer> media, StackPanel buttons, TextBlock title, LyricPane lyrics,
+        Action previous,Action toggle,Action next,Action showLyrics,Action showQueue,Action expand)
+    {
+        this.media=media;
+        this.lyrics=lyrics;
+        lyrics.Seek+=seconds=>{if(seek.IsEnabled) seek.Value=Math.Min(seconds,seek.Maximum);};
         AutomationProperties.SetName(seek,"播放进度");
         AutomationProperties.SetName(volume,"应用音量");
-        foreach (var width in new[]{GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
-            View.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        foreach(var width in new[]{GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
+            View.ColumnDefinitions.Add(new ColumnDefinition{Width=width});
+        buttons.Spacing=1;
+        buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE892",FontSize=15},"上一首",previous));
+        buttons.Children.Add(ControlIcon(play,"播放或暂停",toggle));
+        buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE893",FontSize=15},"下一首",next));
         View.Children.Add(buttons);
-        var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var art=new Grid{Width=36,Height=36,CornerRadius=new CornerRadius(7),
+            Background=new SolidColorBrush(Color.FromArgb(180,77,85,122))};
+        art.Children.Add(new FontIcon{Glyph="\uE8D6",FontSize=16,Foreground=new SolidColorBrush(Colors.White)});
+        art.Children.Add(thumbnail);
+        var cover=ControlIcon(new FontIcon(),"沉浸播放",expand);
+        cover.Content=art;
+        cover.Width=cover.Height=36;
+        Grid.SetColumn(cover,1);
+        View.Children.Add(cover);
+        var center=new Grid{VerticalAlignment=VerticalAlignment.Center,Height=39};
+        title.FontSize=13;
+        title.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
+        title.TextTrimming=TextTrimming.CharacterEllipsis;
+        title.VerticalAlignment=VerticalAlignment.Top;
         center.Children.Add(title);
+        rail.Children.Add(played);
+        rail.Margin=new Thickness(0,21,0,0);
+        center.Children.Add(rail);
+        seek.Margin=new Thickness(-8,10,-8,-5);
+        seek.Height=27;
+        seek.MinHeight=0;
+        seek.Opacity=0;
+        seek.IsThumbToolTipEnabled=false;
         center.Children.Add(seek);
-        Grid.SetColumn(center,1);
-        Grid.SetColumn(elapsed,2);
-        Grid.SetColumn(volume,3);
+        Grid.SetColumn(center,2);
         View.Children.Add(center);
+        elapsed.FontSize=11;
+        elapsed.Opacity=.72;
+        Grid.SetColumn(elapsed,3);
         View.Children.Add(elapsed);
-        View.Children.Add(volume);
+        trailing.Children.Add(ControlIcon(new FontIcon{Glyph="\uE90A",FontSize=16},"歌词",showLyrics));
+        trailing.Children.Add(ControlIcon(new FontIcon{Glyph="\uE8FD",FontSize=16},"播放队列",showQueue));
+        var sound=ControlIcon(new FontIcon{Glyph="\uE767",FontSize=16},"音量",()=>{});
+        sound.Flyout=new Flyout{Content=volume};
+        trailing.Children.Add(sound);
+        Grid.SetColumn(trailing,4);
+        View.Children.Add(trailing);
+        View.SizeChanged+=(_,_)=>{
+            elapsed.Visibility=View.ActualWidth<555?Visibility.Collapsed:Visibility.Visible;
+            cover.Visibility=View.ActualWidth<395?Visibility.Collapsed:Visibility.Visible;
+        };
         volume.ValueChanged += (_,e) => { if (media.IsValueCreated) media.Value.Volume = e.NewValue; };
         seek.ValueChanged += (_,e) => {
             if (updating || !seek.IsEnabled || !media.IsValueCreated) return;
@@ -69,6 +137,7 @@ sealed class Transport
     {
         if (!media.IsValueCreated) return;
         var session = media.Value.PlaybackSession;
+        play.Glyph=session.PlaybackState==MediaPlaybackState.Playing?"\uE769":"\uE768";
         if (session.PlaybackState is MediaPlaybackState.None or MediaPlaybackState.Opening) return;
         var duration = session.NaturalDuration;
         var position = session.Position;
@@ -78,6 +147,7 @@ sealed class Transport
             seek.StepFrequency = .01;
             seek.IsEnabled = session.CanSeek && duration > TimeSpan.Zero;
             seek.Value = Math.Clamp(position.TotalSeconds,0,seek.Maximum);
+            played.Width=rail.ActualWidth*seek.Value/seek.Maximum;
             lyrics.Update(position.TotalSeconds);
             elapsed.Text = $"{Clock(position)} / {Clock(duration)}";
         } finally { updating = false; }
