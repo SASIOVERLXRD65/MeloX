@@ -32,7 +32,7 @@ sealed partial class LyricPane
         if(stageFont==size) return;
         stageFont=size;
         for(int i=0;i<words.Count;i++) {
-            if(size>0 && !Contrast) words[i].Foreground=i<=lit?stageInk:pendingInk;
+            if(size>0 && !Contrast) words[i].Foreground=i<=sung?stageInk:pendingInk;
             else words[i].ClearValue(Microsoft.UI.Xaml.Documents.TextElement.ForegroundProperty);
         }
         highlight.Color=size>0?Microsoft.UI.Colors.White:Microsoft.UI.Colors.IndianRed;
@@ -74,19 +74,23 @@ sealed partial class LyricPane
             ClearSoft(layer);
             return;
         }
-        if(!layer.IsLoaded || layer.Children.Count>1) return;
+        if(!layer.IsLoaded) return;
+        if(layer.Children.Count>1 && layer.Children[1] is Border {Tag:int previous} && previous==distance) return;
+        ClearSoft(layer);
         try {
             await System.Threading.Tasks.Task.Delay(45);
             if(!layer.IsLoaded || text.ActualWidth<2 || text.ActualHeight<2 || layer.Children.Count>1) return;
-            int scale=distance==2?3:5;
+            if(distance!=Math.Abs(index-active) || browsing || !ReferenceEquals(row,View.Items[index])) return;
+            int scale=distance==2?2:distance==3?3:4;
             var bitmap=new RenderTargetBitmap();
             await bitmap.RenderAsync(text,Math.Max(1,(int)text.ActualWidth/scale),0);
             if(!layer.IsLoaded || layer.Children.Count>1 || Reduced || browsing || stageFont==0 ||
-                Contrast || active<0 || Math.Abs(index-active)<2 || index>=View.Items.Count ||
+                Contrast || active<0 || Math.Abs(index-active)!=distance || index>=View.Items.Count ||
+                !ReferenceEquals(row,View.Items[index]) ||
                 !ReferenceEquals(row.Children[0],layer)) return;
             // Keep layout and semantics on the real text. The scaled raster is
             // decorative and gets discarded as soon as the line regains focus.
-            var soft=new Border{IsHitTestVisible=false,Background=new ImageBrush{ImageSource=bitmap,Stretch=Stretch.Fill}};
+            var soft=new Border{Tag=distance,IsHitTestVisible=false,Background=new ImageBrush{ImageSource=bitmap,Stretch=Stretch.Fill}};
             layer.Children.Add(soft);
             text.Opacity=0;
         } catch(Exception) { /* Keep vector text if the visual was detached. */ }

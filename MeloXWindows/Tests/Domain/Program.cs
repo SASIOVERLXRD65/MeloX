@@ -2,6 +2,9 @@ using MeloX.Audio;
 using System;
 using MeloX.Lyrics;
 GlassChecks.Run();
+Word[] spaced=[new(1,.2,"晨"),new(2,.5,"光")];
+foreach(var (time,sung,active) in new[]{(.9,-1,-1),(1,0,0),(1.5,0,-1),(2,1,1),(2.6,1,-1),(1.6,0,-1),(.8,-1,-1)})
+    if(Motion.Progress(spaced,time)!=(sung,active)) throw new Exception("Gap/seek lyric state");
 var plain = new Timeline("invalid","[00:03:25][00:01.25]测试\n[ar:x]");
 if(plain.Lines.Count!=2 || plain.Lines[0].Duration!=2 || plain.At(3.25)!=1 ||
    plain.At(1.25)!=0 || plain.At(1)!=-1) throw new Exception("LRC/seek");

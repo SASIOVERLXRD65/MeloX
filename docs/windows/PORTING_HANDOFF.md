@@ -144,3 +144,6 @@ C6.1 真机短信仍报 8821。参考 https://github.com/NeteaseCloudMusicApiEnh
 
 ### C7 内容页（接续 6094b74）
 已看三张手机和五张桌面参考。首页双卡和实取歌单、云村热播仅按服务标题和 songData 呈现。音乐跳转发现，播客和云盘为首屏。发现分类、响应式卡片、收藏页本地过滤（首 100 首）。来源见 MeloXDesktop/Core/Networking/NeteaseAPI.swift、MeloX/Core/Networking/NeteaseAPI+Home.swift。Tests/Services 合成元数据通过。Windows Smoke 新增 discovery、library 和搜索断言，待看 CI；真实账号数据未验。
+
+### C7 播放和歌词（接续 33a4d85）
+登录检查点 6094b74 Windows CI 52353559791 已通过。当前 Linux SDK 8.0.408 运行 sh Tests/domain.sh、dotnet run --project Tests/Services，覆盖九模式独立 DSP、逐字间隙与回跳、流音质降档标示。WinUI 仍由 MediaPlayer 直接播放，DSP 未串入，尚不能断言听感改善。队列自动连播为当前会话开关，自动过渡未接入。远行仍为缩放栅格近似，已加强切换后失效检查；网络封面取色与歌词独立加载。

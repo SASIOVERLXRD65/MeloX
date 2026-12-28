@@ -4,6 +4,19 @@ namespace MeloX.Lyrics;
 
 public static class Motion
 {
+    // Gaps retain completed words but have no pulse. Recompute on backwards seeks.
+    public static (int sung,int active) Progress(Word[] words,double time)
+    {
+        int sung=-1,active=-1;
+        for(int i=0;i<words.Length;i++) {
+            var word=words[i];
+            if(word.Start>time) break;
+            sung=i;
+            active=time<word.Start+word.Duration?i:-1;
+        }
+        return (sung,active);
+    }
+
     public static Word[] Segments(Line line)
     {
         if(line.Words.Length>0) return line.Words;

@@ -27,7 +27,7 @@ sealed partial class LyricPane
     public double Offset;
     public string Focus { get; private set; }="";
     readonly SolidColorBrush pendingInk=new(Windows.UI.Color.FromArgb(148,255,255,255));
-    int lit=-1;
+    int lit=-1,sung=-2;
     double lastTime=double.NaN;
     public bool HasText=>current!=null;
     public event Action? Changed;
@@ -122,6 +122,7 @@ sealed partial class LyricPane
             DepthNear(index);
             words.Clear();
             lit=-1;
+            sung=-2;
             Focus="";
             if(index<0) return;
             var row=(StackPanel)View.Items[index];
@@ -142,19 +143,18 @@ sealed partial class LyricPane
             RequestFocus();
         }
         if(active<0 || words.Count==0) return;
-        int next=Array.FindIndex(segments,w=>seconds>=w.Start && seconds<w.Start+w.Duration);
-        if(next!=lit) {
+        var (through,next)=Motion.Progress(segments,seconds);
+        if(next!=lit || through!=sung) {
             if(lit>=0) {
                 words[lit].ClearValue(TextElement.ForegroundProperty);
                 words[lit].ClearValue(TextElement.FontWeightProperty);
             }
             lit=next;
-            if(lit>=0) {
-                if(!Contrast) words[lit].Foreground=highlight;
-                if(stageFont>0 && !Contrast)
-                    for(int i=0;i<words.Count;i++) words[i].Foreground=i<=lit?stageInk:pendingInk;
-                words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
-            }
+            sung=through;
+            if(stageFont>0 && !Contrast) {
+                for(int i=0;i<words.Count;i++) words[i].Foreground=i<=sung?stageInk:pendingInk;
+            } else if(lit>=0 && !Contrast) words[lit].Foreground=highlight;
+            if(lit>=0) words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
         }
         var target=(StackPanel)View.Items[active];
         double pulse=Reduced || lit<0 ? 0:Motion.Pulse(segments[lit],seconds);

@@ -194,6 +194,32 @@ sealed partial class Desktop
         if(!mini) Drag();
     }
 
+    static readonly System.Net.Http.HttpClient covers=new(new System.Net.Http.HttpClientHandler {
+        AllowAutoRedirect=false,UseCookies=false
+    }) {Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=5*1024*1024};
+
+    async Task LoadCover(MeloX.Services.Item song,CancellationToken ct)
+    {
+        try {
+            if(song.Cover==null) return;
+            var address=MeloX.Services.Netease.CheckedCover(song.Cover);
+            var bytes=await covers.GetByteArrayAsync(address,ct);
+            ct.ThrowIfCancellationRequested();
+            using var stream=new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using var writer=new Windows.Storage.Streams.DataWriter(stream);
+            writer.WriteBytes(bytes);
+            await writer.StoreAsync();
+            writer.DetachStream();
+            stream.Seek(0);
+            var bitmap=new BitmapImage{DecodePixelWidth=800};
+            await bitmap.SetSourceAsync(stream);
+            ct.ThrowIfCancellationRequested();
+            artwork.Source=bitmap;
+            transport.SetCover(bitmap);
+            await ReadPalette(stream,ct);
+        } catch(Exception) { /* Keep the local illustration on CDN failure. */ }
+    }
+
     async Task ArtworkAndLyrics(Entry entry,CancellationToken ct)
     {
         try {
@@ -205,6 +231,7 @@ sealed partial class Desktop
                     if(!ct.IsCancellationRequested) { artwork.Source=bitmap;transport.SetCover(bitmap);await ReadPalette(thumb,ct); }
                 }
             } else if(entry.Song is {} song) {
+                _=LoadCover(song,ct);
                 var texts=await api.Lyrics(song.Id,ct);
                 ct.ThrowIfCancellationRequested();
                 var parsed=await Task.Run(()=>(new Timeline(texts[0],texts[1]),

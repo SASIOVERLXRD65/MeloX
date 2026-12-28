@@ -34,6 +34,9 @@ foreach(string sample in new[]{"{}","{\"data\":[{\"id\":1,\"code\":403}]}",
     """{"data":[{"id":2,"code":200,"url":"https://a.music.126.net/file"}]}"""}) {
     try { Netease.ReadStream(JsonNode.Parse(sample),1); throw new Exception("permission gate"); } catch(ServiceError) {}
 }
+var selected=JsonNode.Parse("""{"data":[{"id":7,"level":"standard","br":128000}]}""");
+if(Netease.StreamDescription(selected,7,"lossless")!="请求 lossless · 返回 standard · 128 kbps")
+    throw new Exception("Quality disclosure");
 var parsed=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"合成","ar":[{"name":"测试"}]}]"""),Kind.Song);
 if(parsed.Single().DisplayName!="合成 · 测试") throw new Exception("metadata");
 try {await api.Like(1,true,default);throw new Exception("signed out");} catch(ServiceError){}

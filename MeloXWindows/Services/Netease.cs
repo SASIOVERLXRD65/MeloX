@@ -326,13 +326,23 @@ public sealed partial class Netease : IDisposable
         await Call("radio/like",new(){["alg"]="itembased",["trackId"]=id,["like"]=value,["time"]="3"},ct);
     }
 
-    public async Task<Uri> Stream(long id,string level,CancellationToken ct)
+    public async Task<(Uri uri,string description)> Stream(long id,string level,CancellationToken ct)
     {
         if(!Levels.Contains(level) || id<=0) throw new ArgumentException();
         var fields=new JsonObject {["ids"]=$"[{id}]",["level"]=level,["encodeType"]="flac"};
         if(level=="sky") fields["immerseType"]="c51";
         var root=await Call("song/enhance/player/url/v1",fields,ct);
-        return ReadStream(root,id);
+        var url=ReadStream(root,id);
+        return (url,StreamDescription(root,id,level));
+    }
+
+    internal static string StreamDescription(JsonNode root,long id,string requested)
+    {
+        var row=(root["data"] as JsonArray)?.FirstOrDefault(r=>r?["id"]?.GetValue<long>()==id);
+        var level=row?["level"]?.ToString();
+        var rate=Number(row?["br"]);
+        string actual=level!=null && Levels.Contains(level)?level:"未标注";
+        return $"请求 {requested} · 返回 {actual}"+(rate>0?$" · {rate/1000} kbps":"");
     }
 
     public static Uri ReadStream(JsonNode root,long id)
@@ -342,6 +352,8 @@ public sealed partial class Netease : IDisposable
             return MediaUri(row["url"]?.ToString());
         throw new ServiceError("此音质不可播放，请检查版权、会员权限或音质选择");
     }
+
+    public static Uri CheckedCover(string address)=>MediaUri(address);
 
     internal static Uri MediaUri(string? address)
     {

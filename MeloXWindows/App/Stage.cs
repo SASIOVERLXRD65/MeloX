@@ -179,14 +179,31 @@ sealed partial class Desktop
         var heading=Label($"播放队列   ·   {count}",22,true);
         heading.Margin=new Thickness(8,0,0,16);
         upNext.Children.Add(heading);
+        var modes=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8,Margin=new Thickness(8,0,0,12)};
+        var advance=ActionButton("",(_,_)=>{});
+        void RefreshMode() {
+            advance.Content=advanceQueue?"自动连播 · 开":"自动连播 · 关";
+            advance.Background=Paint(0xffffff,advanceQueue?(byte)60:(byte)22);
+        }
+        advance.Click+=(_,_)=>{advanceQueue=!advanceQueue;RefreshMode();};
+        advance.CornerRadius=new CornerRadius(20);
+        RefreshMode();
+        modes.Children.Add(advance);
+        var mix=ActionButton("自动过渡 · 未接入",(_,_)=>{});
+        mix.CornerRadius=new CornerRadius(20);
+        mix.IsEnabled=false;
+        modes.Children.Add(mix);
+        upNext.Children.Add(modes);
         if(first>0) upNext.Children.Add(ActionButton("上一页",(_,_)=>DrawQueue(first-40)));
         for(int i=first;i<Math.Min(count,first+40);i++) {
             if(queue.Items[i] is not Entry entry) continue;
             bool selected=i==queue.SelectedIndex;
             var line=new Grid{ColumnSpacing=14,Padding=new Thickness(12,10,12,10)};
-            line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(30)});
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(44)});
             line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.Children.Add(selected?Symbol("\uE8D6",17):Label($"{i+1:00}",14));
+            line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,44));
+            else line.Children.Add(selected?Symbol("\uE8D6",17):Label($"{i+1:00}",14));
             var text=new StackPanel{Spacing=3};
             text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,17,true));
             var by=Label(entry.Song?.Artist??"本地音乐",13);
@@ -194,6 +211,10 @@ sealed partial class Desktop
             text.Children.Add(by);
             Grid.SetColumn(text,1);
             line.Children.Add(text);
+            var duration=Label(entry.Song?.Duration??"",13);
+            duration.Opacity=.68;
+            Grid.SetColumn(duration,2);
+            line.Children.Add(duration);
             var action=Bare(line,entry.DisplayName,()=>{
                 if(!queue.Items.Contains(entry)) return;
                 if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();

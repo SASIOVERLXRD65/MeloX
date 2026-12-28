@@ -26,7 +26,7 @@ sealed partial class Desktop
     record State(int Version,Saved[] Entries,int Current,double Seconds,double Volume,string Quality);
     CancellationTokenSource selection=new();
     MediaPlaybackItem? active;
-    bool editing,restoring,stopped;
+    bool editing,restoring,stopped,advanceQueue=true;
     double resumeAt;
     readonly ComboBox quality=new() { ItemsSource=Netease.Levels,SelectedIndex=0 };
     readonly DispatcherTimer checkpoint=new(){Interval=TimeSpan.FromSeconds(30)};
@@ -47,7 +47,7 @@ sealed partial class Desktop
         };
         p.MediaEnded += (_,_) => {
             var source=p.Source;
-            DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) Next(1);});
+            DispatcherQueue.TryEnqueue(()=>{if(!stopped && advanceQueue && active!=null && ReferenceEquals(active,source)) Next(1);});
         };
         p.MediaFailed += (_,failure) => {
             var reason=$"{failure.Error} 0x{failure.ExtendedErrorCode?.HResult:X8}";
@@ -93,14 +93,16 @@ sealed partial class Desktop
         var token=selection.Token;
         try {
             status.Text="正在加载…";
+            string description="";
             MediaSource source;
             if(entry.File is {} file) {
                 lyrics.Show(file);
                 source=MediaSource.CreateFromStorageFile(file);
             } else {
-                var uri=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
+                var stream=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
                 token.ThrowIfCancellationRequested();
-                source=MediaSource.CreateFromUri(uri);
+                description=" · "+stream.description;
+                source=MediaSource.CreateFromUri(stream.uri);
             }
             if(stopped || token.IsCancellationRequested) {source.Dispose();return;}
             var item=new MediaPlaybackItem(source);
@@ -115,7 +117,8 @@ sealed partial class Desktop
             player.Source=item;
             player.Play();
             PresentTrack(entry);
-            status.Text=entry.DisplayName;
+            status.Text=entry.DisplayName+description;
+            if(description!="") artist.Text+=description;
         } catch(Exception ex) {
             if(!token.IsCancellationRequested && !stopped) {
                 active=null;
