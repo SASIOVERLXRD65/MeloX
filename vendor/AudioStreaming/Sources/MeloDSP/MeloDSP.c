@@ -3,13 +3,13 @@
 #include <stdlib.h>
 #include <math.h>
 
-typedef struct { float b0,b1,b2,a2; } Filter; // a1 == b1
+typedef struct { double b0,b1,b2,a2; } Filter; // a1 == b1
 typedef struct {
     Filter eq[10];
-    float gain, comp, bass, width, room, drive, deess, wet;
+    double gain, comp, bass, width, room, drive, deess, wet;
 } Target;
 typedef struct {
-    float z[10][2], low, mid, delay[8192];
+    double z[10][2]; float low, mid, delay[8192];
 } Channel;
 struct MXGraph {
     double rate;
@@ -72,8 +72,8 @@ void mx_set(MXGraph *g,const float *eq,float trim,float compression,float bass,
     // Dirty bit travels with ownership, so a rapid writer cannot overwrite the reader.
     g->write=atomic_exchange(&g->middle,g->write|4)&3;
 }
-static float glide(float a,float b,float k) {
-    return fabsf(a-b)<1e-7f ? b : a+k*(b-a);
+static double glide(double a,double b,double k) {
+    return fabs(a-b)<1e-12 ? b : a+k*(b-a);
 }
 static float protect(float x) {
     float over=fabsf(x)-.94f;
@@ -84,9 +84,9 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
     if(atomic_load(&g->middle)&4) g->read=atomic_exchange(&g->middle,g->read)&3;
     Target *t=&g->slots[g->read], *p=&g->now;
     int n=g->channels;
-    if(!t->wet && !p->wet) return;
+    if(!t->wet && p->wet<1e-6f) { p->wet=0; return; }
     for(int j=0;j<frames;j++,pcm+=n) {
-        float x[2]={0}, peak=0;
+        double x[2]={0}; float peak=0;
 #define STEP(v) p->v=glide(p->v,t->v,g->smooth)
         STEP(gain); STEP(comp); STEP(bass); STEP(width); STEP(room);
         STEP(drive); STEP(deess); STEP(wet);
@@ -95,8 +95,8 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
             STEP(eq[i].b0); STEP(eq[i].b1); STEP(eq[i].b2); STEP(eq[i].a2);
             Filter b=p->eq[i];
             for(int c=0;c<n;c++) {
-                float *z=g->channel[c].z[i];
-                float y=b.b0*x[c]+z[0];
+                double *z=g->channel[c].z[i];
+                double y=b.b0*x[c]+z[0];
                 z[0]=b.b1*(x[c]-y)+z[1];
                 z[1]=b.b2*x[c]-b.a2*y;
                 x[c]=y;
@@ -109,7 +109,7 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
             s->mid+=g->highPole*(x[c]-s->mid);
             float high=x[c]-s->mid;
             x[c]+=p->bass*s->low/(1+4*fabsf(s->low))-p->deess*high*bound(6*fabsf(high)-.25f,0,1);
-            peak=fmaxf(peak,fabsf(x[c]));
+            peak=fmaxf(peak,fabs(x[c]));
         }
         g->envelope+=((peak>g->envelope)?g->attack:g->release)*(peak-g->envelope);
         float gain=1-p->comp*bound(1-.18f/fmaxf(.18f,g->envelope),0,1);

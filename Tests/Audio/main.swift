@@ -100,6 +100,6 @@ print("Analysis, fallback, cache persistence and cancellation passed")
   let right = process(second)
   let difference = zip(left, right).reduce(0.0) { $0 + Double(abs($1.0 - $1.1)) }
   print("Adaptive mean output difference", difference / Double(left.count))
-  precondition(difference / Double(left.count) > 0.001)
+  precondition((0.001...0.10).contains(difference / Double(left.count)))
 }
 compareOutputs(a, b)
