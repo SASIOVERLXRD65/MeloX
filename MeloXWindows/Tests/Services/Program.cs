@@ -101,9 +101,15 @@ foreach(int status in new[]{200,400,403}) {
     var denial=System.Text.Json.JsonSerializer.Serialize(new {code=8821,hitType=60001,redirectUrl=url,message="private"});
     using var attempt=new Netease(jar=>new LoginFixture(jar,denial,true,7,status));
     try { await attempt.Poll("fixture",default); throw new Exception("challenge accepted"); }
-    catch(ServiceError error) when(error.Message.Contains("行为验证") && !error.ToString().Contains("private")
+    catch(ServiceError error) when(error.SecurityCheck && error.Message.Contains("行为验证") && !error.ToString().Contains("private")
         && error.VerificationPage?.AbsoluteUri==(url==safety?safety:null)) {}
     try {attempt.Export();throw new Exception("unverified export");} catch(ServiceError){}
+}
+foreach(int status in new[]{302,400,401,403,429}) {
+    using var refused=new Netease(jar=>new LoginFixture(jar,"private",false,0,status));
+    try { await refused.Poll("fixture",default); throw new Exception("accepted denial"); }
+    catch(ServiceError error) when(!error.SecurityCheck && error.VerificationPage==null &&
+        !error.ToString().Contains("private") && !error.Message.Contains("过期")) {}
 }
 byte[] session;
 foreach(var reply in new[]{"""{"code":8821,"redirectUrl":"private"}""","""{"code":200,"data":{"code":"8821","message":"private"}}"""}) {

@@ -15,6 +15,7 @@ public record Item(long Id, string Name, Kind Kind, string Artist="",long Creato
 public record Account(long Id,string Name);
 public sealed class ServiceError(string message):Exception(message)
 {
+    public bool SecurityCheck { get; internal init; }
     public Uri? VerificationPage { get; internal init; }
 }
 
@@ -74,6 +75,7 @@ public sealed partial class Netease : IDisposable
         throw new ServiceError(reason+(allowed
             ? "。请查看官方安全页，按提示处理后返回重试。网页不会自动登录 MeloX。"
             : "。请在网易云官方 App 检查账号安全，稍后重试。")) {
+            SecurityCheck=true,
             VerificationPage=allowed ? new Uri(SafetyPage) : null
         };
     }

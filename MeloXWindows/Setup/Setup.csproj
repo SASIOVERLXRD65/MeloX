@@ -18,6 +18,7 @@
     <Reference Include="WindowsBase"/><Reference Include="System.Xaml"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.IO.Compression"/>
     <Reference Include="Microsoft.CSharp"/>
+    <EmbeddedResource Include="../../MeloXDesktop/Assets.xcassets/AppIcon.appiconset/AppIcon-256.png" LogicalName="MeloX.png" />
     <EmbeddedResource Include="obj/package.zip" LogicalName="package.zip" Condition="'$(Removal)'!='true'"/>
   </ItemGroup>
 </Project>

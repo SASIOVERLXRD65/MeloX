@@ -69,3 +69,5 @@ Glass.cs 仅对首页 ScrollViewer 采样，视图变化时合并请求，四分
 ### C7 初次内容页检查
 
 33a4d85 的 Windows 运行 52354262751，查看 home、home-small、discovery、library 原生截图。首页双卡、发现四列已呈现。测试无账号，用自写数据和几何占位。收藏页两个行内操作过密，调整至更多菜单。筛选即时断言失败，改为同步 TextChanging，截图后核对唯一曲目 ID、清空及移除。此构建未交付。
+
+231a7e3 的 Windows 运行 52355771046 通过。检查 library-search 显示“晨间”仅余一行，已去掉行内重复操作。login-options 824×612 三入口可见。focus、stage-queue 为 1024×768，使用原创图和自写文本，焦点偏移 0.9 → 82.6 → 0 DIP。卸载及跨版本 C6 更新已通过。更新向导内部仍绘制旧图形，改为嵌入 Desktop PNG。机器音频端点为 0，未证明可听播放。

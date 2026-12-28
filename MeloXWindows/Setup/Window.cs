@@ -60,10 +60,11 @@ sealed class Installer:Window
         body.MouseLeftButtonDown+=(_,e)=>{if(e.LeftButton==MouseButtonState.Pressed) DragMove();};
         var face=new StackPanel{Margin=new Thickness(35,34,35,0)};
         body.Children.Add(face);
-        var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M18,15 L50,9 Q53,8 53,12 L53,43 C53,54 36,56 36,47 Q36,41 47,40 L47,20 L24,24 L24,49 C24,60 7,63 7,53 Q7,47 18,46 Z"),
-            Stretch=Stretch.Uniform,Width=47,Height=47,Fill=Brushes.White};
-        face.Children.Add(new Border{Width=80,Height=80,CornerRadius=new CornerRadius(21),Child=logo,
-            Background=new LinearGradientBrush(Color.FromRgb(255,106,82),Color.FromRgb(205,1,64),70)});
+        using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("MeloX.png")) {
+            var logo=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            Icon=logo;
+            face.Children.Add(new Image{Source=logo,Width=80,Height=80,Stretch=Stretch.Uniform});
+        }
         headline.Margin=new Thickness(0,20,0,9);headline.FontWeight=FontWeights.SemiBold;
         face.Children.Add(headline); face.Children.Add(summary);
         location.Margin=new Thickness(0,19,0,9);location.MaxHeight=44;location.TextTrimming=TextTrimming.CharacterEllipsis;

@@ -153,3 +153,6 @@ python MeloXWindows/Setup/icon.py 原样打包 Desktop 的 16/32/64/128/256 PNG�
 
 ### C7 截图复核修订（接续 fe1aef1）
 33a4d85 的 Windows 首轮运行已定位到收藏页输入事件，见 VISUAL_REVIEW。改用同步输入、核对筛选结果 ID 和清空/移除。官网地址依据 MeloXShared/Account/NeteaseWebSignIn.swift 第 35 行，仅打开浏览器，不获取 Cookie。补 QRCoder 上游 v1.6.0 MIT 文本。C6 升级校验改为 curl.exe 限时下载，SHA256 不变。复现和真机边界见 VERIFY_X64。待核对修订后的 Windows 流程。
+
+### C7 发布候选（接续 231a7e3）
+CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标，改用原始 256 PNG。播放路径检查发现队列加歌后无选中项时点击播放会直接返回，现从首曲开始，--signal 强制断言选中且实例化播放器。批量操作与收藏筛选共用结果。Tests/Services 增加 302/400/401/403/429 拒绝分类，Linux 通过；8821 无匹配链接时仍能从固定官网入口手动检查。等待最终 Windows 执行与哈希复核。

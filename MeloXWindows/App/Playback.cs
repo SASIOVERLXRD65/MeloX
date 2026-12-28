@@ -129,7 +129,10 @@ sealed partial class Desktop
 
     async void TogglePlayback()
     {
-        if(queue.SelectedItem is not Entry entry) return;
+        if(queue.SelectedItem is not Entry entry) {
+            if(queue.Items.Count>0) queue.SelectedIndex=0;
+            return;
+        }
         if(active==null) {await Start(entry,resumeAt);return;}
         if(player.PlaybackSession.NaturalDuration>TimeSpan.Zero &&
            player.PlaybackSession.Position>=player.PlaybackSession.NaturalDuration) {

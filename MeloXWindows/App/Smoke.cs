@@ -294,7 +294,7 @@ sealed partial class Desktop
             captures+=await Snapshot("library");
             libraryFilter!.Text="晨间";
             captures+=await Snapshot("library-search");
-            if(results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem {Tag:long id} || id!=9)
+            if(FilteredSongs().Length!=1 || results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem {Tag:long id} || id!=9)
                 throw new InvalidOperationException($"Library filter count={results.Items.Count}");
             libraryFilter.Text="";
             await Task.Delay(150);
@@ -338,6 +338,8 @@ sealed partial class Desktop
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 TogglePlayback();
+                if(queue.SelectedIndex!=0 || !media.IsValueCreated)
+                    throw new InvalidOperationException("Play did not start the queued signal");
                 double elapsed=0;
                 for(int i=0;i<60;i++) {
                     await Task.Delay(100);

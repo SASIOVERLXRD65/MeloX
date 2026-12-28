@@ -260,10 +260,14 @@ sealed partial class Desktop
             if(next!=null && data.Length>0) actions.Children.Add(ActionButton("下一页",(_,_)=>next()));
             if(data.Length>0 && data.All(i=>i.Kind==Kind.Song)) {
                 actions.Children.Add(ActionButton("加入队列",(_,_)=>{
-                    foreach(var song in data) queue.Items.Add(new Entry(song,null));
-                    notice.Text=$"已加入 {data.Length} 首";
+                    var matches=FilteredSongs();
+                    foreach(var song in matches) queue.Items.Add(new Entry(song,null));
+                    notice.Text=$"已加入 {matches.Length} 首";
                 }));
-                actions.Children.Add(ActionButton("下载本页",(_,_)=>Download(data)));
+                actions.Children.Add(ActionButton("下载本页",(_,_)=>{
+                    var matches=FilteredSongs();
+                    if(matches.Length>0) Download(matches);
+                }));
             }
             notice.Text=data.Length==0?$"{title} · 暂无内容":$"{title} · {data.Length} 项";
             RenderResults();
@@ -274,12 +278,20 @@ sealed partial class Desktop
 
     static string Message(Exception error)=>error is ServiceError ? error.Message : "服务暂不可用，请检查网络后重试";
 
+    Item[] FilteredSongs()
+    {
+        if(libraryFilter==null) return visible;
+        string term=libraryFilter.Text.Trim();
+        return visible.Where(item=>item.DisplayName.Contains(term,StringComparison.OrdinalIgnoreCase)
+            && liked?.Contains(item.Id)!=false).ToArray();
+    }
+
     void RenderResults()
     {
         results.Items.Clear();
-        foreach(var item in visible) {
-            if(libraryFilter!=null && (!item.DisplayName.Contains(libraryFilter.Text.Trim(),StringComparison.OrdinalIgnoreCase)
-                || liked?.Contains(item.Id)==false)) continue;
+        var matches=FilteredSongs();
+        if(libraryFilter!=null) notice.Text=$"收藏歌曲 · {matches.Length} 首（最多加载 100 首）";
+        foreach(var item in matches) {
             var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Margin=new Thickness(0,4,0,4)};
             if(item.Kind==Kind.Song) {
                 var grid=new Grid{ColumnSpacing=9,Padding=new Thickness(0,6,0,6)};
@@ -414,19 +426,27 @@ sealed partial class Desktop
         ShowHome();
     }
 
+    Button BrowserChoice(CancellationToken ct,Uri? safety=null)
+    {
+        var target=safety??new Uri("https://music.163.com/#/login");
+        return ActionButton(safety==null?"打开网易云官网":"打开网易云安全页",async (_,_)=>{
+            if(ct.IsCancellationRequested) return;
+            bool opened=false;
+            try { opened=await Launcher.LaunchUriAsync(target); }
+            catch(Exception) { }
+            if(!ct.IsCancellationRequested) notice.Text=opened
+                ?"请按官网提示处理，再回到这里手动重试。MeloX 不读取浏览器登录信息。"
+                :"无法打开浏览器，请检查默认浏览器或使用网易云官方 App。";
+        });
+    }
+
     void LoginError(Exception ex,CancellationToken ct,bool sms)
     {
         if(ct.IsCancellationRequested) return;
         notice.Text=Message(ex);
-        if(ex is not ServiceError {VerificationPage: { } page}) return;
+        if(ex is not ServiceError {SecurityCheck:true} check) return;
         actions.Children.Clear();
-        actions.Children.Add(ActionButton("打开网易云安全页",async (_,_)=>{
-            if(ct.IsCancellationRequested) return;
-            bool opened=false;
-            try { opened=await Windows.System.Launcher.LaunchUriAsync(page); }
-            catch(Exception) { }
-            if(!ct.IsCancellationRequested && !opened) notice.Text="无法打开浏览器，请在网易云官方 App 检查账号安全。";
-        }));
+        actions.Children.Add(BrowserChoice(browse.Token,check.VerificationPage));
         actions.Children.Add(ActionButton(sms?"返回短信登录":"重新扫码",(_,_)=>AccountAction(sms)));
         actions.Children.Add(ActionButton("取消",(_,_)=>AccountAction()));
     }
@@ -502,15 +522,7 @@ sealed partial class Desktop
             notice.Text="选择登录方式。可前往官网查看安全提示，网页登录不会自动授权 MeloX。";
             actions.Children.Add(ActionButton("手机扫码",(_,_)=>AccountAction(false)));
             actions.Children.Add(ActionButton("短信验证码登录",(_,_)=>AccountAction(true)));
-            actions.Children.Add(ActionButton("打开网易云官网",async (_,_)=>{
-                if(ct.IsCancellationRequested) return;
-                bool opened=false;
-                try { opened=await Launcher.LaunchUriAsync(new Uri("https://music.163.com/#/login")); }
-                catch(Exception) { }
-                if(!ct.IsCancellationRequested) notice.Text=opened
-                    ?"请在官网处理安全验证，再回到此处选择登录方式。MeloX 不读取浏览器登录信息。"
-                    :"无法打开浏览器，请检查默认浏览器或使用网易云官方 App。";
-            }));
+            actions.Children.Add(BrowserChoice(ct));
             return;
         }
         if(sms==true) { SmsForm(ct); return; }
