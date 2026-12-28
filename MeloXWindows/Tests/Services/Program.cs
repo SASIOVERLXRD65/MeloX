@@ -61,3 +61,39 @@ try {
     if(dir.GetFiles().Length!=1 || !File.ReadAllBytes(path).SequenceEqual(wave)) throw new Exception("Non-atomic install");
 } finally {dir.Delete(true);}
 Console.WriteLine("Playlist guest guards, permission, cancellation, corrupt media and atomic replacement passed");
+
+foreach(var (response,expected,cookie,id) in new (string,int,bool,long)[]{
+    ("{\"code\":800}",800,false,0),("{\"code\":801}",801,false,0),
+    ("""{"code":200,"data":{"code":"802"}}""",802,false,0),
+    ("{\"code\":803}",803,true,7),("{\"code\":200}",803,true,7),
+    ("{\"code\":803}",-1,false,0),("{\"code\":803}",-1,true,0),
+    ("{\"code\":405}",-1,false,0)}) {
+    using var login=new Netease(jar=>new LoginFixture(jar,response,cookie,id));
+    try {
+        var key=await login.BeginLogin(default);
+        if(await login.Poll(key,default)!=expected) throw new Exception("QR phase");
+        if(expected==803) {
+            using var restored=new Netease(jar=>new LoginFixture(jar,response,false,id));
+            await restored.Restore(login.Export(),default);
+            if(restored.User?.Id!=7) throw new Exception("Session restore");
+        }
+    } catch(ServiceError) when(expected==-1) {}
+    if((login.User!=null)!=(expected==803)) throw new Exception("Unverified account");
+}
+Console.WriteLine("QR 800-803, nested response, missing session, rejected account, export and restore passed");
+
+sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool cookie,long id):HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        var uri=request.RequestUri;
+        string reply;
+        if(uri.AbsolutePath.EndsWith("/unikey")) reply="""{"code":200,"data":{"unikey":"fixture"}}""";
+        else if(uri.AbsolutePath.EndsWith("/login")) {
+            if(cookie) jar.SetCookies(uri,"MUSIC_U=local-fixture; Path=/; Secure; HttpOnly");
+            reply=response;
+        } else if(uri.AbsolutePath.EndsWith("/account/get")) reply=$"{{\"code\":200,\"account\":{{\"id\":{id}}}}}";
+        else throw new Exception("Unexpected route");
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(reply)});
+    }
+}

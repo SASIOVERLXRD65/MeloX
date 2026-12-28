@@ -274,6 +274,8 @@ sealed partial class Desktop
         var ct=login.Token;
         using var pending=new PendingAccount();
         signingIn=true;
+        int retries=0;
+        actions.Children.Add(ActionButton("刷新二维码",(_,_)=>AccountAction()));
         try {
             notice.Text="正在请求网易云二维码…";
             string key=await pending.Client.BeginLogin(ct);
@@ -294,13 +296,24 @@ sealed partial class Desktop
             qr.Visibility=Visibility.Visible;
             notice.Text="请用网易云音乐 App 扫码，切换页面可取消";
             for(int i=0;i<120;i++) {
-                await Task.Delay(1500,ct);
-                var result=await pending.Client.Poll(key,ct);
+                await Task.Delay(1000,ct);
+                int result;
+                try { result=await pending.Client.Poll(key,ct); retries=0; }
+                catch(Exception ex) when(!ct.IsCancellationRequested && retries<2 &&
+                    (ex is System.Net.Http.HttpRequestException or TaskCanceledException)) {
+                    retries++;
+                    notice.Text=$"查询中断，正在重试（{retries}/2）";
+                    await Task.Delay(1500*retries,ct);
+                    continue;
+                }
                 ct.ThrowIfCancellationRequested();
                 if(result==800) break;
+                if(result==801) notice.Text="等待网易云音乐 App 扫码";
                 if(result==802) notice.Text="请在手机上确认";
                 if(result==803) {
-                    Store.Save("session.v1",pending.Client.Export());
+                    try { Store.Save("session.v1",pending.Client.Export()); }
+                    catch(Exception) { notice.Text="账号已核验，但 Windows 无法保存会话，请检查本机存储";return; }
+                    actions.Children.Clear();
                     Adopt(pending);
                     return;
                 }

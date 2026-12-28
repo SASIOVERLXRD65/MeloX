@@ -23,9 +23,10 @@ public sealed partial class Netease : IDisposable
     public Account? User {get;private set;}
     public static readonly string[] Levels=["standard","exhigh","lossless","hires","jyeffect","sky","jymaster"];
 
-    public Netease()
+    public Netease():this(null) {}
+    internal Netease(Func<CookieContainer,HttpMessageHandler>? fixture)
     {
-        client=new HttpClient(new HttpClientHandler { CookieContainer=jar,AllowAutoRedirect=false,
+        client=new HttpClient(fixture?.Invoke(jar)??new HttpClientHandler { CookieContainer=jar,AllowAutoRedirect=false,
             AutomaticDecompression=DecompressionMethods.All }) { Timeout=TimeSpan.FromSeconds(15), MaxResponseContentBufferSize=8*1024*1024 };
         client.DefaultRequestHeaders.Referrer=Site;
         client.DefaultRequestHeaders.Add("x-os","web");
@@ -52,20 +53,31 @@ public sealed partial class Netease : IDisposable
     public async Task<int> Poll(string key,CancellationToken ct)
     {
         var reply=await Request(new Uri(Site,"api/login/qrcode/client/login"),new(){{"key",key},{"type","3"}},ct);
-        int code=reply["code"]?.GetValue<int>()??0;
-        if(code==803) await Verify(ct);
-        if(code is <800 or >803) throw new ServiceError("扫码未完成");
-        return code;
+        ct.ThrowIfCancellationRequested();
+        int code=Number(reply["code"]);
+        if(code==200 && reply["data"] is JsonObject body && body["code"]!=null)
+            code=Number(body["code"]);
+        if(code is 800 or 801 or 802) return code;
+        // Some responses finish the HTTP transaction without a distinct QR
+        // status. Only accept a scoped session and an independent account check.
+        if(code is 803 or 200) {
+            await Verify(ct);
+            return 803;
+        }
+        throw new ServiceError($"网易云扫码查询返回 {code}，请刷新二维码重试");
     }
+
+    static int Number(JsonNode? value)=>int.TryParse(value?.ToString(),out var number)?number:-1;
 
     async Task Verify(CancellationToken ct)
     {
         var uri=new Uri(Site,"api/w/nuser/account/get");
-        if(string.IsNullOrEmpty(jar.GetCookies(uri)["MUSIC_U"]?.Value)) throw new ServiceError("会话已过期");
+        if(string.IsNullOrWhiteSpace(jar.GetCookies(uri)["MUSIC_U"]?.Value))
+            throw new ServiceError("未收到有效登录会话，请重新扫码");
         var root=await Request(uri,null,ct);
-        Check(root);
-        long id=root["account"]?["id"]?.GetValue<long>()??0;
-        if(id<=0) throw new ServiceError("登录验证失败");
+        ct.ThrowIfCancellationRequested();
+        if(Number(root["code"])!=200 || !long.TryParse(root["account"]?["id"]?.ToString(),out long id) || id<=0)
+            throw new ServiceError("账号核验未通过，请在手机确认后重试");
         User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号");
     }
 
@@ -80,7 +92,7 @@ public sealed partial class Netease : IDisposable
     public async Task Restore(byte[] bytes,CancellationToken ct)
     {
         foreach(var c in JsonSerializer.Deserialize<SessionCookie[]>(bytes)??[]) {
-            if(c.Name is not ("MUSIC_U" or "__csrf") || c.Domain.TrimStart('.')!="music.163.com") continue;
+            if(c.Name is not ("MUSIC_U" or "__csrf") || c.Domain.TrimStart('.') is not ("music.163.com" or "163.com")) continue;
             var cookie=new Cookie(c.Name,c.Value,c.Path) {Secure=true,HttpOnly=true,Expires=c.Expires};
             if(c.Domain.StartsWith('.')) cookie.Domain=c.Domain;
             jar.Add(Site,cookie);
