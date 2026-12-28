@@ -1,0 +1,125 @@
+# Manual only. Run both Apple checks before building a test IPA.
+definitions:
+  scripts:
+    - &preflight
+      name: Verify development checkout and Xcode
+      script: |
+        set -euo pipefail
+        test "$CM_BRANCH" = dev/audio-phase1-2
+        head=$(git rev-parse HEAD)
+        test "$head" = "${CM_COMMIT:-$head}"
+        echo "Development revision $head"
+        xcodebuild -version | grep -E '^Xcode 27\.2$'
+        mkdir -p reports
+    - &validate
+      name: Signal tests, Apple builds and playback regressions
+      script: |
+        set -euo pipefail
+        git rev-parse HEAD | tee reports/revision.txt
+        bash Tests/Audio/run.sh 2>&1 | tee reports/signals.log
+        for scheme in "MeloX Desktop" "MeloX"; do
+          destination="platform=macOS"
+          if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
+          xcodebuild build -project MeloX.xcodeproj -scheme "$scheme" \
+            -configuration Debug -destination "$destination" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 \
+            | tee "reports/$scheme.log" | grep -E 'error:|BUILD (SUCCEEDED|FAILED)'
+        done
+        python3 Tools/Tests/test_desktop_automix_handoff.py 2>&1 | tee reports/automix.log
+        python3 Tools/Tests/test_smart_shuffle.py 2>&1 | tee reports/shuffle.log
+
+workflows:
+  audio-phase1:
+    name: MeloX Phase 1 - Apple validation
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *preflight
+      - name: Select Phase 1 snapshot
+        script: |
+          set -euo pipefail
+          phase1=eba23a810dfdcac5494f3d84d7489aec792db89a
+          if ! git cat-file -e "$phase1^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$phase1"
+          fi
+          git checkout --detach "$phase1"
+          test "$(git rev-parse HEAD)" = "$phase1"
+      - *validate
+    artifacts:
+      - reports/*
+
+  audio-phase2:
+    name: MeloX Phase 2 - Apple validation
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *preflight
+      - *validate
+    artifacts:
+      - reports/*
+
+  watch-ipa:
+    name: MeloX Watch - Unsigned test IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *preflight
+      - name: Build unsigned variants from the selected commit
+        script: |
+          set -euo pipefail
+          export MELOX_BUILD_BUNDLE_VARIANT=legacy
+          export RELEASE_NOTES_CURRENT_REF="$(git rev-parse HEAD)"
+          echo "$RELEASE_NOTES_CURRENT_REF" | tee reports/revision.txt
+          bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
+      - name: Verify provenance, bundles, dependencies, signatures and SHA256
+        script: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
+          python3 .github/scripts/check_ipa_binaries.py \
+            build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee reports/binaries.log
+          python3 - <<'PY' | tee reports/verification.log
+          import json, plistlib, zipfile
+          from pathlib import Path
+
+          revision = Path("reports/revision.txt").read_text().strip()
+          base = "Payload/MeloX.app/"
+          watch = "Watch/MeloX Watch App.app/"
+          for suffix in ("", "-no-watch"):
+              with zipfile.ZipFile(f"build/MeloX-iOS{suffix}-unsigned.ipa") as z:
+                  if z.testzip() is not None:
+                      raise SystemExit("Invalid ZIP data")
+                  notes = json.loads(z.read(base + "ReleaseNotes.json"))
+                  if notes["sourceRevision"] != revision:
+                      raise SystemExit("Source revision mismatch")
+                  bundles = {"": "moye.MeloX", "PlugIns/MeloXLyricsWidget.appex/": "moye.MeloX.LyricsWidget"}
+                  if not suffix:
+                      bundles[watch] = "moye.MeloX.watchkitapp"
+                  elif any(n.startswith(base + "Watch/") for n in z.namelist()):
+                      raise SystemExit("Unexpected Watch payload")
+                  for path, expected in bundles.items():
+                      info = plistlib.loads(z.read(base + path + "Info.plist"))
+                      if info["CFBundleIdentifier"] != expected:
+                          raise SystemExit("Unexpected bundle identifier")
+                      if path == watch and info["WKCompanionAppBundleIdentifier"] != bundles[""]:
+                          raise SystemExit("Watch companion mismatch")
+                      if z.getinfo(base + path + info["CFBundleExecutable"]).file_size <= 4096:
+                          raise SystemExit("Invalid executable")
+                      print(z.filename, revision, expected, info["CFBundleShortVersionString"], info["CFBundleVersion"])
+          PY
+          (cd build && shasum -a 256 MeloX-iOS{,-no-watch}-unsigned.ipa > ../reports/both.sha256 \
+            && shasum -a 256 -c ../reports/both.sha256)
+          mkdir verified
+          cp build/MeloX-iOS-unsigned.ipa verified/
+          cd verified
+          grep '  MeloX-iOS-unsigned.ipa$' ../reports/both.sha256 > MeloX-iOS-unsigned.ipa.sha256
+          shasum -a 256 -c MeloX-iOS-unsigned.ipa.sha256
+    artifacts:
+      - verified/MeloX-iOS-unsigned.ipa
+      - verified/MeloX-iOS-unsigned.ipa.sha256
+      - reports/*
