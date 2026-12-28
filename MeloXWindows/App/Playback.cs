@@ -1,0 +1,204 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Text.Json;
+using MeloX.Services;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Media;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.Storage;
+
+namespace MeloX;
+
+sealed partial class Desktop
+{
+    sealed class Entry(Item? song,StorageFile? file)
+    {
+        public Item? Song {get;}=song;
+        public StorageFile? File {get;}=file;
+        public string DisplayName => Song?.DisplayName ?? File?.DisplayName ?? "";
+    }
+    record Saved(Item? Song,string? Path);
+    record State(int Version,Saved[] Entries,int Current,double Seconds,double Volume,string Quality);
+    CancellationTokenSource selection=new();
+    MediaPlaybackItem? active;
+    bool editing,restoring,stopped;
+    double resumeAt;
+    readonly ComboBox quality=new() { ItemsSource=Netease.Levels,SelectedIndex=0 };
+    readonly DispatcherTimer checkpoint=new(){Interval=TimeSpan.FromSeconds(30)};
+    PrivateStore Store => new(Smoke ? smokeFolder : folder);
+    bool Smoke => Environment.GetCommandLineArgs().Contains("--smoke");
+
+    MediaPlayer CreatePlayer()
+    {
+        var p=new MediaPlayer { AutoPlay=false };
+        p.MediaOpened += (_,_) => {
+            var source=p.Source;
+            DispatcherQueue.TryEnqueue(()=>{
+                if(stopped || active==null || !ReferenceEquals(source,active)) return;
+                if(resumeAt>0 && p.PlaybackSession.CanSeek && resumeAt<p.PlaybackSession.NaturalDuration.TotalSeconds)
+                    p.PlaybackSession.Position=TimeSpan.FromSeconds(resumeAt);
+                resumeAt=0;
+            });
+        };
+        p.MediaEnded += (_,_) => {
+            var source=p.Source;
+            DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) Next(1);});
+        };
+        p.MediaFailed += (_,_) => {
+            var source=p.Source;
+            DispatcherQueue.TryEnqueue(()=>{
+                if(!stopped && active!=null && ReferenceEquals(active,source)) {
+                    status.Text="播放失败，请检查格式、网络或权限";
+                    active=null;
+                }
+            });
+        };
+        try {
+            var commands=p.CommandManager;
+            commands.NextBehavior.EnablingRule=MediaCommandEnablingRule.Always;
+            commands.PreviousBehavior.EnablingRule=MediaCommandEnablingRule.Always;
+            commands.NextReceived+=(_,e)=>{e.Handled=true;DispatcherQueue.TryEnqueue(()=>{if(!stopped) Next(1);});};
+            commands.PreviousReceived+=(_,e)=>{e.Handled=true;DispatcherQueue.TryEnqueue(()=>{if(!stopped) Next(-1);});};
+        } catch(System.Runtime.InteropServices.COMException) { status.Text="系统媒体控制不可用"; }
+        return p;
+    }
+
+    void StopTrack()
+    {
+        selection.Cancel();
+        selection.Dispose();
+        selection=new();
+        active=null;
+        if(media.IsValueCreated) { player.Pause(); player.Source=null; }
+        lyrics.View.Visibility=Visibility.Collapsed;
+    }
+
+    async Task Start(Entry entry,double position=0)
+    {
+        StopTrack();
+        var token=selection.Token;
+        try {
+            status.Text="正在加载…";
+            MediaSource source;
+            if(entry.File is {} file) {
+                lyrics.Show(file);
+                source=MediaSource.CreateFromStorageFile(file);
+            } else {
+                var uri=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
+                token.ThrowIfCancellationRequested();
+                source=MediaSource.CreateFromUri(uri);
+            }
+            if(stopped || token.IsCancellationRequested) {source.Dispose();return;}
+            var item=new MediaPlaybackItem(source);
+            var props=item.GetDisplayProperties();
+            props.Type=MediaPlaybackType.Music;
+            props.MusicProperties.Title=entry.Song?.Name??entry.DisplayName;
+            props.MusicProperties.Artist=entry.Song?.Artist??"";
+            item.ApplyDisplayProperties(props);
+            transport.Reset();
+            resumeAt=position;
+            active=item;
+            player.Source=item;
+            player.Play();
+            status.Text=entry.DisplayName;
+        } catch(Exception ex) {
+            if(!token.IsCancellationRequested && !stopped) {
+                active=null;
+                status.Text=ex is ServiceError ? ex.Message : "无法播放，请检查网络、媒体组件和文件权限";
+            }
+        }
+    }
+
+    async void TogglePlayback()
+    {
+        if(queue.SelectedItem is not Entry entry) return;
+        if(active==null) {await Start(entry,resumeAt);return;}
+        if(player.PlaybackSession.PlaybackState==MediaPlaybackState.Playing) player.Pause();
+        else player.Play();
+    }
+
+    void EditQueue(int delta,bool remove=false)
+    {
+        int index=queue.SelectedIndex;
+        if(index<0 || (!remove && (index+delta<0 || index+delta>=queue.Items.Count))) return;
+        editing=true;
+        try {
+            var current=queue.Items[index];
+            queue.Items.RemoveAt(index);
+            if(!remove) {
+                queue.Items.Insert(index+delta,current);
+                queue.SelectedIndex=index+delta;
+            } else {
+                StopTrack();
+                resumeAt=0;
+                queue.SelectedIndex=Math.Min(index,queue.Items.Count-1);
+                status.Text=queue.SelectedIndex<0 ? "队列为空" : "按播放继续";
+            }
+        } finally { editing=false; }
+    }
+
+    void SaveState()
+    {
+        if((Smoke && !verifyingState) || restoring) return;
+        try {
+            var entries=queue.Items.Cast<Entry>().Select(e=>new Saved(e.Song,e.File?.Path)).ToArray();
+            double time=active==null ? resumeAt : player.PlaybackSession.Position.TotalSeconds;
+            var state=new State(1,entries,queue.SelectedIndex,time,transport.Volume,(string)quality.SelectedItem);
+            Store.Save("queue.v1",JsonSerializer.SerializeToUtf8Bytes(state));
+        } catch(Exception) { status.Text="无法保存播放状态"; }
+    }
+
+    async Task RestoreState()
+    {
+        restoring=true;
+        try {
+            var data=Store.Read("queue.v1");
+            if(data==null) return;
+            var state=JsonSerializer.Deserialize<State>(data);
+            if(state is not {Version:1} || state.Entries.Length>2000) throw new InvalidDataException();
+            var recovered=new System.Collections.Generic.List<Entry>();
+            int selected=-1;
+            for(int i=0;i<state.Entries.Length;i++) {
+                if(stopped || queue.Items.Count>0) return;
+                var saved=state.Entries[i];
+                StorageFile? file=null;
+                if(saved.Song==null) {
+                    if(string.IsNullOrEmpty(saved.Path) || saved.Path.StartsWith(@"\\") || !Path.IsPathFullyQualified(saved.Path)) continue;
+                    try { file=await StorageFile.GetFileFromPathAsync(saved.Path); }
+                    catch(Exception) {continue;}
+                }
+                if(i==state.Current) selected=recovered.Count;
+                recovered.Add(new Entry(saved.Song,file));
+            }
+            if(stopped || queue.Items.Count>0) return;
+            foreach(var entry in recovered) queue.Items.Add(entry);
+            if(Netease.Levels.Contains(state.Quality)) quality.SelectedItem=state.Quality;
+            transport.Volume=Math.Clamp(state.Volume,0,1);
+            queue.SelectedIndex=selected;
+            if(selected>=0) {
+                resumeAt=Math.Max(0,state.Seconds);
+                status.Text=$"已恢复 · {recovered[selected].DisplayName}，按播放继续";
+            }
+        } catch(Exception) { status.Text="播放记录无法读取"; }
+        finally {restoring=false;}
+    }
+
+    void Shutdown()
+    {
+        if(stopped) return;
+        stopped=true;
+        checkpoint.Stop();
+        SaveState();
+        selection.Cancel();
+        browse.Cancel();
+        login.Cancel();
+        api.Dispose();
+        transport.Stop();
+        if(media.IsValueCreated) player.Dispose();
+    }
+}

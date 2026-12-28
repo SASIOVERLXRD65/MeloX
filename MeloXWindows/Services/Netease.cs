@@ -151,6 +151,19 @@ public sealed class Netease : IDisposable
         return Parse(songs,Kind.Song);
     }
 
+    public async Task<Item[]> MyPlaylists(CancellationToken ct)
+    {
+        var id=User?.Id??throw new ServiceError("请先扫码登录");
+        var data=await Call("user/playlist",new(){["uid"]=id,["limit"]=2000,["offset"]=0,["includeVideo"]=true},ct);
+        return Parse(data["playlist"],Kind.Playlist);
+    }
+
+    public async Task<Item[]> Daily(CancellationToken ct)
+    {
+        if(User==null) throw new ServiceError("请先扫码登录");
+        return Parse((await Call("v3/discovery/recommend/songs",new(),ct))["data"]?["dailySongs"],Kind.Song);
+    }
+
     public async Task<HashSet<long>> Favorites(CancellationToken ct)
     {
         var id=User?.Id??throw new ServiceError("请先扫码登录");

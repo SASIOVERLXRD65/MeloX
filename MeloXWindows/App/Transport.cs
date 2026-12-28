@@ -60,6 +60,7 @@ sealed class Transport
         elapsed.Text = "0:00 / 0:00";
     }
 
+    public double Volume { get => volume.Value; set => volume.Value=value; }
     public void Stop() => timer.Stop();
 
     static string Clock(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";

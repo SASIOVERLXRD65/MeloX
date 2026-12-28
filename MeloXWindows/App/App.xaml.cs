@@ -39,7 +39,7 @@ public partial class App : Application
     }
 }
 
-sealed class Desktop : Window
+sealed partial class Desktop : Window
 {
     readonly LyricPane lyrics = new();
     readonly Grid root = new();
@@ -81,7 +81,7 @@ sealed class Desktop : Window
         green.ContextFlyout = menu;
         Activated += (_,e) => lights.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? .48 : 1;
         bar.SizeChanged += (_,_) => Drag();
-        root.Loaded += (_,_) => {
+        root.Loaded += async (_,_) => {
             root.XamlRoot.Changed += (_,_) => Drag();
             Drag();
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
@@ -90,7 +90,7 @@ sealed class Desktop : Window
                     File.WriteAllText("smoke.error",$"lights={lights.Children.Count}, queue={queue.ActualWidth}");
                     Environment.Exit(3);
                 }
-                File.WriteAllText("smoke.ok","loaded");
+                await SmokeCheck();
                 DispatcherQueue.TryEnqueue(Close);
             }
         };
@@ -103,7 +103,7 @@ sealed class Desktop : Window
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(216) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
         var side = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
-        body.Children.Add(side);
+        body.Children.Add(new ScrollViewer { Content=side });
         side.Children.Add(new TextBlock { Text = "MeloX", FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
         side.Children.Add(ActionButton("＋  添加本地音乐", Pick));
         side.Children.Add(ActionButton("窗口按钮换边", (_,_) => {
@@ -160,36 +160,25 @@ sealed class Desktop : Window
         Grid.SetColumn(lyrics.View,2);
         body.Children.Add(lyrics.View);
         side.Children.Add(ActionButton("载入本地歌词", async (_,_) => {
-            if (queue.SelectedItem is not StorageFile song) { status.Text = "请先选择歌曲"; return; }
-            try { await lyrics.Attach(this,song,()=>ReferenceEquals(queue.SelectedItem,song)); }
+            if (queue.SelectedItem is not Entry {File:{} song}) { status.Text = "请先选择歌曲"; return; }
+            try { await lyrics.Attach(this,song,()=>ReferenceEquals((queue.SelectedItem as Entry)?.File,song)); }
             catch (Exception) { status.Text = "无法读取歌词，请选择有效的 LRC 或 YRC"; }
         }));
-        queue.Header = new TextBlock { Text = "播放队列", FontSize = 24, Margin = new Thickness(12) };
-        media = new Lazy<MediaPlayer>(() => {
-            var instance = new MediaPlayer { AutoPlay = true };
-            instance.MediaEnded += (_,_) => DispatcherQueue.TryEnqueue(() => Next(1));
-            instance.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
-            return instance;
-        });
+        media = new Lazy<MediaPlayer>(CreatePlayer);
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         transport = new Transport(media,strip,status,lyrics);
-        Closed += (_,_) => { transport.Stop(); if (media.IsValueCreated) player.Dispose(); };
-        queue.SelectionChanged += (_,_) => {
-            if (queue.SelectedItem is StorageFile song) {
-                status.Text = song.DisplayName;
-                lyrics.Show(song);
-                try { transport.Reset(); player.Source = MediaSource.CreateFromStorageFile(song); }
-                catch (Exception) { status.Text = "无法加载系统媒体组件或文件"; }
+        Closed += (_,_) => Shutdown();
+        queue.SelectionChanged += async (_,_) => {
+            if (!editing && !restoring && queue.SelectedItem is Entry entry) {
+                resumeAt=0;
+                await Start(entry);
             }
         };
+        SetupCatalog(side,panel);
         Grid.SetRow(transport.View,2);
         root.Children.Add(transport.View);
         strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));
-        strip.Children.Add(ActionButton("播放 / 暂停", (_,_) => {
-            if (!media.IsValueCreated || player.Source == null) return;
-            if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) player.Pause();
-            else player.Play();
-        }));
+        strip.Children.Add(ActionButton("播放 / 暂停", (_,_) => TogglePlayback()));
         strip.Children.Add(ActionButton("下一首", (_,_) => Next(1)));
 
     }
@@ -199,11 +188,12 @@ sealed class Desktop : Window
 
     async void Pick(object sender, RoutedEventArgs args)
     {
+        Page(false);
         try {
             var picker = new FileOpenPicker();
             WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
             foreach (var ext in new[]{".wav",".flac",".mp3",".m4a"}) picker.FileTypeFilter.Add(ext);
-            foreach (var file in await picker.PickMultipleFilesAsync()) queue.Items.Add(file);
+            foreach (var file in await picker.PickMultipleFilesAsync()) queue.Items.Add(new Entry(null,file));
             if (queue.Items.Count > 0 && queue.SelectedIndex < 0) queue.SelectedIndex = 0;
         } catch (Exception) { status.Text = "无法打开文件"; }
     }
