@@ -124,6 +124,8 @@ sealed partial class Desktop
         Navigate("下载","\uE896",Take("下载管理"));
         Navigate("本地音乐","\uE8D6",Take("＋  添加本地音乐"));
         SideSection("播放器");
+        LoadSound();
+        Navigate("本地音效","\uE9D9",ActionButton("",(_,_)=>SoundDialog()));
         Navigate("沉浸播放","\uE740",Take("沉浸播放   F11"));
         Navigate("迷你播放器","\uE8A7",Take("迷你播放器"));
         var prefs=new StackPanel{Spacing=9,Width=220};

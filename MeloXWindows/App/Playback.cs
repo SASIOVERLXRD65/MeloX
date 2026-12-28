@@ -27,6 +27,7 @@ sealed partial class Desktop
     CancellationTokenSource selection=new();
     MediaPlaybackItem? active;
     bool editing,restoring,stopped,advanceQueue=true;
+    int waveStarts;
     double resumeAt;
     readonly ComboBox quality=new() { ItemsSource=Netease.Levels,SelectedIndex=0 };
     readonly DispatcherTimer checkpoint=new(){Interval=TimeSpan.FromSeconds(30)};
@@ -49,11 +50,17 @@ sealed partial class Desktop
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{if(!stopped && advanceQueue && active!=null && ReferenceEquals(active,source)) Next(1);});
         };
-        p.MediaFailed += (_,failure) => {
+        p.MediaFailed += (sender,failure) => {
             var reason=$"{failure.Error} 0x{failure.ExtendedErrorCode?.HResult:X8}";
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
                 if(!stopped && active!=null && ReferenceEquals(active,source)) {
+                    if(wave!=null && queue.SelectedItem is Entry local &&
+                       failure.Error==MediaPlayerError.SourceNotSupported && failure.ExtendedErrorCode?.HResult!=unchecked((int)0xC00D36FA) && wave.Delivered==0) {
+                        _=Start(local,resumeAt,true);
+                        return;
+                    }
+                    ReleaseWave();
                     status.Text=$"播放失败 · {reason}";
                     active=null;
                 }
@@ -69,6 +76,12 @@ sealed partial class Desktop
         return p;
     }
 
+    void ReleaseWave()
+    {
+        wave?.Dispose();
+        wave=null;
+    }
+
     void StopTrack()
     {
         selection.Cancel();
@@ -79,6 +92,7 @@ sealed partial class Desktop
             try { player.Pause(); player.Source=null; }
             catch(System.Runtime.InteropServices.COMException) { status.Text="系统媒体设备不可用"; }
         }
+        ReleaseWave();
         lyrics.Display(null);
         artwork.Source=null;
         if(full) DefaultScene();
@@ -87,7 +101,7 @@ sealed partial class Desktop
         miniLine.Text=artist.Text="";
     }
 
-    async Task Start(Entry entry,double position=0)
+    async Task Start(Entry entry,double position=0,bool direct=false)
     {
         StopTrack();
         var token=selection.Token;
@@ -97,7 +111,25 @@ sealed partial class Desktop
             MediaSource source;
             if(entry.File is {} file) {
                 lyrics.Show(file);
-                source=MediaSource.CreateFromStorageFile(file);
+                if(sound.Enabled && !direct && file.FileType.Equals(".wav",StringComparison.OrdinalIgnoreCase)) {
+                    var path=file.Path;
+                    MeloX.Audio.WaveDeck? input=null;
+                    try {
+                        input=await Task.Run(()=>MeloX.Audio.WaveDeck.Open(path),token);
+                        token.ThrowIfCancellationRequested();
+                        wave=new WaveSource(input,CurrentEffect());
+                        input=null;
+                        source=MediaSource.CreateFromMediaStreamSource(wave.Source);
+                        description=" · DSP "+wave.Format;
+                    } catch(Exception) when(!token.IsCancellationRequested) {
+                        ReleaseWave();
+                        description=" · DSP 不可用，使用系统播放";
+                        source=MediaSource.CreateFromStorageFile(file);
+                    } finally {input?.Dispose();}
+                } else {
+                    if(direct) description=" · 已回退至系统播放";
+                    source=MediaSource.CreateFromStorageFile(file);
+                }
             } else {
                 var stream=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
                 token.ThrowIfCancellationRequested();
@@ -115,6 +147,7 @@ sealed partial class Desktop
             resumeAt=position;
             active=item;
             player.Source=item;
+            if(wave!=null) waveStarts++;
             player.Play();
             PresentTrack(entry);
             status.Text=entry.DisplayName+description;
@@ -122,6 +155,7 @@ sealed partial class Desktop
         } catch(Exception ex) {
             if(!token.IsCancellationRequested && !stopped) {
                 active=null;
+                ReleaseWave();
                 status.Text=ex is ServiceError ? ex.Message : "无法播放，请检查网络、媒体组件和文件权限";
             }
         }
@@ -224,6 +258,7 @@ sealed partial class Desktop
         downloading?.Cancel();
         api.Dispose();
         transport.Stop();
+        ReleaseWave();
         if(media.IsValueCreated) player.Dispose();
     }
 }

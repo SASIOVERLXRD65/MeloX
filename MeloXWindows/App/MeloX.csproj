@@ -12,11 +12,12 @@
     <Nullable>enable</Nullable>
     <ApplicationIcon>mark.ico</ApplicationIcon>
     <Product>MeloX</Product>
-    <InformationalVersion>Windows C7 preview</InformationalVersion>
+    <InformationalVersion>Windows C8 preview</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="mark.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../Audio/Audio.csproj" />
     <ProjectReference Include="../Services/Services.csproj" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />

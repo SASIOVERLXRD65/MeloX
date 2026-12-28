@@ -165,3 +165,7 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 
 ### C8 音频切片一（起点 bbbea6e）
 对照 vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift 与 MeloDSP.c 保留 Graph、原预设、单写入和 32ms 平滑。Audio/WaveDeck.cs 对经典 PCM WAV 每次最多处理 20ms，按绝对帧计算时间，跳转重建 DSP 消除混响历史。Linux .NET 8.0.408 在 MeloXWindows 执行 sh Tests/domain.sh，5 采样率 × 1/2 声道 × 16/24 位，验证干声精确、湿声及重置、尾包、跳转、截断拒绝和稳态 15 个包无托管分配。此提交仅是处理层，下一步接入 WinRT 和安装测试。
+
+### C8 音频切片二（接续 342daf0）
+选择 WinRT MediaStreamSource 原生 PCM 入口，继续使用 MediaPlayer 的播放时钟、音量、设备和 SMTC。相比另建 WasapiOut 输出，不需另行维护第二套进度与媒体键。没有引入 NAudio。App/WaveSource.cs 把 MF 请求延后交给唯一生产线程，20ms 包、80ms 目标缓冲，最多 16 个在途请求，MF 取得独立浮点包；每包在生产线程分配，未声称系统全链路零分配。首次开启在左栏「本地音效」，下次打开支持的 WAV 时启用，临时原声对比与切换预设可实时调。其他文件保留原通道。音频自检仅使用内存合成信号。
+开发机 dotnet 8.0.408 使用 WinUI 与 SDK 引用加空 InitializeComponent 进行 C# 类型检查，无错误。待 Windows --smoke --signal 以 MF MediaTranscoder 验证同一 DSP 源的原声差异与湿声变化，及 MediaPlayer 选择该源。仅部署 Setup/build.ps1 已包含 DSP DLL 的安装版本。升级测试基线切换到公开 C7。

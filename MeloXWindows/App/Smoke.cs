@@ -335,11 +335,16 @@ sealed partial class Desktop
             if(media.IsValueCreated) throw new InvalidOperationException("Render probe created audio");
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
 
+                result+="; "+await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(20));
+                sound=sound with {Enabled=true};
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
+                int priorStarts=waveStarts;
                 TogglePlayback();
-                if(queue.SelectedIndex!=0 || !media.IsValueCreated)
+                for(int wait=0;wait<100 && waveStarts==priorStarts;wait++) await Task.Delay(50);
+                if(queue.SelectedIndex!=0 || !media.IsValueCreated || waveStarts!=priorStarts+1)
                     throw new InvalidOperationException("Play did not start the queued signal");
+                result+="; DSP MediaPlayer source selected";
                 double elapsed=0;
                 for(int i=0;i<60;i++) {
                     await Task.Delay(100);

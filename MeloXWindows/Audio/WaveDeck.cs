@@ -23,6 +23,8 @@ public sealed class WaveDeck : IDisposable
     public int PacketFrames=>Rate/50;
     public ReadOnlySpan<float> Samples(int frames)=>samples.AsSpan(0,frames*Channels);
 
+    public static WaveDeck OpenSynthetic(byte[] wave)=>new(new MemoryStream(wave,false));
+
     public static WaveDeck Open(string path)
     {
         var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,64*1024,FileOptions.SequentialScan);

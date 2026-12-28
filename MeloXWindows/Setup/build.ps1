@@ -1,9 +1,12 @@
-param([string]$Label="C7-preview-x64",[switch]$IncludeUpgradeFixture)
+param([string]$Label="C8-preview-x64",[switch]$IncludeUpgradeFixture)
 $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force obj | Out-Null
     Copy-Item ../App/mark.ico obj/mark.ico
+    $src="../../vendor/AudioStreaming/Sources/MeloDSP"
+    clang -std=c11 -O2 -shared -I "$src/include" "$src/MeloDSP.c" -Xlinker /DEF:../Audio/MeloDSP.def -o ../out/MeloDSP.dll
+    if($LASTEXITCODE) { throw "MeloDSP build failed" }
     dotnet build Setup.csproj -c Release -p:Removal=true -p:BuildLabel=Maintenance
     if($LASTEXITCODE) { throw "Remove build failed" }
     $payload="$PWD/obj/content"

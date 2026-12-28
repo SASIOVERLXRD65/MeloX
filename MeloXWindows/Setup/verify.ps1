@@ -37,13 +37,13 @@ $profileDir=Join-Path $env:LOCALAPPDATA 'MeloX'
 New-Item -Type Directory -Force $profileDir | Out-Null
 $probe=Join-Path $profileDir "fixture-$([guid]::NewGuid()).txt"
 Set-Content $probe "settings"
-$legacy="$PWD/Setup/obj/C6.exe"
-curl.exe --fail --silent --show-error --location --retry 2 --max-time 90 --output $legacy 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c6-test-20261228-aafa347/MeloX-Setup-x64.exe'
-if($LASTEXITCODE){throw 'C6 download failed'}
-if((Get-FileHash $legacy).Hash -ne 'f706e23419cace9580c1ee922ed14bd609797adfc0deeb5ef225f81c725586d6'){throw "C6 digest mismatch"}
+$legacy="$PWD/Setup/obj/C7.exe"
+curl.exe --fail --silent --show-error --location --retry 2 --max-time 90 --output $legacy 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c7-test-20261228-4ab3fe3/MeloX-Setup-x64.exe'
+if($LASTEXITCODE){throw 'C7 download failed'}
+if((Get-FileHash $legacy).Hash -ne '50a7f3a986a4e853c1477ed88794095b54f6ecd8a2622c489d39a445dd664707'){throw "C7 digest mismatch"}
 Invoke-InstallerWindow $legacy
 $first=Get-ItemProperty $key
-if($first.DisplayVersion -notlike 'C6*' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
+if($first.DisplayVersion -notlike 'C7*' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
 $data=Join-Path $first.InstallLocation 'keep-user-file.txt'
 Set-Content $data 'untouched'
 Invoke-InstallerWindow "$PWD/Setup/obj/MeloX Setup.exe"
