@@ -72,3 +72,13 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 [CI 开发 ZIP](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52254960529/artifacts/18034090866) 保留两天，私有保存副本 MeloX-x64-B1.zip 共 68,238,213 字节，SHA256 678e90a4ad2dd7bd093525f41ed563bd98c7a5400c5844424a0cfd0dc86ee704。下载校验通过，PE32+ GUI x86-64，未签名，无安装器。与 A 包分开解压。
 
 按 [阶段 B 验证步骤](VERIFY_X64.md) 在有音频输出的 Windows 11 上先测本地 WAV、进度、SMTC，再由本人在本机扫码，验证会话重启、每日推荐、个人歌单、收藏回读、合法在线播放和退出清理。不要发送凭据或媒体。后续补齐分页、搜索联想、智能队列与循环、下载和缓存、系统设备及迷你播放器。详见 [功能对照](FEATURE_PARITY.md)。音效和模型未进入本次播放链。
+
+## B2 与 C 首轮交接
+
+从 B1 留档 1fdfcf2 接续。f45d8c1 歌单及下载服务，b912a81 批量下载与目录 UI，211a293 沉浸和迷你播放器、歌词时间轴及原生视图检查，70aad5b6d01667ea7b51e1c169b0a76d19d27e0c 修复首轮截图中紧凑视图被裁与歌词位置问题。最新文档提交用 git rev-parse HEAD 查询。仅 dev/windows-native。
+
+[Windows CI 复测](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52257191006) 构建 0 警告 0 错误。服务拒绝、模拟授权、合成文件校验、取消及保留旧文件通过，未使用真实歌曲。歌词字素、长音脉冲、间奏、近邻对齐、时间回跳、F11 对应 presenter 与紧凑模式还原、DPAPI 队列及原音效回归通过。真实匿名目录显示 30 张专辑。两张原生图已查看，详见 VISUAL_REVIEW.md。系统音频输出端点仍为 0；WAV 转码 32082 字节，播放 SourceNotSupported 0xC00D36FA，时钟未推进。没有为该限制重复构建。个人账号、真实歌单写入、授权下载、在线音频、听感和媒体键均未验收。
+
+[开发包](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52257191006/artifacts/18033364775) 私有副本 MeloX-x64-B2.zip，68,271,210 字节，SHA256 2a5bfdfe9abc75986abc1224ee7ed1a74afd982f68d4cf782d779fc4db6acf24。下载复核校验和、ZIP 完整性与 PE32+ x86-64 GUI 通过。未签名，不含测试音频或任何用户账号。命令见 VERIFY_X64.md。与 B1 分开解压，使用相同 Windows 用户时共享本机 MeloX 状态。
+
+下一批先处理下载索引与文件更新的一致性、断点续传和容量策略、会话过期后的显式重试、真实授权歌单结果回读，补齐智能队列及搜索联想。视觉优先完善长列表焦点居中、专辑取色、桌面歌词与转场。再推进双 deck 和实时效果链。无设备时继续使用合成信号和时间轴测试，不将帧率、播放端点或真实账号标记为通过。

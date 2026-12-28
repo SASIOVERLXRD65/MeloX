@@ -59,3 +59,13 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 |Core/Settings/Playback/MusicQuality.swift|App/Playback.cs 七档音质，选择对下次请求生效。只接受服务端返回的匹配歌曲 ID、可用状态、许可域名，拒绝试听标记|未登录及会员档位的实际播放、返回音质显示、切换中连续播放待验。没有下载路径|
 |Core/Playback/Queue、Session|App/Playback.cs 本地和在线混合队列，选中播放、上移下移、删除、定期及关闭保存、下次手动续播；系统 MediaPlaybackItem 元数据和媒体命令|未实现智能随机、循环、设备选择、封面、托盘和迷你窗，SMTC 真机待测|
 |Core/Storage、AppSettings|App/PrivateStore.cs 当前用户 DPAPI，临时文件加密后替换。仅保存必要会话字段、歌曲标识与显示信息、本地文件路径、队列和播放位置|未缓存音频和临时播放 URL。状态版本 1，缺失文件跳过，恢复数量上限 2000，尚无版本迁移与多实例争用测试|
+
+### 阶段 B 第二批与 C 起步
+
+|Mac 依据|Windows 实现|测试边界与差距|
+|---|---|---|
+|NeteaseAPI+PlaylistManagement.swift|Services/Library.cs、App/LibraryActions.cs 通过原有 WEAPI 创建和删除，EAPI 增删曲目。仅向当前账号自建歌单提供编辑入口，删除要求确认|未登录阻断已测，未向真实账号写入。未实现歌单重排与收藏歌单|
+|NeteaseAPI.swift 的 playlist、songDetails|搜索按 30 条翻页，歌单按 trackIds 分组每 100 首回查并恢复顺序。更多菜单显示歌曲详情|无 trackIds 时只显示内嵌曲目。专辑、歌手热门、播客详情仍为列表，缺 Mac 头图和完整分页|
+|Core/Downloads/DownloadStore.swift、DownloadStorage.swift|独立下载授权，单曲或当前页串行请求。按账号、曲目、音质命名，临时文件校验长度、类型及可用的服务端摘要后替换，DPAPI 保护索引。支持取消、删除、重下和本地播放|只测模拟授权和合成 WAV。禁止流地址代替下载、拒绝试听和重定向。单文件上限 1 GiB。不含自动流缓存、断点续传、空间配额、后台跨进程恢复|
+|DesktopNowPlayingLayout.swift、DesktopMiniPlayerWindowConfiguration.swift|App/PlayerViews.cs 左侧封面和标题，右侧歌词或队列；F11、Esc、CompactOverlay，共用播放会话|本地封面依赖系统缩略图，缺在线封面、动态取色、迷你窗口位置与尺寸偏好|
+|NeteaseAPI.swift 的 neteaseLyrics、LyricParser.swift、LyricInterludeTimeline.swift|授权曲目播放时再请求歌词；LRC 缺逐字时间时按字素平均切分，翻译和罗马音取邻近行，提前量 ±3 秒。按媒体位置计算抬升和当前字，Composition 行焦点弹簧|合成时间序列覆盖回跳、字素、长音、倒计时。450 毫秒对齐窗口、弹簧和倒计时为首轮近似，缺错峰、遮罩、辉光、滚动居中、桌面歌词、EVA 和 PV|
