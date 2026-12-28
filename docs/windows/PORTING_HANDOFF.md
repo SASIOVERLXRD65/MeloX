@@ -175,3 +175,8 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 
 ### C8 沉浸队列与验收（接续 1aa0366）
 音频 c370d18 Windows CI 52358641628 通过，C7 → C8，已安装入口选择 DSP，MF 输出 96000 帧，原声最大整数误差 0，深夜模式峰值 1070，相对差异 0.186。AudioRender endpoints=0，SourceNotSupported 0xC00D36FA，并未验证实际发声。队列改为独立 ItemsRepeater，复用时检查条目身份，新测试滚到第 75 项并检查当前选曲。新增真实音效对话框预设、强度及旁路切换断言。复现见 VERIFY_X64，等待 Windows 复核。
+
+### C8 已发布 · 2026-12-28
+- 最终代码 2dc43a879c4e9751950be548ad9aa8a627dd1651。[Windows x64 独立预发行](https://github.com/SASIOVERLXRD65/MeloX/releases/tag/windows-c8-test-20261228-2dc43a8) 未签名。MeloX-Setup-x64.exe SHA256 861e8cefa68be3959ccbaf584ec3d416f2615723b819207e57dba936ba2a261d。Windows CI 52359592180 通过，发布 52360536428 对原产物、附件和公开下载逐个验哈希，已移除临时工作流。git rev-parse HEAD 取得含记录提交。
+- 从公开 C7 升级，已安装程序操作原生音效控件、MediaPlayer 选择 DSP 源、队列滚动及编辑断言、卸载保留文件通过。20 组格式与 DSP 测试通过。MF 离线对照 96000 帧，干声最大样本误差 0，湿声峰值 1070，差异 RMS / 原声 RMS 0.186；这是效果变化指标，不是音质评分。
+- runner 无输出端点，SourceNotSupported 0xC00D36FA，无时钟推进。下次优先在有端点的 Windows 11 打开「本地音效」运行合成自检，再核验真实停播、拖动、设备切换和稳定性。不重复在无设备 CI 试播。尚需解决非 PCM WAV 音源接入、实时自适应、双 deck、模型和真机登录等差距。详细步骤见 VERIFY_X64。
