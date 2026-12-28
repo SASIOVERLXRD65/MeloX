@@ -137,6 +137,7 @@ sealed partial class Desktop
 
     void SearchLanding()
     {
+        Highlight("搜索");
         Page(true);
         visible=[];
         results.Items.Clear();

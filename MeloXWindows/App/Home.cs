@@ -114,10 +114,10 @@ sealed partial class Desktop
         Navigate("播放队列","\uE8FD",Take("播放队列"));
         SideSection("音乐库");
         Navigate("收藏歌曲","\uEB51",Take("收藏歌曲"));
-        Navigate("我的歌单","\uE93F",Take("我的歌单"));
+        Navigate("我的歌单","\uE8FD",Take("我的歌单"));
         Navigate("每日推荐","\uE787",Take("每日推荐"));
         Navigate("下载","\uE896",Take("下载管理"));
-        Navigate("本地音乐","\uE8B7",Take("＋  添加本地音乐"));
+        Navigate("本地音乐","\uE8D6",Take("＋  添加本地音乐"));
         SideSection("播放器");
         Navigate("沉浸播放","\uE740",Take("沉浸播放   F11"));
         Navigate("迷你播放器","\uE8A7",Take("迷你播放器"));
@@ -305,7 +305,7 @@ sealed partial class Desktop
             var square=new Grid{Height=148,Width=148,CornerRadius=new CornerRadius(12),
                 Background=Wash(palette[i%6],palette[(i+2)%6],0x151322)};
             square.Children.Add(Orbit(i%6));
-            var note=Symbol(i%2==0?"\uE8D6":"\uE93F",40);
+            var note=Symbol(i%2==0?"\uE8D6":"\uE8FD",40);
             note.Foreground=Paint(0xffffff,188);
             square.Children.Add(note);
             var panel=new StackPanel{Spacing=7,Width=148};
