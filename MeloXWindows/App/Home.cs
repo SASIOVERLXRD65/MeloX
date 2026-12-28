@@ -62,14 +62,14 @@ sealed partial class Desktop
     {
         var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10,Margin=new Thickness(11,0,0,0)};
         row.Children.Add(Symbol(glyph,15));
-        row.Children.Add(Label(name,14,true));
+        row.Children.Add(Label(name,14));
         button.Content=row;
-        button.Height=33;
+        button.Height=32;
         button.Padding=new Thickness(0);
         button.HorizontalAlignment=HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         button.BorderThickness=new Thickness(0);
-        button.CornerRadius=new CornerRadius(7);
+        button.CornerRadius=new CornerRadius(9);
         button.Click+=(_,_)=>Highlight(name);
         AutomationProperties.SetName(button,name);
         navigation.Children.Add(button);
@@ -78,7 +78,7 @@ sealed partial class Desktop
 
     void SideSection(string name)
     {
-        var section=Label(name,11,true);
+        var section=Label(name,12,true);
         section.Margin=new Thickness(10,16,0,4);
         section.Opacity=.52;
         navigation.Children.Add(section);
@@ -92,7 +92,9 @@ sealed partial class Desktop
         sidebar.BorderThickness=new Thickness(1);
         browser.Background=null;
         root.Background=contrastMode?null:Paint(darkMode?0x1F1F21u:0xFAFAFCu,glassOn?(byte)244:(byte)255);
+        query.Resources["TextControlForegroundFocused"]=Paint(darkMode?0xffffffu:0x141414u);
         transport.Surface(darkMode,glassOn,contrastMode);
+        RefreshGlass();
     }
 
     void SetupHome(StackPanel old)
@@ -150,35 +152,41 @@ sealed partial class Desktop
         body.Children.Add(home);
         content.Children.Add(greeting);
         var featured=Label("专属精选推荐",21,true);
-        featured.Margin=new Thickness(0,25,0,14);
+        featured.Margin=new Thickness(0,29,0,14);
         content.Children.Add(featured);
         content.Children.Add(heroes);
         string[] names={"每日推荐","心动模式","私人漫游"};
         string[] notes={"每天为你更新","猜你喜欢的音乐","邂逅新鲜的好音乐"};
-        string[] tags={"每日更新","专属心情歌单","探索更多"};
+        string[] tags={"每日更新","尚未接入","尚未接入"};
         for(int i=0;i<3;i++){
             int index=i;
             heroes.ColumnDefinitions.Add(new ColumnDefinition());
             var tile=Hero(i,names[i],notes[i],tags[i]);
-            var b=Bare(tile,names[i],()=>{
+            FrameworkElement b=tile;
+            if(index==0) b=Bare(tile,names[i],()=>{
                 if(api.User==null){AccountAction();return;}
-                if(index==0) Load(ct=>api.Daily(ct),"每日推荐");
-                else {Page(true);results.Items.Clear();actions.Children.Clear();notice.Text=names[index]+"尚未接入，可从新发现浏览歌单";}
+                Load(ct=>api.Daily(ct),"每日推荐");
             });
             b.HorizontalAlignment=HorizontalAlignment.Stretch;
             b.VerticalAlignment=VerticalAlignment.Stretch;
-            b.CornerRadius=new CornerRadius(15);
+            if(b is Button action) action.CornerRadius=new CornerRadius(16);
             Grid.SetColumn(b,i);
             heroes.Children.Add(b);
         }
         var recommended=Label("推荐歌单",21,true);
-        recommended.Margin=new Thickness(0,27,0,14);
+        recommended.Margin=new Thickness(0,32,0,16);
         content.Children.Add(recommended);
-        content.Children.Add(new ScrollViewer{Content=shelf,HorizontalScrollMode=ScrollMode.Enabled,
+        var albums=new ScrollViewer{Content=shelf,HorizontalScrollMode=ScrollMode.Enabled,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollMode=ScrollMode.Disabled,
-            VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
+            VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        content.Children.Add(albums);
+        albums.ViewChanged+=(_,_)=>RefreshGlass();
+        home.ViewChanged+=(_,_)=>RefreshGlass();
+        shelf.SizeChanged+=(_,_)=>RefreshGlass();
+        transport.View.SizeChanged+=(_,_)=>RefreshGlass();
         home.SizeChanged+=(_,_)=>FitHome();
         body.SizeChanged+=(_,_)=>FitHome();
+        MotionBindings();
         homeReady=true;
         ApplySurface();
         if(!Smoke) { ShowHome(); root.Loaded+=FirstHome; }
@@ -194,6 +202,7 @@ sealed partial class Desktop
     async System.Threading.Tasks.Task RefreshHome()
     {
         shelf.Children.Clear();
+        recommendations=[];
         shelf.Children.Add(Label("正在载入推荐歌单…",14));
         var session=api;
         try {
@@ -214,6 +223,7 @@ sealed partial class Desktop
         home.Visibility=Visibility.Visible;
         browser.Visibility=Visibility.Collapsed;
         Highlight("主页");
+        Reveal(home);
         FitHome();
     }
 
@@ -221,33 +231,34 @@ sealed partial class Desktop
     {
         double w=body.ActualWidth;
         if(!homeReady || full || mini || w<1) return;
-        double left=w<820?158:199;
+        double left=w<760?154:w<900?181:199;
         body.ColumnDefinitions[0].Width=new GridLength(left);
         double width=home.ActualWidth>0?home.ActualWidth:w-left-12;
-        double pad=width<610?14:width<790?26:42;
+        double pad=width<610?16:width<790?30:38;
         double gap=width<620?10:20;
-        content.Margin=new Thickness(pad,12,pad,110);
+        content.Margin=new Thickness(pad,22,pad,108);
         heroes.ColumnSpacing=gap;
         heroes.Height=Math.Clamp((width-2*pad-2*gap)*4/9,160,420);
         greeting.FontSize=width<620?32:42;
-        foreach(var child in heroes.Children.Cast<Button>()) {
-            var tile=(Grid)child.Content;
+        foreach(var child in heroes.Children) {
+            var tile=child is Button button?(Grid)button.Content:(Grid)child;
             double unit=heroes.Height/320;
             var art=(Viewbox)tile.Children[0];
             art.Width=art.Height=Math.Clamp(104*unit,48,140);
             var caption=(StackPanel)tile.Children[2];
             caption.Margin=new Thickness(width<600?9:20,0,4,width<600?11:21);
             ((TextBlock)caption.Children[1]).FontSize=Math.Clamp(25*unit,16,30);
-            caption.Children[0].Visibility=caption.Children[2].Visibility=width<530?Visibility.Collapsed:Visibility.Visible;
+            caption.Children[2].Visibility=width<530?Visibility.Collapsed:Visibility.Visible;
         }
-        transport.Inset(left+42);
+        transport.Inset(left+36);
+        RefreshGlass();
     }
 
     Grid Hero(int index,string name,string subtitle,string tag)
     {
-        var tile=new Grid{CornerRadius=new CornerRadius(15),Background=index switch {
-            0=>Wash(0x8D80FF,0x3278EC,0x00A6DB,0x071A32),
-            1=>Wash(0xFF9C32,0xFF7041,0xEF4933,0x360F19),
+        var tile=new Grid{CornerRadius=new CornerRadius(16),Background=index switch {
+            0=>Wash(0x8980FF,0x3E85F7,0x009ACB,0x071927),
+            1=>Wash(0xFF9939,0xFF7637,0xF15534,0x310D12),
             _=>Wash(0x65DADA,0x6860CD,0xA63898,0x240F32)}};
         var art=new Grid{Width=100,Height=100};
         if(index==0) {
@@ -295,10 +306,13 @@ sealed partial class Desktop
         return new Viewbox{Child=canvas,IsHitTestVisible=false,Stretch=Stretch.Uniform};
     }
 
+    Item[] recommendations=[];
+    static readonly uint[] palette={0x1F7897,0xC95F42,0x7364B5,0x008D75,0xCD7F3C,0x58678A};
     void ShowShelf(Item[] items)
     {
         shelf.Children.Clear();
-        uint[] palette={0x1F7897,0xC95F42,0x7364B5,0x008D75,0xCD7F3C,0x58678A};
+        RefreshGlass();
+        recommendations=items;
         int index=0;
         foreach(var item in items.Take(14)) {
             int i=index++;

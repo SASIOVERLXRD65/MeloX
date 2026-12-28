@@ -117,6 +117,30 @@ sealed partial class Desktop
         return "; timed text, seek and presenter restore passed;"+details;
     }
 
+    async Task<string> CheckMotion()
+    {
+        var card=(FrameworkElement)heroes.Children[0];
+        var visual=Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(card);
+        ScaleTo(card,1.012f,1.012f,160,true);
+        ScrubMotion(true,true);
+        await Task.Delay(75);
+        var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var batch=visual.Compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+        batch.Completed+=(_,_)=>done.TrySetResult(true);
+        ScaleTo(card,1,1,160,true);
+        ScrubMotion(false,false);
+        batch.End();
+        bool completed=await Task.WhenAny(done.Task,Task.Delay(2200))==done.Task;
+        reduced=true;
+        ScrubMotion(true,true);
+        var rail=Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(transport.Track);
+        if(Math.Abs(rail.Scale.Y-3.99f)>.001) throw new InvalidOperationException("Pressed track scale");
+        ScrubMotion(false,false);
+        if(rail.Scale.Y!=1) throw new InvalidOperationException("Track release");
+        reduced=false;
+        return $" reversalBatch={completed} reducedTrack=3.99->1";
+    }
+
     async Task SmokeCheck()
     {
         try {
@@ -128,14 +152,23 @@ sealed partial class Desktop
             if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
+            captures+=" backdrop="+(transport.View.Background!=null);
+            captures+=await CheckMotion();
             glassOn=false;
             ApplySurface();
             captures+=await Snapshot("home-opaque");
             glassOn=true;
             ApplySurface();
+            home.ChangeView(null,105,null,true);
+            captures+=await Snapshot("home-scroll");
+            captures+=$" scrollY={home.VerticalOffset} sampled={transport.View.Background!=null}";
+            home.ChangeView(null,0,null,true);
+            root.RequestedTheme=ElementTheme.Light;
+            captures+=await Snapshot("home-light");
+            root.RequestedTheme=ElementTheme.Dark;
             SearchLanding();
             captures+=await Snapshot("search");
-            if(results.Items.Count==0 || query.ActualWidth<60) throw new InvalidOperationException("Search landing missing");
+            if(results.Items.Count<7 || query.ActualWidth<60) throw new InvalidOperationException("Search landing missing");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)

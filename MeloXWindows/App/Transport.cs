@@ -22,22 +22,49 @@ sealed class Transport
     readonly Lazy<MediaPlayer> media;
     readonly LyricPane lyrics;
     bool updating;
-    public Grid View { get; } = new() { ColumnSpacing=10, MaxWidth=700, Height=56,
-        VerticalAlignment=VerticalAlignment.Bottom,CornerRadius=new CornerRadius(28),
+    public Grid View { get; } = new() { ColumnSpacing=10, MaxWidth=700, Height=54,
+        VerticalAlignment=VerticalAlignment.Bottom,CornerRadius=new CornerRadius(27),
         Padding=new Thickness(14,0,14,0),BorderThickness=new Thickness(1) };
     readonly Image thumbnail=new(){Stretch=Stretch.UniformToFill};
     readonly Border played=new(){HorizontalAlignment=HorizontalAlignment.Left,CornerRadius=new CornerRadius(3)};
-    readonly Grid rail=new(){Height=3,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Center};
+    readonly Grid rail=new(){Height=2,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Center};
     readonly StackPanel trailing=new(){Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
     readonly FontIcon play=new(){Glyph="\uE768",FontSize=19};
+    public Grid Track=>rail;
+    public void BindScrub(Action<bool,bool> update)
+    {
+        bool over=false,down=false;
+        seek.PointerEntered+=(_,_)=>{over=true;update(true,down);};
+        seek.PointerExited+=(_,_)=>{over=false;update(down,down);};
+        seek.AddHandler(UIElement.PointerPressedEvent,new Microsoft.UI.Xaml.Input.PointerEventHandler(
+            (_,_)=>{down=true;update(true,true);}),true);
+        seek.AddHandler(UIElement.PointerReleasedEvent,new Microsoft.UI.Xaml.Input.PointerEventHandler(
+            (_,_)=>{down=false;update(over,false);}),true);
+        seek.PointerCaptureLost+=(_,_)=>{down=false;update(over,false);};
+    }
     public void SetCover(ImageSource? source)=>thumbnail.Source=source;
     public void Inset(double left)=>View.Margin=new Thickness(left,0,26,10);
+    readonly Border frost=new(){Margin=new Thickness(-14,0,-14,0),IsHitTestVisible=false};
+    bool translucent;
+    public void SetBackdrop(ImageBrush? image)
+    {
+        View.Background=image;
+        frost.Opacity=translucent && image!=null?.69:1;
+    }
     public void Surface(bool dark,bool glass,bool contrast)
     {
-        var bg=dark?Color.FromArgb(255,29,28,32):Color.FromArgb(255,245,244,247);
-        View.Background=glass && !contrast ? new AcrylicBrush{TintColor=bg,TintOpacity=.66,
-            TintLuminosityOpacity=.64,FallbackColor=bg}:new SolidColorBrush(bg);
-        View.BorderBrush=new SolidColorBrush(Color.FromArgb(72,255,255,255));
+        var bg=dark?Color.FromArgb(255,23,22,26):Color.FromArgb(255,248,247,250);
+        if(!glass || contrast) View.Background=null;
+        translucent=glass && !contrast;
+        frost.Opacity=translucent && View.Background!=null?.69:1;
+        frost.Background=glass && !contrast ? new AcrylicBrush{TintColor=bg,TintOpacity=dark?.38:.49,
+            TintLuminosityOpacity=.27,FallbackColor=Color.FromArgb(160,bg.R,bg.G,bg.B)}
+            :new SolidColorBrush(bg);
+        var rim=new LinearGradientBrush{EndPoint=new Windows.Foundation.Point(.08,1)};
+        rim.GradientStops.Add(new GradientStop{Offset=0,Color=Color.FromArgb(dark?(byte)108:(byte)230,255,255,255)});
+        rim.GradientStops.Add(new GradientStop{Offset=.46,Color=Color.FromArgb(34,168,168,185)});
+        rim.GradientStops.Add(new GradientStop{Offset=1,Color=Color.FromArgb(74,115,115,125)});
+        View.BorderBrush=rim;
         rail.Background=new SolidColorBrush(Color.FromArgb(70,146,146,153));
         played.Background=new SolidColorBrush(dark?Colors.White:Colors.Black);
     }
@@ -62,6 +89,8 @@ sealed class Transport
         AutomationProperties.SetName(volume,"应用音量");
         foreach(var width in new[]{GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
             View.ColumnDefinitions.Add(new ColumnDefinition{Width=width});
+        Grid.SetColumnSpan(frost,5);
+        View.Children.Add(frost);
         buttons.Spacing=1;
         buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE892",FontSize=15},"上一首",previous));
         buttons.Children.Add(ControlIcon(play,"播放或暂停",toggle));

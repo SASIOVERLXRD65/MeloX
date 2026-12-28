@@ -216,7 +216,7 @@ sealed partial class Desktop : Window
         transport = new Transport(media,strip,status,lyrics,()=>Next(-1),TogglePlayback,()=>Next(1),
             ()=>{ if(!lyrics.HasText){status.Text="当前没有歌词，请先播放歌曲或载入本地歌词";return;}
                 if(full){immersiveQueue=false;LayoutPlayer();}
-                else lyrics.View.Visibility=lyrics.View.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+                else {lyrics.View.Visibility=lyrics.View.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;Reveal(lyrics.View);}
             },()=>{if(full){immersiveQueue=true;LayoutPlayer();}else{Page(false);Highlight("播放队列");}},()=>Full(true));
         Closed += (_,_) => Shutdown();
         queue.SelectionChanged += async (_,_) => {

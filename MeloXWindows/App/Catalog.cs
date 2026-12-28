@@ -22,7 +22,19 @@ sealed partial class Desktop
     readonly ListView results=new(){SelectionMode=ListViewSelectionMode.None};
     readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap};
     readonly TextBox query=new(){PlaceholderText="搜索网易云音乐",MaxLength=120};
-    readonly ComboBox kinds=new(){ItemsSource=new[]{"歌曲","专辑","歌手","歌单","播客"},SelectedIndex=0};
+    readonly string[] categories={"歌曲","专辑","歌手","歌单","播客"};
+    readonly StackPanel filters=new(){Orientation=Orientation.Horizontal,Spacing=5};
+    int category;
+    void Filter(int selected) {
+        category=selected;
+        for(int i=0;i<filters.Children.Count;i++) {
+            var b=(Button)filters.Children[i];
+            b.Background=i==selected?Paint(0xD00B19):Paint(0x888899,26);
+            if(i==selected) b.Foreground=Paint(0xffffff);
+            else b.ClearValue(Control.ForegroundProperty);
+        }
+        query.PlaceholderText="搜索"+categories[selected];
+    }
     readonly Image qr=new(){Width=190,Height=190,Visibility=Visibility.Collapsed};
     Button account=null!;
     HashSet<long>? liked;
@@ -44,16 +56,33 @@ sealed partial class Desktop
         query.Padding=new Thickness(16,7,12,7);
         query.BorderThickness=new Thickness(0);
         query.Background=Paint(0x888899,40);
-        kinds.CornerRadius=new CornerRadius(16);
-        kinds.BorderThickness=new Thickness(0);
+        for(int i=0;i<categories.Length;i++) {
+            int choice=i;
+            var filter=ActionButton(categories[i],(_,_)=>{
+                Filter(choice);
+                if(query.Text.Trim().Length>0) Search(); else query.Focus(FocusState.Programmatic);
+            });
+            filter.Padding=new Thickness(11,5,11,5);
+            filter.CornerRadius=new CornerRadius(15);
+            filters.Children.Add(filter);
+        }
+        Filter(0);
+        search.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        search.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        filters.Margin=new Thickness(0,14,0,0);
+        Grid.SetRow(filters,1);
+        Grid.SetColumnSpan(filters,3);
+        search.Children.Add(filters);
+        query.Resources["TextControlBackgroundFocused"]=Paint(0x888899,48);
+        query.Resources["TextControlForegroundFocused"]=new Microsoft.UI.Xaml.Media.SolidColorBrush(
+            root.RequestedTheme==ElementTheme.Light?Microsoft.UI.Colors.Black:Microsoft.UI.Colors.White);
         notice.Margin=new Thickness(6,14,0,10);
         notice.FontSize=18;
         notice.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
         foreach(var w in new[]{new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
             search.ColumnDefinitions.Add(new ColumnDefinition{Width=w});
         search.Children.Add(query);
-        Grid.SetColumn(kinds,1);
-        search.Children.Add(kinds);
+
         var submit=ActionButton("搜索",(_,_)=>Search());
         submit.Background=Paint(0xD00B19);
         submit.Foreground=Paint(0xffffff);
@@ -82,7 +111,7 @@ sealed partial class Desktop
                 liked=ids;
                 return await api.Songs(ids,ct);
             },"收藏歌曲 · 最多 100 首")),
-            ActionButton("播放队列",(_,_)=>Page(false)),
+            ActionButton("播放队列",(_,_)=>{Page(false);Reveal(queue);}),
             quality
         };
         for(int i=0;i<links.Length;i++) side.Children.Insert(i+1,links[i]);
@@ -121,8 +150,12 @@ sealed partial class Desktop
     void Page(bool show)
     {
         home.Visibility=Visibility.Collapsed;
+        RefreshGlass();
         if(!full) browser.Visibility=Visibility.Visible;
         searchBar.Visibility=Visibility.Visible;
+        notice.HorizontalAlignment=HorizontalAlignment.Stretch;
+        actions.HorizontalAlignment=HorizontalAlignment.Left;
+        notice.Margin=new Thickness(6,14,0,10);
         browse.Cancel();
         if(show && !stopped) {
             browse.Dispose();
@@ -133,6 +166,7 @@ sealed partial class Desktop
         qr.Visibility=Visibility.Collapsed;
         catalog.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         queue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+        if(show) Reveal(catalog);
     }
 
     void SearchLanding()
@@ -142,14 +176,38 @@ sealed partial class Desktop
         visible=[];
         results.Items.Clear();
         actions.Children.Clear();
-        notice.Text="搜索音乐";
+        notice.Text="探索音乐";
         var intro=new StackPanel{Spacing=12,Margin=new Thickness(6,12,0,0)};
-        intro.Children.Add(Label("搜索歌曲、专辑、歌手、歌单或播客",16));
+
         var choices=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};
         choices.Children.Add(ActionButton("浏览推荐歌单",(_,_)=>Load(ct=>api.Discover(ct),"推荐歌单")));
         choices.Children.Add(ActionButton("我的收藏",(_,_)=>Load(async ct=>await api.Songs(await api.Favorites(ct),ct),"收藏歌曲")));
         intro.Children.Add(choices);
         results.Items.Add(intro);
+        if(recommendations.Length>0) {
+            var heading=Label("推荐歌单",18,true);
+            heading.Margin=new Thickness(6,20,0,8);
+            results.Items.Add(heading);
+            int index=0;
+            foreach(var item in recommendations.Take(12)) {
+                int i=index++;
+                var row=new Grid{ColumnSpacing=14,Margin=new Thickness(4,4,0,4)};
+                row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                var art=new Grid{Width=48,Height=48,CornerRadius=new CornerRadius(10),
+                    Background=Wash(palette[i%6],palette[(i+2)%6],0x181522)};
+                art.Children.Add(Orbit(i%6));
+                row.Children.Add(art);
+                var title=Label(item.Name,15,true);
+                Grid.SetColumn(title,1);
+                row.Children.Add(title);
+                var open=Bare(row,item.Name,()=>OpenDetail(item));
+                open.CornerRadius=new CornerRadius(12);
+                open.HorizontalAlignment=HorizontalAlignment.Stretch;
+                open.MaxWidth=Math.Max(200,body.ActualWidth-340);
+                results.Items.Add(open);
+            }
+        }
         query.Focus(FocusState.Programmatic);
     }
 
@@ -157,7 +215,7 @@ sealed partial class Desktop
     {
         string text=query.Text.Trim();
         if(text.Length==0) { SearchLanding(); return; }
-        var kind=Enum.GetValues<Kind>()[kinds.SelectedIndex];
+        var kind=Enum.GetValues<Kind>()[category];
         void Find(int offset)=>Load(ct=>api.Search(text,kind,ct,offset),"搜索结果",null,
             offset>0?()=>Find(offset-30):null,()=>Find(offset+30));
         Find(0);
@@ -311,6 +369,9 @@ sealed partial class Desktop
         var ct=login.Token;
         using var pending=new PendingAccount();
         searchBar.Visibility=Visibility.Collapsed;
+        notice.HorizontalAlignment=HorizontalAlignment.Center;
+        actions.HorizontalAlignment=HorizontalAlignment.Center;
+        notice.Margin=new Thickness(8,36,8,18);
         Highlight("");
         signingIn=true;
         int retries=0;
@@ -348,12 +409,13 @@ sealed partial class Desktop
                 ct.ThrowIfCancellationRequested();
                 if(result==800) break;
                 if(result==801) notice.Text="等待网易云音乐 App 扫码";
-                if(result==802) notice.Text="请在手机上确认";
+                if(result==802) notice.Text="已扫码 · 请在手机上确认登录";
                 if(result==803) {
                     try { Store.Save("session.v1",pending.Client.Export()); }
                     catch(Exception) { notice.Text="账号已核验，但 Windows 无法保存会话，请检查本机存储";return; }
                     actions.Children.Clear();
                     Adopt(pending);
+                    ShowHome();
                     return;
                 }
             }

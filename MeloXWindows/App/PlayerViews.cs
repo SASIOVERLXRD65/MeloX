@@ -151,7 +151,7 @@ sealed partial class Desktop
         body.ColumnDefinitions[2].Width=full?new GridLength(1,GridUnitType.Star):GridLength.Auto;
         Grid.SetColumn(browser,full?2:1);
         browser.Visibility=(full && showLyrics) || (!full && home.Visibility==Visibility.Visible)?Visibility.Collapsed:Visibility.Visible;
-        if(!full && !mini) FitHome();
+        if(!full && !mini) FitHome(); else RefreshGlass();
         lyrics.View.MaxWidth=full?680:360;
         if(showLyrics) lyrics.ResumeFocus();
         lyrics.View.VerticalAlignment=VerticalAlignment.Center;
