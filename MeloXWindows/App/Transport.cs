@@ -29,7 +29,7 @@ sealed class Transport
     readonly Border played=new(){HorizontalAlignment=HorizontalAlignment.Left,CornerRadius=new CornerRadius(3)};
     readonly Grid rail=new(){Height=2,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Center};
     readonly StackPanel trailing=new(){Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-    readonly FontIcon play=new(){Glyph="\uE768",FontSize=19};
+    readonly TransportMark play=new(0,23),back=new(-1,21),forward=new(1,21);
     public Grid Track=>rail;
     public void BindScrub(Action<bool,bool> update)
     {
@@ -53,6 +53,7 @@ sealed class Transport
     }
     public void Surface(bool dark,bool glass,bool contrast)
     {
+        play.Tone(dark);back.Tone(dark);forward.Tone(dark);
         var bg=dark?Color.FromArgb(255,23,22,26):Color.FromArgb(255,248,247,250);
         if(!glass || contrast) View.Background=null;
         translucent=glass && !contrast;
@@ -69,7 +70,7 @@ sealed class Transport
         played.Background=new SolidColorBrush(dark?Colors.White:Colors.Black);
     }
 
-    static Button ControlIcon(FontIcon icon,string name,Action click)
+    static Button ControlIcon(FrameworkElement icon,string name,Action click)
     {
         var b=new Button{Style=App.ChromeButton,Content=icon,Padding=new Thickness(0),BorderThickness=new Thickness(0),
             Background=new SolidColorBrush(Colors.Transparent),Width=36,Height=36,CornerRadius=new CornerRadius(18)};
@@ -93,9 +94,9 @@ sealed class Transport
         View.Children.Add(frost);
         buttons.Spacing=1;
         trailing.Spacing=1;
-        buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE892",FontSize=15},"上一首",previous));
-        buttons.Children.Add(ControlIcon(play,"播放或暂停",toggle));
-        buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE893",FontSize=15},"下一首",next));
+        buttons.Children.Add(ControlIcon(back.View,"上一首",previous));
+        buttons.Children.Add(ControlIcon(play.View,"播放或暂停",toggle));
+        buttons.Children.Add(ControlIcon(forward.View,"下一首",next));
         View.Children.Add(buttons);
         var art=new Grid{Width=36,Height=36,CornerRadius=new CornerRadius(7),
             Background=new SolidColorBrush(Color.FromArgb(180,77,85,122))};
@@ -157,10 +158,21 @@ sealed class Transport
     {
         media.Value.Volume = volume.Value;
         seek.IsEnabled = false;
+        seek.Maximum=.01;
         seek.Value = 0;
         elapsed.Text = "0:00 / 0:00";
+        Changed?.Invoke();
     }
 
+    public event Action? Changed;
+    public double Seconds=>seek.Value;
+    public double Duration=>seek.Maximum;
+    public bool CanSeek=>seek.IsEnabled;
+    public bool Playing=>play.Pause;
+    public void PreviewMark(bool playing)=>play.Pause=playing;
+    public string PositionLabel=>Clock(TimeSpan.FromSeconds(Seconds));
+    public string RemainingLabel=>Clock(TimeSpan.FromSeconds(Math.Max(0,Duration-Seconds)));
+    public void SeekTo(double seconds) { if(CanSeek) seek.Value=Math.Clamp(seconds,0,Duration); }
     public double Volume { get => volume.Value; set => volume.Value=value; }
     public void Stop() => timer.Stop();
 
@@ -170,7 +182,8 @@ sealed class Transport
     {
         if (!media.IsValueCreated) return;
         var session = media.Value.PlaybackSession;
-        play.Glyph=session.PlaybackState==MediaPlaybackState.Playing?"\uE769":"\uE768";
+        bool playing=session.PlaybackState==MediaPlaybackState.Playing;
+        if(play.Pause!=playing) play.Pause=playing;
         if (session.PlaybackState is MediaPlaybackState.None or MediaPlaybackState.Opening) return;
         var duration = session.NaturalDuration;
         var position = session.Position;
@@ -184,5 +197,6 @@ sealed class Transport
             lyrics.Update(position.TotalSeconds);
             elapsed.Text = $"{Clock(position)} / {Clock(duration)}";
         } finally { updating = false; }
+        Changed?.Invoke();
     }
 }

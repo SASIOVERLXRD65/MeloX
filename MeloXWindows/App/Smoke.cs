@@ -75,6 +75,21 @@ sealed partial class Desktop
         await Task.Delay(750);
         double? forward=lyrics.FocusError();
         string image=await Snapshot("focus");
+        stagePlay.Pause=true;
+        SwitchPanel(true);
+        await Task.Delay(90);
+        SwitchPanel(false);
+        await Task.Delay(80);
+        SwitchPanel(true);
+        await Task.Delay(550);
+        if(!immersiveQueue || lyrics.View.IsHitTestVisible || !nextPanel.IsHitTestVisible || upNext.Children.Count<2)
+            throw new InvalidOperationException("Queue panel");
+        image+=await Snapshot("stage-queue");
+        SwitchPanel(false);
+        await Task.Delay(550);
+        if(immersiveQueue || !lyrics.View.IsHitTestVisible || nextPanel.IsHitTestVisible) throw new InvalidOperationException("Lyric panel");
+        image+=await Snapshot("stage-return");
+        stagePlay.Pause=false;
         lyrics.Browse();
         lyrics.Update(25.1);
         await Task.Delay(100);
@@ -92,7 +107,20 @@ sealed partial class Desktop
 
     async Task<string> CheckPlayerViews()
     {
-        status.Text=title.Text=miniTitle.Text="合成信号";
+        status.Text=title.Text=miniTitle.Text="沿岸夜色";
+        miniLine.Text="MeloX · 合成信号";
+        string[] names={"晨光落在窗沿","沿岸夜色","风从街角吹过来","远处的车铃","水面上的石桥","纸船慢慢离岸"};
+        editing=true;
+        queue.Items.Clear();
+        for(int i=0;i<names.Length;i++)
+            queue.Items.Add(new Entry(new Item(100+i,names[i],Kind.Song,"MeloX · 自写测试"),null));
+        queue.SelectedIndex=1;
+        editing=false;
+        ShowHome();
+        transport.PreviewMark(true);
+        await Task.Delay(450);
+        string strip=await Snapshot("strip-pause");
+        transport.PreviewMark(false);
         artist.Text="MeloX · 440 Hz";
         var timeline=new Timeline("[0,1500](0,500)窗(500,1000)前\n[1500,2000](1500,900)落(2400,1100)雨\n[3500,2000](3500,2000)天晴","");
         lyrics.Display(timeline,new Timeline("","[00:01.50]Rain falls"),new Timeline("","[00:01.50]luò yǔ"));
@@ -100,15 +128,39 @@ sealed partial class Desktop
         if(lyrics.Focus!="落雨") throw new InvalidOperationException("Lyric focus");
         Full(true);
         if(!full || now.Visibility!=Visibility.Visible || !lyrics.HasText) throw new InvalidOperationException("Immersive layout");
-        var details=await Snapshot("immersive");
+        await Task.Delay(750);
+        var details=strip+await Snapshot("immersive");
+        if(original==null || sky==null) throw new InvalidOperationException("Missing fallback art");
+        using(var generated=new InMemoryRandomAccessStream()) {
+            var encoder=await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId,generated);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Ignore,448,448,96,96,original);
+            await encoder.FlushAsync();
+            await ReadPalette(generated,CancellationToken.None);
+        }
+        await Task.Delay(500);
+        int count=paintedPills;
+        RefreshCapsules();
+        await Task.Delay(200);
+        details+=$" pills={paintedPills} reused={paintedPills==count} scene={sceneId} art={cover.ActualWidth:F1}";
+        stageVolume.Value=.61;
+        if(Math.Abs(transport.Volume-.61)>.001) throw new InvalidOperationException("Stage volume link");
+        stageVolume.Value=.25;
         lyrics.Update(.2);
         if(lyrics.Focus!="窗前") throw new InvalidOperationException("Lyric seek");
         details+=await CheckLongLyrics();
+        if(paintedPills<2 || usingFallback) throw new InvalidOperationException("Scene palette or shader missing");
         Full(false);
+        if(home.Visibility!=Visibility.Visible || queue.SelectedIndex!=1) throw new InvalidOperationException("Restore home and queue");
         lyrics.Display(null);
+        editing=true;
+        queue.Items.Clear();
+        editing=false;
         Mini(true);
         if(mini) {
             details+=await Snapshot("compact");
+            miniPlay.Pause=true;
+            details+=await Snapshot("compact-pause");
+            miniPlay.Pause=false;
             if(controls.ActualWidth>root.ActualWidth || controls.ActualHeight>root.ActualHeight)
                 throw new InvalidOperationException("Compact controls clipped");
             Mini(false);
@@ -248,8 +300,11 @@ sealed partial class Desktop
             EditQueue(0,true);
             if(queue.Items.Count!=1) throw new InvalidOperationException("Queue delete");
             string result=captures+" loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";
+            result+=await CheckPlayerViews();
+            if(media.IsValueCreated) throw new InvalidOperationException("Render probe created audio");
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
-                result+=await CheckPlayerViews();
+
+                queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 TogglePlayback();
                 double elapsed=0;

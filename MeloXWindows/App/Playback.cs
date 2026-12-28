@@ -81,6 +81,7 @@ sealed partial class Desktop
         }
         lyrics.Display(null);
         artwork.Source=null;
+        if(full) DefaultScene();
         transport.SetCover(null);
         title.Text=miniTitle.Text="MeloX";
         miniLine.Text=artist.Text="";

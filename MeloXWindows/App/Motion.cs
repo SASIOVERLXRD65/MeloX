@@ -31,13 +31,23 @@ sealed partial class Desktop
 
     void Feedback(FrameworkElement target,float hover,float pressed)
     {
-        void AnimateScale(float value)=>ScaleTo(target,value,value,160,true);
+        void AnimateScale(float value) {
+            if(reduced || target is not Button) {ScaleTo(target,value,value,160,true);return;}
+            var v=ElementCompositionPreview.GetElementVisual(target);
+            v.CenterPoint=new Vector3((float)target.ActualWidth/2,(float)target.ActualHeight/2,0);
+            var spring=v.Compositor.CreateSpringVector3Animation();
+            spring.DampingRatio=.78f;
+            spring.Period=TimeSpan.FromMilliseconds(265);
+            spring.FinalValue=new Vector3(value,value,1);
+            v.StartAnimation("Scale",spring);
+        }
         target.PointerEntered+=(_,_)=>AnimateScale(reduced?1:hover);
         target.PointerExited+=(_,_)=>AnimateScale(1);
         target.AddHandler(UIElement.PointerPressedEvent,new Microsoft.UI.Xaml.Input.PointerEventHandler(
             (_,_)=>AnimateScale(reduced?1:pressed)),true);
         target.AddHandler(UIElement.PointerReleasedEvent,new Microsoft.UI.Xaml.Input.PointerEventHandler(
             (_,e)=>AnimateScale(!reduced && e.Pointer.PointerDeviceType==Microsoft.UI.Input.PointerDeviceType.Mouse?hover:1)),true);
+        target.PointerCaptureLost+=(_,_)=>AnimateScale(1);
         target.PointerCanceled+=(_,_)=>AnimateScale(1);
     }
 

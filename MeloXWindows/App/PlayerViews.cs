@@ -32,11 +32,13 @@ sealed partial class Desktop
     bool mini;
     bool immersiveQueue;
     readonly LinearGradientBrush gradient=new(){StartPoint=new Windows.Foundation.Point(0,0),EndPoint=new Windows.Foundation.Point(1,1)};
+    readonly TransportMark miniBack=new(-1,22),miniPlay=new(0,25),miniNext=new(1,22);
     bool showingPause;
     readonly StackPanel controls=new(){Orientation=Orientation.Horizontal,Spacing=4,HorizontalAlignment=HorizontalAlignment.Center};
 
     void TintPlayer(bool dark,bool highContrast)
     {
+        miniBack.Tone(dark);miniPlay.Tone(dark);miniNext.Tone(dark);
         gradient.GradientStops.Clear();
         if(!highContrast) {
             gradient.GradientStops.Add(new GradientStop{Offset=0,Color=dark?
@@ -46,18 +48,21 @@ sealed partial class Desktop
             gradient.GradientStops.Add(new GradientStop{Offset=1,Color=dark?
                 Windows.UI.Color.FromArgb(255,57,38,65):Windows.UI.Color.FromArgb(255,244,216,226)});
         }
-        backdrop.Background=highContrast?null:gradient;
+        backdrop.Background=highContrast?null:sky==null?gradient:skyBrush;
+        if(full) RefreshCapsules();
         compact.Background=highContrast?null:gradient;
         lyrics.Contrast=highContrast;
     }
 
-    static Button MediaButton(string glyph,string label,Action handler)
+    Button MediaButton(FrameworkElement icon,string label,Action handler)
     {
-        var icon=new FontIcon{Glyph=glyph,FontSize=15};
+
         var b=ActionButton(icon,(_,_)=>handler());
         AutomationProperties.SetName(b,label);
         ToolTipService.SetToolTip(b,label);
         b.Padding=new Thickness(0);
+        Feedback(b,1.05f,.86f);
+        b.Background=Paint(0,0);
         b.Width=42;
         b.Height=30;
         b.MinHeight=0;
@@ -78,10 +83,7 @@ sealed partial class Desktop
         now.Children.Add(cover);
         now.Children.Add(title);
         now.Children.Add(artist);
-        var buttons=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8};
-        buttons.Children.Add(ActionButton("退出全屏",(_,_)=>Full(false)));
-        buttons.Children.Add(ActionButton("歌词 / 队列",(_,_)=>{immersiveQueue=!immersiveQueue;LayoutPlayer();}));
-        now.Children.Add(buttons);
+        SetupStage();
         Grid.SetColumn(now,1);
         body.Children.Add(now);
         side.Children.Insert(1,ActionButton("沉浸播放   F11",(_,_)=>Full(true)));
@@ -93,10 +95,10 @@ sealed partial class Desktop
         anchor.ValueChanged+=(_,e)=>lyrics.Anchor=e.NewValue/100;
         side.Children.Add(anchor);
         side.Children.Add(ActionButton("回到当前歌词",(_,_)=>lyrics.ResumeFocus()));
-        controls.Children.Add(MediaButton("\uE892","上一首",()=>Next(-1)));
-        controls.Children.Add(MediaButton("\uE768","播放或暂停",TogglePlayback));
-        controls.Children.Add(MediaButton("\uE893","下一首",()=>Next(1)));
-        controls.Children.Add(MediaButton("\uE8A7","展开",()=>Mini(false)));
+        controls.Children.Add(MediaButton(miniBack.View,"上一首",()=>Next(-1)));
+        controls.Children.Add(MediaButton(miniPlay.View,"播放或暂停",TogglePlayback));
+        controls.Children.Add(MediaButton(miniNext.View,"下一首",()=>Next(1)));
+        controls.Children.Add(MediaButton(Symbol("\uE8A7",15),"展开",()=>Mini(false)));
         miniTitle.HorizontalAlignment=HorizontalAlignment.Center;
         miniLine.HorizontalAlignment=HorizontalAlignment.Center;
         compact.Children.Add(miniTitle);
@@ -109,10 +111,7 @@ sealed partial class Desktop
         Grid.SetRowSpan(compact,3);
         root.Children.Add(compact);
         lyrics.Changed+=LayoutPlayer;
-        body.SizeChanged+=(_,_)=>{
-            double size=Math.Clamp(Math.Min(body.ActualHeight-235,body.ActualWidth*.36),100,420);
-            cover.Width=cover.Height=size;
-        };
+        body.SizeChanged+=(_,_)=>SizeStage();
         CompositionTarget.Rendering+=RenderLyrics;
         Closed+=(_,_)=>CompositionTarget.Rendering-=RenderLyrics;
     }
@@ -126,7 +125,7 @@ sealed partial class Desktop
             bool playing=active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing;
             if(showingPause!=playing) {
                 showingPause=playing;
-                ((FontIcon)((Button)controls.Children[1]).Content).Glyph=playing?"\uE769":"\uE768";
+                miniPlay.Pause=playing;
             }
         }
         if(active==null || !lyrics.HasText || reduced) return;
@@ -139,27 +138,40 @@ sealed partial class Desktop
     void LayoutPlayer()
     {
         if(stopped || browser==null) return;
-        bool showLyrics=lyrics.HasText && (!full || !immersiveQueue);
         root.RowDefinitions[2].Height=new GridLength(0);
-        if(full) transport.Inset(26);
-        body.Padding=new Thickness(10,0,10,full?76:0);
+        body.Padding=full?new Thickness(0):new Thickness(10,0,10,0);
+        body.ColumnSpacing=full?0:14;
         compact.Visibility=mini?Visibility.Visible:Visibility.Collapsed;
-        body.Visibility=transport.View.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
-        now.Visibility=backdrop.Visibility=full?Visibility.Visible:Visibility.Collapsed;
+        body.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
+        transport.View.Visibility=mini||full?Visibility.Collapsed:Visibility.Visible;
+        chrome.Visibility=now.Visibility=backdrop.Visibility=full?Visibility.Visible:Visibility.Collapsed;
         sidebar.Visibility=full?Visibility.Collapsed:Visibility.Visible;
         body.ColumnDefinitions[0].Width=new GridLength(full?0:208);
         body.ColumnDefinitions[2].Width=full?new GridLength(1,GridUnitType.Star):GridLength.Auto;
-        Grid.SetColumn(browser,full?2:1);
-        browser.Visibility=(full && showLyrics) || (!full && home.Visibility==Visibility.Visible)?Visibility.Collapsed:Visibility.Visible;
+        browser.Visibility=full || home.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
         if(!full && !mini) FitHome(); else RefreshGlass();
-        lyrics.View.MaxWidth=full?680:360;
-        if(showLyrics) lyrics.ResumeFocus();
-        lyrics.View.VerticalAlignment=VerticalAlignment.Center;
-        lyrics.View.MaxHeight=lyrics.View.Items.Count<=4 ? Math.Max(140,lyrics.View.Items.Count*84+68) : double.PositiveInfinity;
-        lyrics.View.Visibility=showLyrics?Visibility.Visible:Visibility.Collapsed;
+        lyrics.View.MaxWidth=full?double.PositiveInfinity:360;
+        lyrics.View.MaxHeight=full?double.PositiveInfinity:lyrics.View.Items.Count<=4 ? Math.Max(140,lyrics.View.Items.Count*84+68) : double.PositiveInfinity;
+        lyrics.View.Visibility=lyrics.HasText?Visibility.Visible:Visibility.Collapsed;
+        lyrics.View.VerticalAlignment=full?VerticalAlignment.Stretch:VerticalAlignment.Center;
+        lyrics.View.RequestedTheme=full?ElementTheme.Dark:ElementTheme.Default;
         if(full) {
-            catalog.Visibility=Visibility.Collapsed;
-            queue.Visibility=Visibility.Visible;
+            if(artwork.Source==null) DefaultScene();
+            SizeStage();
+            SwitchPanel(immersiveQueue,false);
+            SyncStage();
+        } else {
+            nextPanel.Visibility=emptySong.Visibility=Visibility.Collapsed;
+            lyrics.View.Margin=new Thickness(0);
+            lyrics.StageFont(0);
+            lyrics.View.IsHitTestVisible=lyrics.View.IsTabStop=true;
+            AutomationProperties.SetAccessibilityView(lyrics.View,Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
+            var visual=Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(lyrics.View);
+            visual.StopAnimation("Scale");
+            visual.StopAnimation("Opacity");
+            visual.Scale=Vector3.One;
+            visual.Opacity=1;
+            if(lyrics.HasText) lyrics.ResumeFocus();
         }
     }
 
@@ -190,7 +202,7 @@ sealed partial class Desktop
                 if(thumb!=null && thumb.Type==ThumbnailType.Image && !ct.IsCancellationRequested) {
                     var bitmap=new BitmapImage();
                     await bitmap.SetSourceAsync(thumb);
-                    if(!ct.IsCancellationRequested) { artwork.Source=bitmap;transport.SetCover(bitmap); }
+                    if(!ct.IsCancellationRequested) { artwork.Source=bitmap;transport.SetCover(bitmap);await ReadPalette(thumb,ct); }
                 }
             } else if(entry.Song is {} song) {
                 var texts=await api.Lyrics(song.Id,ct);
@@ -209,6 +221,7 @@ sealed partial class Desktop
         miniTitle.Text=entry.DisplayName;
         miniLine.Text=artist.Text;
         artwork.Source=null;
+        DefaultScene();
         _=ArtworkAndLyrics(entry,selection.Token);
     }
 }

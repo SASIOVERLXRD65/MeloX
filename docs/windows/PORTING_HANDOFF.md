@@ -120,3 +120,7 @@ C4 交付提交 3bcec9747c065092d496db1329b63b5e5868d8eb，CI 52302627940 一次
 基线 f0d6cb4，构建复用 C4 命令。移除首页 Mica，材质和主题切换改用自绘控件。App/GlassFilter.cs 在低分辨率预乘 BGRA 输入上先合成背景，再做带边缘邻域的双向三角滤波；HLSL 依据采样尺度校正折射和法线亮边，并约束内层亮度。单链串行，几何、滚动、素材版本与主题共同决定是否重采。Tests/Domain/GlassChecks.cs 验边缘填充、高低频分离、变尺寸和预热分配。Smoke 检查静止读回、主动换图后的位图和缓冲复用以及浅色搜索。仍有 WinRT 读回和调度成本。
 
 C5 构建 8678525cb92dee2a7aa7949e7676abf8cf99156d，CI 52304163463 一次通过，测量详见 VISUAL_REVIEW.md。MeloX-x64-C5.zip SHA256 0f73722f25cb5dcc1825d00cc831015258488df6deebefccc1111f8869ebcef5，C5-views.zip SHA256 f4474155c338d73f26907df68c9d26ea20617dd04ad40c34084b32a1064e4084。已验 ZIP 和 x64 主程序，包内含着色器、DLL 和授权，排除导入库及独立实验。未签名。后续需补高 DPI、硬件输入与设备丢失验证，跟踪玻璃边缘细节、浮条外歌单标题截断、设置浮层与其他页面统一。真实扫码和音频设备状态不变。
+
+### C6 沉浸播放恢复点
+从 f185d40 开始，构建步骤沿用 C4。Stage.cs、Scene.cs、LyricDepth.cs、TransportMark.cs 为本次新增文件。DesktopNowPlayingLayout.swift（youshen2/MeloX 3ab37b7）给出 1200×768 参考尺寸、左四分之一中心和右半屏、214–308 封面、320–422 控制列，歌词对齐封面中心。MeloX-Third/MeloX-Windows 8305396 的 MeloXMotion.kt 给出进入 420/.86、退出 500/.90，换算弹簧周期，切换淡显 280 ms。播放图形为独立绘制的 Bézier 路径和圆角矩形，未用 SF Symbols 或预览媒体。
+--smoke 使用原创月夜图案、内存 PNG 取色、自写歌词和临时队列。播放/暂停状态仅为验证图形切换。音量走 Transport，面板选择映射到原队列，故不调用 --signal。默认页、迷你、沉浸三处需逐图核查。

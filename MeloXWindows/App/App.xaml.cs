@@ -327,13 +327,25 @@ sealed partial class Desktop : Window
     {
         if (mini) Mini(false);
         if (value == full) return;
-        if(value) {Page(false);immersiveQueue=false;}
+        if(value) {
+            wasHome=home.Visibility==Visibility.Visible;
+            wasCatalog=catalog.Visibility==Visibility.Visible && !signingIn;
+            previousAnchor=lyrics.Anchor;
+            Page(false);
+            immersiveQueue=!lyrics.HasText && queue.Items.Count>0;
+        }
         full = value;
         input.ClearRegionRects(NonClientRegionKind.Caption);
         if (full) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
         else AppWindow.SetPresenter(normal);
         bar.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
         root.RowDefinitions[0].Height = new GridLength(full ? 0 : 44);
+        if(!full) {
+            lyrics.Anchor=previousAnchor;
+            if(wasHome) ShowHome();
+            else if(wasCatalog) Page(true);
+            else Highlight("播放队列");
+        }
         LayoutPlayer();
         Drag();
     }

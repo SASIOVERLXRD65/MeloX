@@ -26,6 +26,7 @@ sealed partial class LyricPane
     public bool Contrast;
     public double Offset;
     public string Focus { get; private set; }="";
+    readonly SolidColorBrush pendingInk=new(Windows.UI.Color.FromArgb(148,255,255,255));
     int lit=-1;
     double lastTime=double.NaN;
     public bool HasText=>current!=null;
@@ -61,7 +62,7 @@ sealed partial class LyricPane
     {
         follow.Reset();
         previousFrame=0;
-        pressed=false;
+        pressed=browsing=false;
         View.Items.Clear();
         words.Clear();
         active=lit=-1;
@@ -71,7 +72,7 @@ sealed partial class LyricPane
         View.Visibility=current==null?Visibility.Collapsed:Visibility.Visible;
         if(current!=null) foreach(var line in current.Lines) {
             var row=new StackPanel{Tag=line,Opacity=.6,Padding=new Thickness(8,14,8,14),Spacing=4};
-            row.Children.Add(Label(line.Text));
+            row.Children.Add(Primary(Label(line.Text),View.Items.Count));
             foreach(var extra in new[]{Motion.Near(translation,line.Start),Motion.Near(roman,line.Start)})
                 if(!string.IsNullOrWhiteSpace(extra))
                     row.Children.Add(new TextBlock{Text=extra,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
@@ -81,7 +82,11 @@ sealed partial class LyricPane
         Changed?.Invoke();
     }
 
-    static TextBlock Label(string text)=>new(){Text=text,FontSize=23,TextWrapping=TextWrapping.Wrap};
+    TextBlock Label(string text) {
+        var block=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap};
+        StyleLine(block);
+        return block;
+    }
 
     void Emphasize(StackPanel row,bool focus)
     {
@@ -109,9 +114,12 @@ sealed partial class LyricPane
                 var old=(StackPanel)View.Items[active];
                 Emphasize(old,false);
                 old.Children.RemoveAt(0);
-                old.Children.Insert(0,Label(current.Lines[active].Text));
+                old.Children.Insert(0,Primary(Label(current.Lines[active].Text),active));
             }
+            int prior=active;
             active=index;
+            DepthNear(prior);
+            DepthNear(index);
             words.Clear();
             lit=-1;
             Focus="";
@@ -129,7 +137,7 @@ sealed partial class LyricPane
                     words.Add(run);
                 }
                 row.Children.RemoveAt(0);
-                row.Children.Insert(0,text);
+                row.Children.Insert(0,Primary(text,index));
             }
             RequestFocus();
         }
@@ -143,6 +151,8 @@ sealed partial class LyricPane
             lit=next;
             if(lit>=0) {
                 if(!Contrast) words[lit].Foreground=highlight;
+                if(stageFont>0 && !Contrast)
+                    for(int i=0;i<words.Count;i++) words[i].Foreground=i<=lit?stageInk:pendingInk;
                 words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
             }
         }

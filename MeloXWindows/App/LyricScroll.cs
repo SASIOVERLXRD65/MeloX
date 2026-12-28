@@ -23,6 +23,7 @@ sealed partial class LyricPane
         set {
             if(reduced==value) return;
             reduced=value;
+            DepthNear(active);
             if(active>=0) {
                 var row=(StackPanel)View.Items[active];
                 Emphasize(row,true);
@@ -81,6 +82,7 @@ sealed partial class LyricPane
 
     internal void Browse()
     {
+        if(!browsing) {browsing=true;DepthNear(active);}
         follow.Browse(Environment.TickCount64);
         previousFrame=0;
         attempts=0;
@@ -96,6 +98,8 @@ sealed partial class LyricPane
     {
         pressed=false;
         attempts=0;
+        browsing=false;
+        DepthNear(active);
         follow.Seek();
     }
 
@@ -110,6 +114,7 @@ sealed partial class LyricPane
 
     public void FollowFrame()
     {
+        if(browsing && !pressed && follow.Ready(Environment.TickCount64)) {browsing=false;DepthNear(active);}
         if(pressed || active<0 || !follow.Ready(Environment.TickCount64) || View.Visibility!=Visibility.Visible ||
             !View.IsLoaded || View.ActualHeight<=0) return;
         scroller??=FindViewer(View);
