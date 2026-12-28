@@ -63,6 +63,11 @@ struct DesktopProjectLicensesView: View {
                     license: L10n.string("ui.legal.license.cc_by"),
                     document: .beatNet
                 )
+                licenseLink(
+                    title: "Google YAMNet",
+                    license: "Apache License 2.0",
+                    document: .yamNet
+                )
             }
 
             Section {
@@ -162,6 +167,7 @@ enum DesktopLegalDocument: String, Identifiable {
     case pvTool
     case sourceHanSerif
     case beatNet
+    case yamNet
     case tagLib
 
     var id: String { rawValue }
@@ -175,6 +181,7 @@ enum DesktopLegalDocument: String, Identifiable {
         case .sourceHanSerif: L10n.string("ui.legal.document.source_han_serif.title")
         case .tagLib: "TagLibSwift / TagLib / utfcpp"
         case .beatNet: L10n.string("ui.legal.document.beatnet.title")
+        case .yamNet: "Google YAMNet"
         }
     }
 
@@ -204,6 +211,9 @@ enum DesktopLegalDocument: String, Identifiable {
                 subdirectories: ["Models/BeatNet", "Resources/Models/BeatNet"]
             )
                 ?? L10n.string("ui.legal.document.beatnet.fallback")
+        case .yamNet:
+            Self.bundledText(named: "MeloXMood-LICENSE", extension: "txt")
+                ?? "Google YAMNet v1 · Apache License 2.0 · https://www.apache.org/licenses/LICENSE-2.0"
         }
     }
 
@@ -223,6 +233,8 @@ enum DesktopLegalDocument: String, Identifiable {
             URL(string: "https://github.com/jeonghi/TagLibSwift")
         case .beatNet:
             URL(string: "https://github.com/mjhydri/BeatNet")
+        case .yamNet:
+            URL(string: "https://www.kaggle.com/models/google/yamnet/tfLite/tflite/1")
         }
     }
 

@@ -1,62 +1,52 @@
-# Manual only. Run both Apple checks before building a test IPA.
+# Manual only. Choose validation OR validation + IPA. Both test the selected checkout.
 definitions:
   scripts:
     - &preflight
       name: Verify development checkout and Xcode
       script: |
         set -euo pipefail
-        test "$CM_BRANCH" = dev/audio-phase1-2
+        test "$CM_BRANCH" = dev/audio-phase3
         head=$(git rev-parse HEAD)
         test "$head" = "${CM_COMMIT:-$head}"
-        echo "Development revision $head"
+        mkdir reports
+        echo "$head" | tee reports/revision.txt
+        git diff --exit-code HEAD --stat
         xcodebuild -version | grep -E '^Xcode 27\.2$'
-        mkdir -p reports
         # Xcode 27 on the M2 image may omit this optional component.
         if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
           xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
         fi
         xcrun -sdk macosx metal --version
     - &validate
-      name: Signal tests, Apple builds and playback regressions
+      name: Signal and mood tests, Apple builds and playback regressions
       script: |
         set -euo pipefail
-        git rev-parse HEAD | tee reports/revision.txt
+        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
         bash Tests/Audio/run.sh 2>&1 | tee reports/signals.log
+        derived="$PWD/build/Phase3Validation"
         for scheme in "MeloX Desktop" "MeloX"; do
           destination="platform=macOS"
           if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
           xcodebuild build -project MeloX.xcodeproj -scheme "$scheme" \
-            -configuration Debug -destination "$destination" \
+            -derivedDataPath "$derived" -configuration Debug -destination "$destination" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 \
             | tee "reports/$scheme.log" | grep -E 'error:|BUILD (SUCCEEDED|FAILED)'
+          resources="$derived/Build/Products/Debug/$scheme.app/Contents/Resources"
+          if [[ "$scheme" == MeloX ]]; then
+            resources="$derived/Build/Products/Debug-iphoneos/MeloX.app"
+          fi
+          test -d "$resources/MeloXMoodNet.mlmodelc"
+          test -s "$resources/MeloXMood-LICENSE.txt"
+          echo "Verified mood model and license in $scheme"
         done
-        python3 Tools/Tests/test_desktop_automix_handoff.py 2>&1 | tee reports/automix.log
-        python3 Tools/Tests/test_smart_shuffle.py 2>&1 | tee reports/shuffle.log
+        python3 -m unittest discover -v -s Tools/Tests 2>&1 | tee reports/regressions.log
+        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
+        git diff --exit-code HEAD --stat
+        cp reports/revision.txt reports/validated-revision.txt
 
 workflows:
-  audio-phase1:
-    name: MeloX Phase 1 - Apple validation
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *preflight
-      - name: Select Phase 1 snapshot
-        script: |
-          set -euo pipefail
-          phase1=eba23a810dfdcac5494f3d84d7489aec792db89a
-          if ! git cat-file -e "$phase1^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$phase1"
-          fi
-          git checkout --detach "$phase1"
-          test "$(git rev-parse HEAD)" = "$phase1"
-      - *validate
-    artifacts:
-      - reports/*
-
-  audio-phase2:
-    name: MeloX Phase 2 - Apple validation
+  audio-phase3:
+    name: MeloX Phase 3 - Apple validation
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -67,25 +57,29 @@ workflows:
     artifacts:
       - reports/*
 
-  watch-ipa:
-    name: MeloX Watch - Unsigned test IPA
+  audio-phase3-watch-ipa:
+    name: MeloX Phase 3 - Apple validation + unsigned Watch test IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: "27.2"
     scripts:
       - *preflight
+      - *validate
       - name: Build unsigned variants from the selected commit
         script: |
           set -euo pipefail
+          revision=$(cat reports/validated-revision.txt)
+          test "$(git rev-parse HEAD)" = "$revision"
+          git diff --exit-code HEAD --stat
           export MELOX_BUILD_BUNDLE_VARIANT=legacy
-          export RELEASE_NOTES_CURRENT_REF="$(git rev-parse HEAD)"
-          echo "$RELEASE_NOTES_CURRENT_REF" | tee reports/revision.txt
+          export RELEASE_NOTES_CURRENT_REF="$revision"
           bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
       - name: Verify provenance, bundles, dependencies, signatures and SHA256
         script: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
+          test "$(git rev-parse HEAD)" = "$(cat reports/validated-revision.txt)"
+          git diff --exit-code HEAD --stat
           python3 .github/scripts/check_ipa_binaries.py \
             build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee reports/binaries.log
           python3 - <<'PY' | tee reports/verification.log
@@ -99,6 +93,11 @@ workflows:
               with zipfile.ZipFile(f"build/MeloX-iOS{suffix}-unsigned.ipa") as z:
                   if z.testzip() is not None:
                       raise SystemExit("Invalid ZIP data")
+                  if not any(n.startswith(base + "MeloXMoodNet.mlmodelc/") and z.getinfo(n).file_size > 0
+                             for n in z.namelist()):
+                      raise SystemExit("Missing compiled mood model")
+                  if b"Apache License" not in z.read(base + "MeloXMood-LICENSE.txt"):
+                      raise SystemExit("Missing mood model license")
                   notes = json.loads(z.read(base + "ReleaseNotes.json"))
                   if notes["sourceRevision"] != revision:
                       raise SystemExit("Source revision mismatch")

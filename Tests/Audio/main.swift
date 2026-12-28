@@ -149,3 +149,5 @@ frequencyResponse()
   precondition(abs(drift) < 0.1)
 }
 checkMatching()
+
+try await runMoodChecks(features: low)

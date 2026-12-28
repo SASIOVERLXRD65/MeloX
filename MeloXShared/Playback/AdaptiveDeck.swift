@@ -9,13 +9,21 @@ final class AdaptiveDeck {
   private(set) var status = "等待播放"
   private(set) var genre: String?
   private(set) var beatBPM: Double?
+  private(set) var moodStatus = "等待音频 · 仅在本机分析"
+  private var emotion: EmotionInput?
+  @ObservationIgnored private var moodTask: Task<Void, Never>?
   private var source: URL?
   private var cacheID = ""
   private var task: Task<Void, Never>?
   var supported: Bool { graph?.supported ?? false }
   private weak var graph: DSPProcessingGraph?
 
+  deinit {
+    moodTask?.cancel()
+  }
+
   func reset() {
+    stopMood()
     task?.cancel()
     task = nil
     graph = nil
@@ -42,14 +50,46 @@ final class AdaptiveDeck {
     beatBPM = bpm
   }
 
+  private func stopMood() {
+    moodTask?.cancel()
+    moodTask = nil
+    emotion = nil
+    moodStatus = "等待音频 · 仅在本机分析"
+  }
+
+  private func startMoodIfNeeded() {
+    guard moodTask == nil, let graph, graph.supported else { return }
+    let key = songID == nil ? nil : cacheID
+    moodStatus = "正在本机分析音乐情绪…"
+    moodTask = Task(priority: .utility) { [weak self] in
+      do {
+        let result = try await AudioAnalysisCache.shared.mood.analyze(graph, songKey: key)
+        guard !Task.isCancelled, let self, self.graph === graph else { return }
+        self.emotion = result
+        self.moodStatus = result?.label.map { "音乐情绪倾向 · " + $0 } ?? "情绪不明确，沿用智能音效"
+        AudioEffectStateManager.shared.refresh()
+      } catch {
+        guard !Task.isCancelled, let self, self.graph === graph else { return }
+        self.moodStatus = "情绪分析暂不可用，沿用智能音效"
+      }
+    }
+  }
+
   func parameters(active: Bool, warmth: Double) -> SoundParameters? {
+    let state = AudioEffectStateManager.shared
+    if active && features != nil && state.moodAvailable && state.moodEnabled {
+      startMoodIfNeeded()
+    } else if moodTask != nil {
+      stopMood()
+    }
     guard active else {
       task?.cancel()
       task = nil
       return nil
     }
     if let features {
-      return IntelligentSoundEngine.decide(features, beatBPM: beatBPM, genre: genre, warmth: warmth)
+      return IntelligentSoundEngine.decide(
+        features, beatBPM: beatBPM, genre: genre, warmth: warmth, emotion: emotion)
     }
     guard task == nil, let graph, graph.supported, let url = source else { return nil }
     let key = cacheID

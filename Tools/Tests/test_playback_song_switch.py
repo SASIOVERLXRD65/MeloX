@@ -59,7 +59,8 @@ struct Downloads {
         // playing -> paused transition publishes its final playback sample.
         onOutgoingClock?()
     }
-    func load(_ source: PlaybackSource, startAt: Double, autoplay: Bool) async {
+    func load(_ source: PlaybackSource, identifier: Int? = nil, startAt: Double, autoplay: Bool) async {
+        precondition(identifier == Song().id, "Wrong song identity for deck analysis")
         loadedPosition = startAt
         loadedAutoplay = autoplay
     }

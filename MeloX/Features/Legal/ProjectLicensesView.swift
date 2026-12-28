@@ -58,6 +58,11 @@ struct ProjectLicensesView: View {
                     license: L10n.string("ui.legal.license.cc_by"),
                     document: .beatNet
                 )
+                licenseLink(
+                    title: "Google YAMNet",
+                    license: "Apache License 2.0",
+                    document: .yamNet
+                )
             }
 
             Section {
@@ -157,6 +162,7 @@ enum LegalDocument: String, Identifiable {
     case pvTool
     case sourceHanSerif
     case beatNet
+    case yamNet
 
     var id: String { rawValue }
 
@@ -168,6 +174,7 @@ enum LegalDocument: String, Identifiable {
         case .pvTool: L10n.string("ui.legal.document.pv_tool.title")
         case .sourceHanSerif: L10n.string("ui.legal.document.source_han_serif.title")
         case .beatNet: L10n.string("ui.legal.document.beatnet.title")
+        case .yamNet: "Google YAMNet"
         }
     }
 
@@ -190,6 +197,9 @@ enum LegalDocument: String, Identifiable {
                 extension: "md"
             )
                 ?? L10n.string("ui.legal.document.beatnet.fallback")
+        case .yamNet:
+            Self.bundledText(named: "MeloXMood-LICENSE", extension: "txt")
+                ?? "Google YAMNet v1 · Apache License 2.0 · https://www.apache.org/licenses/LICENSE-2.0"
         }
     }
 
@@ -207,6 +217,8 @@ enum LegalDocument: String, Identifiable {
             URL(string: "https://openfontlicense.org/open-font-license-official-text/")
         case .beatNet:
             URL(string: "https://github.com/mjhydri/BeatNet")
+        case .yamNet:
+            URL(string: "https://www.kaggle.com/models/google/yamnet/tfLite/tflite/1")
         }
     }
 

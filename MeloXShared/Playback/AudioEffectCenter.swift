@@ -12,6 +12,7 @@ final class AudioEffectStateManager {
   {
     didSet {
       UserDefaults.standard.set(mode.rawValue, forKey: "effects.mode")
+      if mode == .intelligent && moodEnabled { checkMoodModel() }
       refresh()
     }
   }
@@ -25,8 +26,28 @@ final class AudioEffectStateManager {
     }
   }
   var compare = false { didSet { refresh() } }
+  private(set) var moodAvailable = false
+  private var checkingModel = false
+  var moodEnabled = UserDefaults.standard.bool(forKey: "effects.mood.enabled") {
+    didSet {
+      UserDefaults.standard.set(moodEnabled, forKey: "effects.mood.enabled")
+      refresh()
+    }
+  }
+
+  func checkMoodModel() {
+    guard !checkingModel, !moodAvailable else { return }
+    checkingModel = true
+    Task(priority: .utility) {
+      moodAvailable = await AudioAnalysisCache.shared.mood.prepare()
+      checkingModel = false
+      if moodAvailable && moodEnabled { refresh() }
+    }
+  }
+
   func register(_ deck: AudioEqualizerProcessor) {
     decks.add(deck)
+    if mode == .intelligent && moodEnabled { checkMoodModel() }
     revision += 1
   }
   var warmth = UserDefaults.standard.double(forKey: "effects.warmth") {
@@ -70,6 +91,17 @@ struct AudioEffectCenterView: View {
       if state.mode == .intelligent {
         let deck = state.deck(songID)
         Text(deck?.status ?? "等待播放").font(.subheadline)
+          .task { state.checkMoodModel() }
+        if state.moodAvailable {
+          Toggle(isOn: $state.moodEnabled) {
+            Label("AI 情绪调音", systemImage: "waveform.badge.magnifyingglass")
+          }
+          if state.moodEnabled {
+            Text(deck?.moodStatus ?? "等待播放 · 仅在本机分析")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+        }
         if let f = deck?.features {
           if let bpm = deck?.beatBPM ?? f.bpm {
             Text("\(Int(bpm.rounded())) BPM · \(deck?.beatBPM == nil ? "节奏估计" : "BeatNet")")
@@ -103,6 +135,7 @@ struct AudioEffectCenterView: View {
         state.compare = false
         state.strength = 0.5
         state.warmth = 0
+        state.moodEnabled = false
       }
     }
     .onChange(of: eq.isEnabled) { _, enabled in
@@ -113,7 +146,8 @@ struct AudioEffectCenterView: View {
   }
 
   private var enabled: Bool {
-    state.deck(songID)?.supported == true && (state.mode != .intelligent || state.deck(songID)?.features != nil) && !state.compare
+    state.deck(songID)?.supported == true
+      && (state.mode != .intelligent || state.deck(songID)?.features != nil) && !state.compare
       && state.strength > 0 && state.mode != .original && (state.mode != .custom || eq.isEnabled)
   }
 }
