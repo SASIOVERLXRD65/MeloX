@@ -148,6 +148,24 @@ public sealed partial class Netease : IDisposable
 
     static int Number(JsonNode? value)=>int.TryParse(value?.ToString(),out var number)?number:-1;
 
+    public static bool IsLoginOrigin(string url) =>
+        Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" && u.IsDefaultPort &&
+        u.IdnHost=="music.163.com" && u.UserInfo.Length==0;
+
+    public async Task ConfirmWeb(string? session,string? csrf,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if(string.IsNullOrWhiteSpace(session)) throw new ServiceError("尚未取得会话，请先在本页登录网易云");
+        void Add(string name,string value) {
+            if(value.Length>4000 || value.Any(c=>c<'!' || c>'~' || c is ';' or ',' or '"'))
+                throw new ServiceError("网页会话无效，请重新登录");
+            jar.Add(Site,new Cookie(name,value,"/"){Secure=true,HttpOnly=true});
+        }
+        Add("MUSIC_U",session);
+        if(!string.IsNullOrEmpty(csrf)) Add("__csrf",csrf);
+        await Verify(ct);
+    }
+
     async Task Verify(CancellationToken ct)
     {
         var uri=new Uri(Site,"api/w/nuser/account/get");
@@ -156,7 +174,7 @@ public sealed partial class Netease : IDisposable
         var root=await Request(uri,null,ct);
         ct.ThrowIfCancellationRequested();
         if(Number(root["code"])!=200 || !long.TryParse(root["account"]?["id"]?.ToString(),out long id) || id<=0)
-            throw new ServiceError("账号核验未通过，请在手机确认后重试");
+            throw new ServiceError("账号核验未通过，请重新登录");
         User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号");
     }
 

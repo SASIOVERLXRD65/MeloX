@@ -426,16 +426,16 @@ sealed partial class Desktop
         ShowHome();
     }
 
-    Button BrowserChoice(CancellationToken ct,Uri? safety=null)
+    Button BrowserChoice(CancellationToken ct,Uri safety)
     {
-        var target=safety??new Uri("https://music.163.com/#/login");
-        return ActionButton(safety==null?"打开网易云官网":"打开网易云安全页",async (_,_)=>{
+        var target=safety;
+        return ActionButton("打开网易云安全页",async (_,_)=>{
             if(ct.IsCancellationRequested) return;
             bool opened=false;
             try { opened=await Launcher.LaunchUriAsync(target); }
             catch(Exception) { }
             if(!ct.IsCancellationRequested) notice.Text=opened
-                ?"请按官网提示处理，再回到这里手动重试。MeloX 不读取浏览器登录信息。"
+                ?"安全页仅用于处理提示。请返回并选择应用内网页登录。"
                 :"无法打开浏览器，请检查默认浏览器或使用网易云官方 App。";
         });
     }
@@ -446,7 +446,8 @@ sealed partial class Desktop
         notice.Text=Message(ex);
         if(ex is not ServiceError {SecurityCheck:true} check) return;
         actions.Children.Clear();
-        actions.Children.Add(BrowserChoice(browse.Token,check.VerificationPage));
+        actions.Children.Add(WebChoice());
+        if(check.VerificationPage is Uri safety) actions.Children.Add(BrowserChoice(browse.Token,safety));
         actions.Children.Add(ActionButton(sms?"返回短信登录":"重新扫码",(_,_)=>AccountAction(sms)));
         actions.Children.Add(ActionButton("取消",(_,_)=>AccountAction()));
     }
@@ -519,10 +520,10 @@ sealed partial class Desktop
         Highlight("");
         signingIn=true;
         if(sms==null) {
-            notice.Text="选择登录方式。可前往官网查看安全提示，网页登录不会自动授权 MeloX。";
+            notice.Text="外部浏览器登录不会同步。遇到 8821，请选应用内网页登录，在新页面完成验证。";
             actions.Children.Add(ActionButton("手机扫码",(_,_)=>AccountAction(false)));
             actions.Children.Add(ActionButton("短信验证码登录",(_,_)=>AccountAction(true)));
-            actions.Children.Add(BrowserChoice(ct));
+            actions.Children.Add(WebChoice());
             return;
         }
         if(sms==true) { SmsForm(ct); return; }

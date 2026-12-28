@@ -249,6 +249,12 @@ sealed partial class Desktop
             AccountAction();
             if(actions.Children.Count!=3) throw new InvalidOperationException("Login choices");
             captures+=await Snapshot("login-options");
+            int beforeWeb=catalog.Children.Count;
+            await StartWebLogin(offline:true);
+            if(!notice.Text.Contains("尚未取得会话") || api.User!=null) throw new Exception("Empty private profile accepted");
+            AccountAction();
+            if(catalog.Children.Count!=beforeWeb) throw new Exception("Private login cancel");
+            captures+=" private-web-empty-cancel=ok";
             AccountAction(true);
             captures+=await Snapshot("sms-login");
             var form=(Microsoft.UI.Xaml.Controls.StackPanel)actions.Children[0];

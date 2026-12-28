@@ -95,6 +95,24 @@ foreach(var (response,expected,cookie,id) in new (string,int,bool,long)[]{
 }
 Console.WriteLine("QR 800-803, nested response, missing session, rejected account, export and restore passed");
 
+if(!Netease.IsLoginOrigin("https://music.163.com/#/login") ||
+    new[]{"http://music.163.com","https://music.163.com.attacker.test","https://music.163.com:8443","https://evil@music.163.com","file:///tmp"}.Any(Netease.IsLoginOrigin))
+    throw new Exception("Web origin");
+foreach(var (value,identity,cancel,ok) in new[]{("",7,false,false),("bad;cookie",7,false,false),
+    ("fixture",0,false,false),("fixture",7,true,false),("fixture",7,false,true)}) {
+    using var web=new Netease(jar=>new LoginFixture(jar,"",false,identity));
+    try {
+        await web.ConfirmWeb(value,"csrf",new CancellationToken(cancel));
+        if(!ok) throw new Exception("Web accepted");
+        using var resumed=new Netease(jar=>new LoginFixture(jar,"",false,identity));
+        await resumed.Restore(web.Export(),default);
+        if(resumed.User?.Id!=7) throw new Exception("Web restore");
+    } catch(ServiceError) when(!ok && !cancel) {}
+      catch(OperationCanceledException) when(cancel) {}
+    if((web.User!=null)!=ok) throw new Exception("Web identity");
+}
+Console.WriteLine("Private web origin, missing session, rejection, cancellation, verification and restore passed");
+
 const string safety="https://qa-yyy.igame.163.com/anquanhuanjingfengxian";
 foreach(var url in new[]{safety,safety+"?private",safety+"/..",safety.Replace("https","http"),safety.Replace(".com",".com.invalid"),safety.Replace(".com",".com@invalid")})
 foreach(int status in new[]{200,400,403}) {
