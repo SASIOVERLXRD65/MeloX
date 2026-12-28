@@ -198,3 +198,7 @@ AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待�
 
 ### C10 登录检查点（起点 93469a0）
 对照 MeloXShared/Account/NeteaseWebSignIn.swift、NeteaseLoginSession.swift。未找到可用的网易云第三方 OAuth 回调，外部浏览器登录不能传入。账号页与 8821 界面改为「应用内网页登录」，仅登录部分使用 WebView2 独立 InPrivate 配置。用户在 music.163.com 完成登录后主动点击「确认登录 MeloX」，仅取本页适用于核验接口的 MUSIC_U 和 __csrf，网易云核验通过后沿用 DPAPI 保存。取消或离开关闭页面，退出沿用本地删除。无脚本注入、无外部浏览器读取。需安装 WebView2 Runtime，依赖官网允许嵌入登录。离线合成核验和恢复通过，待 Windows 安装测试及真人确认。
+
+### C10 已发布（6919df7f1d08864e9ec8bbf8f12c9c22ffbda324）
+首次 52410815817 升级通过，末段 CoreUIComponents.dll 0xc0000602。改成先解除 WebView2 事件再关闭并移出控件，根因未定。[Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52411548791) 全通过。安装版在账号入口调用相同登录处理程序，离线启动 InPrivate、放入已过期合成会话、确认拒绝并取消，记录 private-web-empty-cancel=ok。合成服务核验、恢复、跨进程 DPAPI、C9 升级、启动退出、卸载保留设置通过。未自动操作真实官网，不能据此确认真人登录或 8821 已解决。待真机点「应用内网页登录」在内页完成登录并点「确认登录 MeloX」，检查账号、重启恢复与退出。
+[原包及公开下载复验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52412127261) · [未签名 x64 EXE](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c10-test-20261229-6919df7/MeloX-Setup-x64.exe) SHA256 c6fb546c2694bf58f35ecf19855f5ced26309d860f86bee4c6c62093208e4636
