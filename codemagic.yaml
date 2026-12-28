@@ -11,6 +11,11 @@ definitions:
         echo "Development revision $head"
         xcodebuild -version | grep -E '^Xcode 27\.2$'
         mkdir -p reports
+        # Xcode 27 on the M2 image may omit this optional component.
+        if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+          xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
+        fi
+        xcrun -sdk macosx metal --version
     - &validate
       name: Signal tests, Apple builds and playback regressions
       script: |
