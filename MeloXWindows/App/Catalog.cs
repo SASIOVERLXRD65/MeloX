@@ -41,6 +41,7 @@ sealed partial class Desktop
     Button account=null!;
     HashSet<long>? liked;
     Item[] visible=[];
+    TextBox? libraryFilter;
     bool writing;
     bool signingIn;
 
@@ -114,7 +115,7 @@ sealed partial class Desktop
         var links=new UIElement[]{
             account,
             ActionButton("搜索",(_,_)=>{SearchLanding();}),
-            ActionButton("发现歌单",(_,_)=>Load(ct=>api.Discover(ct),"推荐歌单")),
+            ActionButton("发现歌单",(_,_)=>DiscoverPage("推荐")),
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
             ActionButton("我的歌单",(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单")),
             ActionButton("收藏歌曲",(_,_)=>Load(async ct=>{
@@ -161,6 +162,7 @@ sealed partial class Desktop
 
     void Page(bool show)
     {
+        libraryFilter=null;
         home.Visibility=Visibility.Collapsed;
         RefreshGlass();
         if(!full) browser.Visibility=Visibility.Visible;
@@ -192,7 +194,7 @@ sealed partial class Desktop
         var intro=new StackPanel{Spacing=12,Margin=new Thickness(6,12,0,0)};
 
         var choices=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};
-        choices.Children.Add(ActionButton("浏览推荐歌单",(_,_)=>Load(ct=>api.Discover(ct),"推荐歌单")));
+        choices.Children.Add(ActionButton("浏览推荐歌单",(_,_)=>DiscoverPage("推荐")));
         choices.Children.Add(ActionButton("我的收藏",(_,_)=>Load(async ct=>await api.Songs(await api.Favorites(ct),ct),"收藏歌曲")));
         intro.Children.Add(choices);
         results.Items.Add(intro);
@@ -241,6 +243,12 @@ sealed partial class Desktop
         results.Items.Clear();
         actions.Children.Clear();
         openedList=context;
+        if(title.StartsWith("收藏歌曲",StringComparison.Ordinal)) {
+            searchBar.Visibility=Visibility.Collapsed;
+            libraryFilter=new TextBox{PlaceholderText="搜索已加载的收藏歌曲",Width=210,CornerRadius=new CornerRadius(18)};
+            libraryFilter.TextChanged+=(sender,_)=>{if(ReferenceEquals(sender,libraryFilter)) RenderResults();};
+            actions.Children.Add(libraryFilter);
+        }
         actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
         if(previous!=null) actions.Children.Add(ActionButton("上一页",(_,_)=>previous()));
         notice.Text="加载中…";
@@ -256,7 +264,7 @@ sealed partial class Desktop
                 }));
                 actions.Children.Add(ActionButton("下载本页",(_,_)=>Download(data)));
             }
-            notice.Text=$"{title} · {data.Length} 项";
+            notice.Text=data.Length==0?$"{title} · 暂无内容":$"{title} · {data.Length} 项";
             RenderResults();
         } catch(Exception error) {
             if(!ct.IsCancellationRequested) notice.Text=Message(error);
@@ -269,17 +277,45 @@ sealed partial class Desktop
     {
         results.Items.Clear();
         foreach(var item in visible) {
+            if(libraryFilter!=null && (!item.DisplayName.Contains(libraryFilter.Text.Trim(),StringComparison.OrdinalIgnoreCase)
+                || liked?.Contains(item.Id)==false)) continue;
             var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Margin=new Thickness(0,4,0,4)};
             if(item.Kind==Kind.Song) {
-                row.Children.Add(ActionButton("播放",(_,_)=>{
-                    var entry=new Entry(item,null);
-                    queue.Items.Add(entry);
-                    queue.SelectedItem=entry;
-                }));
+                var grid=new Grid{ColumnSpacing=9,Padding=new Thickness(0,6,0,6)};
+                grid.ColumnDefinitions.Add(new ColumnDefinition());
+                grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+                var info=new Grid{ColumnSpacing=10};
+                foreach(int size in new[]{44,0,50,30})
+                    info.ColumnDefinitions.Add(new ColumnDefinition{Width=size==0?new GridLength(1,GridUnitType.Star):new GridLength(size)});
+                info.Children.Add(Thumb(item,44));
+                var text=new StackPanel{Spacing=2,VerticalAlignment=VerticalAlignment.Center};
+                text.Children.Add(Label(item.Name,15,true));
+                var by=Label(item.Artist,12);
+                by.Opacity=.65;
+                text.Children.Add(by);
+                Grid.SetColumn(text,1);
+                info.Children.Add(text);
+                var duration=Label(item.Duration,13);
+                duration.Opacity=.7;
+                Grid.SetColumn(duration,2);
+                info.Children.Add(duration);
+                bool favorite=liked?.Contains(item.Id)==true;
+                if(favorite) {
+                    var star=Label("★",17);
+                    star.Foreground=Paint(0x929298);
+                    Grid.SetColumn(star,3);
+                    info.Children.Add(star);
+                }
+                var play=Bare(info,"播放 "+item.DisplayName,()=>PlaySong(item));
+                play.HorizontalAlignment=HorizontalAlignment.Stretch;
+                grid.Children.Add(play);
                 row.Children.Add(ActionButton("＋",(_,_)=>{queue.Items.Add(new Entry(item,null));notice.Text="已加入队列";}));
-                var favorite=liked?.Contains(item.Id)==true;
-                row.Children.Add(ActionButton(favorite?"★ 取消":"收藏",(_,_)=>Favorite(item)));
+                row.Children.Add(ActionButton(favorite?"取消收藏":"收藏",(_,_)=>Favorite(item)));
                 row.Children.Add(More(item));
+                Grid.SetColumn(row,1);
+                grid.Children.Add(row);
+                results.Items.Add(new ListViewItem{Content=grid,HorizontalContentAlignment=HorizontalAlignment.Stretch});
+                continue;
             } else {
                 row.Children.Add(ActionButton("查看",(_,_)=>OpenDetail(item)));
                 if(item.Kind==Kind.Playlist && item.Creator==api.User?.Id)
@@ -289,6 +325,7 @@ sealed partial class Desktop
                 TextTrimming=TextTrimming.CharacterEllipsis});
             results.Items.Add(row);
         }
+        if(libraryFilter!=null && results.Items.Count==0) results.Items.Add(Label("没有匹配的收藏歌曲",14));
     }
 
     async void Favorite(Item song)

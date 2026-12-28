@@ -1,6 +1,9 @@
 using MeloX.Services;
 using System.Text.Json.Nodes;
 
+var metadata=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"fixture","dt":124000,"al":{"picUrl":"http://p1.music.126.net/a.jpg"}},{"id":5,"name":"denied","picUrl":"https://p1.music.126.net.invalid/private","trackCount":50,"playCount":12345}]"""),Kind.Song);
+if(metadata[0].Duration!="2:04" || metadata[0].Cover!="https://p1.music.126.net/a.jpg" ||
+    metadata[1] is not {Cover:null,Tracks:50,Plays:12345}) throw new Exception("Catalog metadata");
 using var api=new Netease();
 if(args.Contains("--qr-probe")){
     var key=await api.BeginLogin(default);

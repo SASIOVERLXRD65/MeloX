@@ -21,7 +21,7 @@ sealed partial class Desktop
     readonly StackPanel content=new(){Spacing=0};
     readonly Grid heroes=new(){ColumnSpacing=20};
     readonly TextBlock profileText=Label("登录网易云音乐",13);
-    readonly TextBlock greeting=Label("主页",42,true);
+    readonly TextBlock greeting=Label("首页",42,true);
 
     bool homeReady,glassOn=true,contrastMode,darkMode=true;
     static Color Ink(uint hex,byte alpha=255)=>Color.FromArgb(alpha,(byte)(hex>>16),(byte)(hex>>8),(byte)hex);
@@ -92,7 +92,7 @@ sealed partial class Desktop
         sidebar.BorderBrush=Paint(darkMode?0xFFFFFFu:0x000000u,28);
         sidebar.BorderThickness=new Thickness(1);
         browser.Background=null;
-        root.Background=contrastMode?null:Paint(darkMode?0x201F20u:0xFAFAFCu);
+        root.Background=contrastMode?null:Paint(darkMode?0x070708u:0xFAFAFCu);
         query.Foreground=Paint(darkMode?0xffffffu:0x19191Au);
         prompt.Foreground=Paint(darkMode?0xBEBEC4u:0x64646Au);
         query.Resources["TextControlForegroundFocused"]=Paint(darkMode?0xffffffu:0x141414u);
@@ -154,25 +154,24 @@ sealed partial class Desktop
         Grid.SetColumn(home,1);
         body.Children.Add(home);
         content.Children.Add(greeting);
-        var featured=Label("专属精选推荐",21,true);
-        featured.Margin=new Thickness(0,29,0,14);
-        content.Children.Add(featured);
+        content.Children.Add(Segments(["推荐","音乐","播客","云盘"],"推荐",name=>{
+            if(name=="音乐") DiscoverPage("推荐");
+            else if(name=="云盘" && api.User==null) AccountAction();
+            else if(name!="推荐") Load(ct=>api.Browse(name,ct),name);
+        }));
         content.Children.Add(heroes);
-        string[] names={"每日推荐","心动模式","私人漫游"};
-        string[] notes={"每天为你更新","猜你喜欢的音乐","邂逅新鲜的好音乐"};
-        string[] tags={"每日更新","尚未接入","尚未接入"};
-        for(int i=0;i<3;i++){
-            int index=i;
+        for(int i=0;i<2;i++) {
+            bool daily=i==0;
             heroes.ColumnDefinitions.Add(new ColumnDefinition());
-            var tile=Hero(i,names[i],notes[i],tags[i]);
-            FrameworkElement b=tile;
-            if(index==0) b=Bare(tile,names[i],()=>{
-                if(api.User==null){AccountAction();return;}
+            var name=daily?"每日推荐":"热歌榜";
+            var b=Bare(Hero(i,name,daily?"为你定制的音乐":"当下热门歌曲",""),name,()=>{
+                if(!daily) { OpenDetail(new Item(3778678,"热歌榜",Kind.Playlist)); return; }
+                if(api.User==null) {AccountAction();return;}
                 Load(ct=>api.Daily(ct),"每日推荐");
             });
             b.HorizontalAlignment=HorizontalAlignment.Stretch;
             b.VerticalAlignment=VerticalAlignment.Stretch;
-            if(b is Button action) action.CornerRadius=new CornerRadius(16);
+            b.CornerRadius=new CornerRadius(16);
             Grid.SetColumn(b,i);
             heroes.Children.Add(b);
         }
@@ -183,6 +182,8 @@ sealed partial class Desktop
             HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollMode=ScrollMode.Disabled,
             VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
         content.Children.Add(albums);
+        content.Children.Add(trending);
+        content.Children.Add(moreHome);
         albums.ViewChanged+=(_,_)=>{albumOffset=albums.HorizontalOffset;RefreshGlass();};
         home.ViewChanged+=(_,_)=>RefreshGlass();
         shelf.SizeChanged+=(_,_)=>InvalidateArt();
@@ -205,6 +206,8 @@ sealed partial class Desktop
 
     async System.Threading.Tasks.Task RefreshHome()
     {
+        trending.Children.Clear();
+        moreHome.Children.Clear();
         shelf.Children.Clear();
         recommendations=[];
         shelf.Children.Add(Label("正在载入推荐歌单…",14));
@@ -212,8 +215,15 @@ sealed partial class Desktop
         try {
             var data=await session.Discover(default);
             if(stopped || session!=api) return;
-            if(data.Length==0) throw new InvalidOperationException();
+            if(data.Length==0) { shelf.Children.Clear(); shelf.Children.Add(Label("暂无推荐歌单",14)); return; }
             ShowShelf(data);
+            AddStrip(moreHome,"更多推荐",data.Skip(10));
+            try {
+                var hot=await session.Trending(default);
+                if(!stopped && session==api) AddStrip(trending,"近期云村热播",hot);
+            } catch(Exception) {
+                if(!stopped && session==api) trending.Children.Add(Label("近期云村热播暂不可用",14));
+            }
         } catch(Exception) {
             if(stopped || session!=api) return;
             shelf.Children.Clear();
@@ -224,6 +234,7 @@ sealed partial class Desktop
     void ShowHome()
     {
         Page(false);
+        home.Content=content;
         home.Visibility=Visibility.Visible;
         browser.Visibility=Visibility.Collapsed;
         Highlight("主页");
@@ -251,7 +262,7 @@ sealed partial class Desktop
         double gap=width<620?10:20;
         content.Margin=new Thickness(pad,22,pad,108);
         heroes.ColumnSpacing=gap;
-        heroes.Height=Math.Clamp((width-2*pad-2*gap)*4/9,160,420);
+        heroes.Height=Math.Clamp((width-2*pad-gap)*.22,145,216);
         greeting.FontSize=width<620?32:42;
         foreach(var child in heroes.Children) {
             var tile=child is Button button?(Grid)button.Content:(Grid)child;
@@ -270,8 +281,8 @@ sealed partial class Desktop
     Grid Hero(int index,string name,string subtitle,string tag)
     {
         var tile=new Grid{CornerRadius=new CornerRadius(16),Background=index switch {
-            0=>Wash(0x8980FF,0x3E85F7,0x009ACB,0x071927),
-            1=>Wash(0xFF9939,0xFF7637,0xF15534,0x310D12),
+            0=>Wash(0xFF3059,0xFF5443),
+            1=>Wash(0xFF8B23,0xFF5041),
             _=>Wash(0x65DADA,0x6860CD,0xA63898,0x240F32)}};
         var art=new Grid{Width=100,Height=100};
         if(index==0) {
@@ -282,7 +293,7 @@ sealed partial class Desktop
                 Background=ink,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
                 Margin=new Thickness(21+i%4*17,37+i/4*17,0,0)});
         } else if(index==1) {
-            var heart=Symbol("\uEB52",93);
+            var heart=Symbol("\uE8D6",93);
             heart.Foreground=Paint(0xFFFFFF,92);
             art.Children.Add(heart);
         } else {
@@ -327,7 +338,7 @@ sealed partial class Desktop
         InvalidateArt();
         recommendations=items;
         int index=0;
-        foreach(var item in items.Take(14)) {
+        foreach(var item in items.Take(10)) {
             int i=index++;
             var square=new Grid{Height=148,Width=148,CornerRadius=new CornerRadius(12),
                 Background=Wash(palette[i%6],palette[(i+2)%6],0x151322)};
@@ -335,6 +346,7 @@ sealed partial class Desktop
             var note=Symbol(i%2==0?"\uE8D6":"\uE8FD",40);
             note.Foreground=Paint(0xffffff,188);
             square.Children.Add(note);
+            if(item.Cover!=null) square.Children.Add(CoverImage(item,320));
             var panel=new StackPanel{Spacing=7,Width=148};
             panel.Children.Add(square);
             var title=Label(item.Name,13,true);

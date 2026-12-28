@@ -283,6 +283,18 @@ sealed partial class Desktop
             ShowHome();
             await Task.Delay(600);
             captures+=await Snapshot("home-restored");
+            DiscoverPage("推荐",recommendations);
+            await Task.Delay(400);
+            captures+=await Snapshot("discovery");
+            Load(_=>Task.FromResult(new[]{new Item(9,"晨间练习",Kind.Song,"合成测试",Milliseconds:124000),
+                new Item(10,"风声",Kind.Song,"合成测试",Milliseconds:93000)}),"收藏歌曲");
+            liked=new(){9,10};
+            RenderResults();
+            captures+=await Snapshot("library");
+            libraryFilter!.Text="晨间";
+            if(results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem)
+                throw new InvalidOperationException("Library filter");
+            liked=null;
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");

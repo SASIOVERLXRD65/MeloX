@@ -141,3 +141,6 @@ C6 真机 8821，原版 NeteaseLoginSession.swift 与本端 type=3、codekey、�
 
 ### C7 登录安全检查（起点 74630db，当前提交见 git log -1 -- MeloXWindows/Services/Netease.cs）
 C6.1 真机短信仍报 8821。参考 https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/issues/4 的 60001 记录和 https://github.com/chaunsin/netease-cloud-music/issues/26 。仅允许逐字匹配记录中的无参数安全页，手动打开。未查到可核实的第三方授权回调，浏览器处理后仍须重新登录。HTTP 4xx 不再自动轮询。Linux SDK 8.0.408 在 MeloXWindows 运行 dotnet run --project Tests/Services 通过，包括合成拒绝、链接、取消、恢复。Windows CI 待查。真机待验：扫码或短信遇到验证时检查停止请求、打开、取消、返回手动重试，成功后重启核对同一账号并退出。不记录验证码、二维码、响应或 Cookie。
+
+### C7 内容页（接续 6094b74）
+已看三张手机和五张桌面参考。首页双卡和实取歌单、云村热播仅按服务标题和 songData 呈现。音乐跳转发现，播客和云盘为首屏。发现分类、响应式卡片、收藏页本地过滤（首 100 首）。来源见 MeloXDesktop/Core/Networking/NeteaseAPI.swift、MeloX/Core/Networking/NeteaseAPI+Home.swift。Tests/Services 合成元数据通过。Windows Smoke 新增 discovery、library 和搜索断言，待看 CI；真实账号数据未验。

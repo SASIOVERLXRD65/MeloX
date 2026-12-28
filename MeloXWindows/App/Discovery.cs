@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MeloX.Services;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+
+namespace MeloX;
+
+sealed partial class Desktop
+{
+    readonly StackPanel trending=new(),moreHome=new();
+
+    static ScrollViewer Horizontal(UIElement child)=>new(){Content=child,HorizontalScrollMode=ScrollMode.Enabled,
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollMode=ScrollMode.Disabled,
+        VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
+
+    static ScrollViewer Segments(string[] names,string current,Action<string> choose)
+    {
+        var bar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=7,Margin=new Thickness(0,16,0,18)};
+        foreach(var name in names) {
+            var button=ActionButton(name,(_,_)=>choose(name));
+            button.CornerRadius=new CornerRadius(20);
+            button.Padding=new Thickness(15,6,15,6);
+            if(name==current) { button.Background=Paint(0xE42A40); button.Foreground=Paint(0xffffff); }
+            bar.Children.Add(button);
+        }
+        return Horizontal(bar);
+    }
+
+    static Image CoverImage(Item item,int pixels)
+    {
+        var image=new Image{Stretch=Stretch.UniformToFill};
+        if(item.Cover!=null && Uri.TryCreate(item.Cover,UriKind.Absolute,out var uri) &&
+           uri.Scheme=="https" && uri.IsDefaultPort && uri.UserInfo=="" &&
+           (uri.Host.EndsWith(".music.126.net") || uri.Host.EndsWith(".music.163.com")))
+            image.Source=new BitmapImage{DecodePixelWidth=pixels,UriSource=uri};
+        return image;
+    }
+
+    static Border Thumb(Item item,double side)=>new(){Width=side,Height=side,CornerRadius=new CornerRadius(7),
+        Background=Paint(0x888890,45),Child=CoverImage(item,120)};
+
+    Button Tile(Item item,double width,bool banner=false)
+    {
+        var face=new Grid{Height=banner?230:width,CornerRadius=new CornerRadius(14),Background=Wash(0x813846,0x27232C)};
+        face.Children.Add(Orbit((int)(item.Id%6)));
+        face.Children.Add(CoverImage(item,banner?960:400));
+        string plays=item.Plays>=10000?$"{item.Plays/10000d:0.#}万":item.Plays.ToString();
+        var caption=new StackPanel{Spacing=5,Padding=new Thickness(14),VerticalAlignment=VerticalAlignment.Bottom};
+        if(banner) {
+            var fade=Wash(0,0);
+            fade.GradientStops[0].Color=Ink(0,0);
+            fade.GradientStops[1].Color=Ink(0,225);
+            face.Children.Add(new Border{Background=fade});
+            caption.Children.Add(Label("今日推荐",13));
+            caption.Children.Add(Label(item.Name,23,true));
+        }
+        if(item.Plays>0) {
+            var tag=Label("▶ "+plays,12,true);
+            caption.Children.Add(new Border{Child=tag,Background=Paint(0,140),Padding=new Thickness(7,3,7,3),
+                CornerRadius=new CornerRadius(12),HorizontalAlignment=HorizontalAlignment.Left});
+            tag.Foreground=Paint(0xffffff);
+        }
+        foreach(var label in caption.Children.OfType<TextBlock>()) label.Foreground=Paint(0xffffff);
+        face.Children.Add(caption);
+        var card=new StackPanel{Spacing=6,Width=width};
+        card.Children.Add(face);
+        if(!banner) {
+            card.Children.Add(Label(item.Name,14,true));
+            if(item.Tracks>0 || item.Artist!="") {
+                var detail=Label(item.Tracks>0?$"{item.Tracks} 首歌曲":item.Artist,12);
+                detail.Opacity=.62;
+                card.Children.Add(detail);
+            }
+        }
+        return Bare(card,item.Name,()=>{
+            if(item.Kind!=Kind.Song) OpenDetail(item);
+            else PlaySong(item);
+        });
+    }
+
+    void PlaySong(Item song)
+    {
+        var entry=new Entry(song,null);
+        queue.Items.Add(entry);
+        queue.SelectedItem=entry;
+    }
+
+    void AddStrip(StackPanel host,string title,IEnumerable<Item> songs)
+    {
+        var heading=Label(title,21,true);
+        heading.Margin=new Thickness(0,28,0,14);
+        host.Children.Add(heading);
+        var strip=new StackPanel{Orientation=Orientation.Horizontal,Spacing=16};
+        foreach(var item in songs.Take(16)) strip.Children.Add(Tile(item,148));
+        if(strip.Children.Count==0) strip.Children.Add(Label("暂无内容",14));
+        host.Children.Add(Horizontal(strip));
+    }
+
+    async void DiscoverPage(string category,Item[]? fixture=null)
+    {
+        Page(true);
+        var ct=browse.Token;
+        Highlight("新发现");
+        browser.Visibility=Visibility.Collapsed;
+        home.Visibility=Visibility.Visible;
+        var page=new StackPanel{Margin=new Thickness(26,22,26,120)};
+        home.Content=page;
+        home.ChangeView(null,0,null,true);
+        page.Children.Add(Label("发现",40,true));
+        page.Children.Add(Segments(["推荐","排行榜","精品","全部","华语","欧美","流行","摇滚"],category,c=>DiscoverPage(c)));
+        var info=Label("正在加载…",15);
+        page.Children.Add(info);
+        try {
+            var items=fixture??await api.Browse(category,ct);
+            if(ct.IsCancellationRequested) return;
+            if(items.Length==0) {info.Text="暂无歌单";return;}
+            page.Children.Remove(info);
+            var banner=Tile(items[0],double.NaN,true);
+            banner.HorizontalAlignment=HorizontalAlignment.Stretch;
+            page.Children.Add(banner);
+            if(items.Length==1) return;
+            var heading=Label("更多推荐",22,true);
+            heading.Margin=new Thickness(0,26,0,14);
+            page.Children.Add(heading);
+            var rows=new StackPanel{Spacing=18};
+            page.Children.Add(rows);
+            var cards=items.Skip(1).Select(x=>Tile(x,150)).ToArray();
+            int columns=0;
+            void ArrangeCards() {
+                double available=page.ActualWidth;
+                if(available<100 || ct.IsCancellationRequested) return;
+                int n=Math.Max(1,(int)((available+16)/180));
+                double width=Math.Floor((available-(n-1)*16)/n);
+                if(columns!=n) {
+                    foreach(StackPanel row in rows.Children) row.Children.Clear();
+                    rows.Children.Clear();
+                    columns=n;
+                    foreach(var group in cards.Chunk(n)) {
+                        var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=16};
+                        foreach(var card in group) row.Children.Add(card);
+                        rows.Children.Add(row);
+                    }
+                }
+                foreach(var card in cards) {
+                    var stack=(StackPanel)card.Content;
+                    stack.Width=((Grid)stack.Children[0]).Height=width;
+                }
+            }
+            page.SizeChanged+=(_,_)=>ArrangeCards();
+            ArrangeCards();
+        } catch(Exception ex) {
+            if(ct.IsCancellationRequested) return;
+            info.Text=Message(ex);
+            page.Children.Add(ActionButton("重试",(_,_)=>DiscoverPage(category)));
+        }
+    }
+}

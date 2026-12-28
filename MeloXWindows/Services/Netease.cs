@@ -7,8 +7,9 @@ using System.Text.Json.Nodes;
 namespace MeloX.Services;
 
 public enum Kind { Song=1, Album=10, Artist=100, Playlist=1000, Podcast=1009 }
-public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0)
+public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0,string? Cover=null,long Milliseconds=0,long Plays=0,long Tracks=0)
 {
+    public string Duration=>Milliseconds>0?$"{Milliseconds/60000}:{Milliseconds/1000%60:00}":"";
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
 }
 public record Account(long Id,string Name);
@@ -224,7 +225,17 @@ public sealed partial class Netease : IDisposable
                     x.TryGetProperty("name",out _)).Select(x=>x.GetProperty("name").ToString()));
             long owner=0;
             if(kind==Kind.Playlist && item.TryGetProperty("userId",out var creator) && creator.ValueKind==JsonValueKind.Number) creator.TryGetInt64(out owner);
-            result.Add(new(id,title,kind,artists,owner));
+            static long Count(JsonElement e,string key)=>e.TryGetProperty(key,out var v) &&
+                v.ValueKind==JsonValueKind.Number && v.TryGetInt64(out var n) && n>0?n:0;
+            var album=item;
+            if(item.TryGetProperty("al",out var al) || item.TryGetProperty("album",out al))
+                if(al.ValueKind==JsonValueKind.Object) album=al;
+            string? cover=null;
+            if(album.TryGetProperty("picUrl",out var pic) || album.TryGetProperty("coverImgUrl",out pic)) {
+                try { cover=MediaUri(pic.ToString()).AbsoluteUri; } catch(ServiceError) {}
+            }
+            result.Add(new(id,title,kind,artists,owner,cover,Math.Max(Count(item,"dt"),Count(item,"duration")),
+                Math.Max(Count(item,"playCount"),Count(item,"playcount")),Count(item,"trackCount")));
         }
         return result.ToArray();
     }
@@ -237,6 +248,37 @@ public sealed partial class Netease : IDisposable
     }
     public async Task<Item[]> Discover(CancellationToken ct) =>
         Parse((await Call("personalized/playlist",new(){["limit"]=30,["total"]=true,["n"]=1000},ct))["result"],Kind.Playlist);
+
+    public async Task<Item[]> Browse(string category,CancellationToken ct)
+    {
+        if(category=="推荐") return await Discover(ct);
+        if(category=="排行榜") return Parse((await Call("toplist",new(),ct))["list"],Kind.Playlist);
+        if(category=="播客") return Parse((await Call("djradio/hot",new(){["limit"]=30,["offset"]=0},ct))["djRadios"],Kind.Podcast);
+        if(category=="云盘") {
+            if(User==null) throw new ServiceError("请先登录网易云音乐");
+            var rows=(await Call("v1/cloud/get",new(){["limit"]=100,["offset"]=0},ct))["data"] as JsonArray;
+            return rows?.OfType<JsonObject>().SelectMany(x=>Parse(new JsonArray(x["simpleSong"]?.DeepClone()),Kind.Song)).ToArray()??[];
+        }
+        bool premium=category=="精品";
+        var fields=new JsonObject {["cat"]=premium?"全部":category,["limit"]=30,["total"]=true};
+        if(premium) fields["lasttime"]=0;
+        else { fields["order"]="hot"; fields["offset"]=0; }
+        return Parse((await Call(premium?"playlist/highquality/list":"playlist/list",fields,ct))["playlists"],Kind.Playlist);
+    }
+
+    public async Task<Item[]> Trending(CancellationToken ct)
+    {
+        var blocks=(await Call("homepage/block/page",new(){["refresh"]=false},ct))["data"]?["blocks"] as JsonArray;
+        var block=blocks?.OfType<JsonObject>().FirstOrDefault(x=>
+            x["uiElement"]?["subTitle"]?["title"]?.ToString().Contains("近期云村热播")==true);
+        if(block?["creatives"] is not JsonArray groups) return [];
+        var songs=new JsonArray();
+        foreach(var group in groups.OfType<JsonObject>())
+            if(group["resources"] is JsonArray rows)
+                foreach(var row in rows.OfType<JsonObject>())
+                    if(row["resourceExtInfo"]?["songData"] is JsonObject song) songs.Add(song.DeepClone());
+        return Parse(songs,Kind.Song).DistinctBy(x=>x.Id).ToArray();
+    }
 
     public async Task<Item[]> Open(Item item,CancellationToken ct)
     {
