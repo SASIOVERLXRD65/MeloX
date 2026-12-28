@@ -98,3 +98,9 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 - 核对 youshen2/MeloX v0.6.0_mac (8dc1142) 到 v0.6.1_mac (0b5ee73) 的 35060e8。NeteaseLoginSession 改用 type=3 和 login?codekey，兼容 data.unikey。QRSignInView 无差异，NeteaseAPI 的变更与扫码无关。C1 已用新协议。用户看到旧“扫码未完成”说明出现未知状态码，现无法确定实际回包。新代码区分状态、会话和账号校验错误，支持刷新。授权后资料请求短暂失败只重试资料，不重用授权码。
 - dotnet run --project Tests/Services 在 MeloXWindows 下验证合成响应。Windows 工作流用两个进程和独立临时目录测试 PrivateStore。真实手机确认、重启登录态待测，只收集非敏感阶段提示，不记录二维码或凭据。
 - 本次仅测首页、窄窗、不透明和搜索，--smoke 保留合成队列恢复，跳过无端点设备播放及在线元数据。心动和漫游尚未接入。Mac 源码对照及差异见 VISUAL_REVIEW.md。
+
+### C2 验证归档
+- b1d718f 首次编译后启动失败，ChromeButton 资源缺失。改用内嵌模板后 34379ee31ca9ebc531f8cf80cc3e09cadc97bf46 在 https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52299283107 通过 x64 发布目录构建、实际启动、四张 XAML 截图、跨进程 DPAPI 合成账号和队列恢复、歌词及 DSP/情绪输入契约。没有真实账号或音频端点验收。
+- MeloX-x64-C2.zip 原始 CI 包 SHA256 14ada020a713ada8fe6dedbb732723505996cac2d07b7126258d0c8bce89a02b，已验 ZIP 完整性和 PE x64。解压后运行 MeloX.exe。未签名开发包，无正式发布。
+- 后续源码 d69504b24e5f5fa90615cfdd1bd54dbb1be4e57c 仅本地 C# 类型检查通过，未打入上包。节约构建次数，合并至下次截图验收。复测从 MeloXWindows 执行 msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="/workspace/MeloX/out/"，再执行 ./Tests/signal.ps1 和 Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -Wait，检查 smoke.ok 和 visual-check。
+- 下一步按 VISUAL_REVIEW 复核缺字、选中项、搜索留白、浮条材质与多 DPI，再核验本人在手机授权后重启，按脱敏错误定位。保留 C1 回退点 9c9ae5f。

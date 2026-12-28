@@ -27,3 +27,5 @@
 
 ### C2 首页
 对照 youshen2/MeloX 3ab37b7 的 DesktopRootView、DesktopHomeView / DesktopHomeQuickActionsView、DesktopSidebar、DesktopBottomPlayer / DesktopBottomPlayerMetrics、DesktopNowPlayingGlass 和小茗的官方预览。常规侧栏 199 DIP，精选卡 3:4，间距 20，窄窗缩小。内容区浮条上限 700 × 56，底距 10。WinUI AcrylicBrush 仅用于播放器，侧栏用透明填充，窗口 Mica 单独控制，不等同 Apple glassEffect。第三卡用原创行星，歌单用几何占位。RenderTargetBitmap 无法验收桌面合成折射与实际多屏 DPI。
+
+Windows Server 2022 实际启动 34379ee，XAML RasterizationScale=1。home.png 1028×760，home-small.png、home-opaque.png、search.png 均为 824×612。对照官方图，三列比例、独立导航和浮条位置已接近；歌单标题在首屏受悬浮条遮挡，需滚动，窄窗更明显。关闭材质截图与开启仅细微变化，不能据此宣称实现 Mac 玻璃效果。搜索有入口与提示，仍有大量空白，分类选择器等次级控件尚需统一。未测 125/150/200%、实体 Win11、触控与动画帧时间。截图中部分占位和导航有缺字，搜索测试直接调用页面未触发导航高亮，后续源码修正待实拍。
