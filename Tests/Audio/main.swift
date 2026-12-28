@@ -79,3 +79,27 @@ await cache.insert(high, id: "id", token: token)
 let (stale, _) = await cache.read("id")
 precondition(stale == nil)
 print("Analysis, fallback, cache persistence and cancellation passed")
+
+// Exercise the same apply/render boundary used by the two playback decks.
+@MainActor func compareOutputs(_ first: SoundParameters, _ second: SoundParameters) {
+  let graph = DSPProcessingGraph(rate: 48000, channels: 2)
+  var signal = [Float]()
+  for i in 0..<48000 {
+    let t = Double(i) * 2 * .pi / 48000
+    signal.append(Float(0.3 * sin(100 * t)))
+    signal.append(Float(0.3 * cos(3000 * t)))
+  }
+  func process(_ parameters: SoundParameters) -> [Float] {
+    graph.apply(parameters, strength: 0.5)
+    var output = signal
+    output.withUnsafeMutableBytes { graph.render($0.baseAddress, frames: 48000) }
+    precondition(output.allSatisfy { $0.isFinite && abs($0) <= 1 })
+    return Array(output.suffix(24000))
+  }
+  let left = process(first)
+  let right = process(second)
+  let difference = zip(left, right).reduce(0.0) { $0 + Double(abs($1.0 - $1.1)) }
+  print("Adaptive mean output difference", difference / Double(left.count))
+  precondition(difference / Double(left.count) > 0.001)
+}
+compareOutputs(a, b)
