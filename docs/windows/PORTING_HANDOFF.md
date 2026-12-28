@@ -162,3 +162,6 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 - [Windows x64 未签名预发行](https://github.com/SASIOVERLXRD65/MeloX/releases/tag/windows-c7-test-20261228-4ab3fe3)，MeloX-Setup-x64.exe SHA256 50a7f3a986a4e853c1477ed88794095b54f6ecd8a2622c489d39a445dd664707。C6 保留。Windows CI 52356517920 通过，上传 52357348119 使用同一产物，上传后及公开下载均复核一致，70ede0f 移除一次性任务。
 - Linux 在 MeloXWindows 下 dotnet run --project Tests/Services、sh Tests/domain.sh、sh Tests/run.sh 通过。Windows Server 2022 跨进程 DPAPI、已发布 C6 → C7、旧快捷方式、设置和外来文件保留、安装后启动、卸载通过。检查更新、卸载、首页、发现、收藏筛选、登录、焦点和队列原生截图。焦点误差 0.9 → 手动保持 82.6 → 回跳 0 DIP。
 - 合成 WAV 转码 32082 字节，确认播放入口实际选择首曲并创建 MediaPlayer，但 AudioRender endpoints=0，SourceNotSupported 0xC00D36FA，未证实时钟推进或听感。不要把零端点当作真机故障根因。下一步依 VERIFY_X64 在有输出端点的 Windows 11 上核验播放、歌词、账号和 DPI。8821 的官网处理不提供自动授权；真人扫码和短信尚未通过验证。未接入实时 DSP、双 deck 智能过渡和完整模型推理，详见 FEATURE_PARITY。
+
+### C8 音频切片一（起点 bbbea6e）
+对照 vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift 与 MeloDSP.c 保留 Graph、原预设、单写入和 32ms 平滑。Audio/WaveDeck.cs 对经典 PCM WAV 每次最多处理 20ms，按绝对帧计算时间，跳转重建 DSP 消除混响历史。Linux .NET 8.0.408 在 MeloXWindows 执行 sh Tests/domain.sh，5 采样率 × 1/2 声道 × 16/24 位，验证干声精确、湿声及重置、尾包、跳转、截断拒绝和稳态 15 个包无托管分配。此提交仅是处理层，下一步接入 WinRT 和安装测试。
