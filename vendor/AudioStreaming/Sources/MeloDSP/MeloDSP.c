@@ -6,12 +6,13 @@
 typedef struct { double b0,b1,b2,a2; } Filter; // a1 == b1
 typedef struct {
     Filter eq[10];
-    double gain, comp, bass, width, room, drive, deess, wet;
+    double gain, comp, bass, width, room, drive, deess, match, wet;
 } Target;
 typedef struct {
     double z[10][2]; float low, mid, delay[8192];
 } Channel;
 struct MXGraph {
+    double inputPower, outputPower, correction, averaging;
     double rate;
     float capture[2*8*32000], sum[2];
     int stride, partial, capacity;
@@ -32,6 +33,8 @@ MXGraph *mx_new(double rate,int channels) {
     MXGraph *g=calloc(1,sizeof *g);
     if (!g) return NULL;
     g->rate=rate;
+    g->correction=1;
+    g->averaging=1-exp(-1/(rate*0.6));
     atomic_init(&g->count,0);
     g->stride=(int)ceil(rate/32000);
     g->capacity=(int)(8*rate/g->stride);
@@ -51,7 +54,7 @@ MXGraph *mx_new(double rate,int channels) {
 void mx_free(MXGraph *g) { free(g); }
 
 void mx_set(MXGraph *g,const float *eq,float trim,float compression,float bass,
-            float width,float room,float drive,float deess,float wet) {
+            float width,float room,float drive,float deess,float match,float wet) {
     if (!g) return;
     Target *t=&g->slots[g->write];
     for(int i=0;i<10;i++) {
@@ -68,6 +71,7 @@ void mx_set(MXGraph *g,const float *eq,float trim,float compression,float bass,
     t->room=bound(room,0,.24);
     t->drive=bound(drive,0,1);
     t->deess=bound(deess,0,.8);
+    t->match=bound(match,0,1);
     t->wet=bound(wet,0,1);
     // Dirty bit travels with ownership, so a rapid writer cannot overwrite the reader.
     g->write=atomic_exchange(&g->middle,g->write|4)&3;
@@ -89,7 +93,7 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
         double x[2]={0}; float peak=0;
 #define STEP(v) p->v=glide(p->v,t->v,g->smooth)
         STEP(gain); STEP(comp); STEP(bass); STEP(width); STEP(room);
-        STEP(drive); STEP(deess); STEP(wet);
+        STEP(drive); STEP(deess); STEP(match); STEP(wet);
         for(int c=0;c<n;c++) x[c]=bound(pcm[c],-8,8)*p->gain;
         for(int i=0;i<10;i++) {
             STEP(eq[i].b0); STEP(eq[i].b1); STEP(eq[i].b2); STEP(eq[i].a2);
@@ -113,6 +117,8 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
         }
         g->envelope+=((peak>g->envelope)?g->attack:g->release)*(peak-g->envelope);
         float gain=1-p->comp*bound(1-.18f/fmaxf(.18f,g->envelope),0,1);
+        // Slow, stereo-linked RMS matching. Never chase silence or undo night compression.
+        double in=0, out=0;
         float side=n==2 ? .5f*(x[0]-x[1])*p->width : 0;
         for(int c=0;c<n;c++) {
             Channel *s=&g->channel[c];
@@ -123,7 +129,17 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
             s->delay[g->cursor]=y+.39f*echo;
             y+=p->room*(echo+.47f*s->delay[(tap-431)&8191]);
             float dry=bound(pcm[c],-8,8);
-            pcm[c]=dry+p->wet*(protect(bound(y,-64,64))-dry);
+            y=bound(y,-64,64);
+            in+=dry*dry;
+            out+=y*y;
+            y*=1+p->match*(g->correction-1);
+            pcm[c]=dry+p->wet*(protect(y)-dry);
+        }
+        g->inputPower+=g->averaging*(in-g->inputPower);
+        g->outputPower+=g->averaging*(out-g->outputPower);
+        if(!(g->cursor&63) && g->inputPower>1e-6 && g->outputPower>1e-6) {
+            double ratio=sqrt(g->inputPower/g->outputPower);
+            g->correction+=64*g->averaging*(bound(ratio,.8f,1.16f)-g->correction);
         }
         g->cursor=(g->cursor+1)&8191;
     }

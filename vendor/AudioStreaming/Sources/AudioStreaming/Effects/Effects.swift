@@ -23,9 +23,9 @@ public enum SoundEffectPreset: String, CaseIterable, Sendable {
     case .vinyl: return .init(eq: [-2, 0, 1, 0.8, 0, 0, 0, -0.5, -1, -2], trim: -0.9, drive: 0.8)
     case .bass: return .init(eq: [2, 2, 1, 0, 0, 0, 0, 0, 0, 0], trim: -1.2, bass: 0.6)
     case .live: return .init(trim: -0.4, width: 0.14, room: 0.2)
-    case .night: return .init(trim: 1.5, compression: 0.8)
-    case .fidelity: return .init()
-    case .custom: return .init(eq: eq, trim: trim)
+    case .night: return .init(trim: 1.5, compression: 0.8, match: false)
+    case .fidelity: return .init(match: false)
+    case .custom: return .init(eq: eq, trim: trim, match: false)
     }
   }
 }
@@ -34,6 +34,7 @@ public struct SoundParameters: Equatable, Sendable {
   var eq = Array(repeating: 0.0, count: 10)
   var trim = 0.0, compression = 0.0, bass = 0.0, width = 0.0
   var room = 0.0, drive = 0.0, deess = 0.0
+  var match = true
   var bypass = false
 }
 
@@ -50,7 +51,7 @@ public final class DSPProcessingGraph: @unchecked Sendable {
     mx_set(
       handle, bands, Float(p.trim * amount), Float(p.compression * mix),
       Float(p.bass * amount), Float(p.width * amount), Float(p.room * mix),
-      Float(p.drive * mix), Float(p.deess * amount), Float(min(1, mix * 5)))
+      Float(p.drive * mix), Float(p.deess * amount), p.match ? 1 : 0, Float(min(1, mix * 5)))
   }
 
   func render(_ data: UnsafeMutableRawPointer?, frames: Int) {

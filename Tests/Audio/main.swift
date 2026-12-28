@@ -103,3 +103,49 @@ print("Analysis, fallback, cache persistence and cancellation passed")
   precondition((0.001...0.10).contains(difference / Double(left.count)))
 }
 compareOutputs(a, b)
+
+@MainActor func frequencyResponse() {
+  for rate in [44100, 96000, 192000] {
+    let graph = DSPProcessingGraph(rate: Double(rate), channels: 2)
+    var bands = Array(repeating: 0.0, count: 10)
+    bands[0] = 6
+    graph.apply(.init(eq: bands, match: false), strength: 1)
+    var audio = [Float]()
+    for i in 0..<(rate * 2) {
+      let value = Float(0.05 * sin(2 * Double.pi * 31.25 * Double(i) / Double(rate)))
+      audio.append(value)
+      audio.append(value)
+    }
+    let before = audio.suffix(rate).reduce(0.0) { $0 + Double($1 * $1) }
+    for i in stride(from: 0, to: rate * 2, by: 256) {
+      audio.withUnsafeMutableBytes {
+        graph.render($0.baseAddress?.advanced(by: i * 8), frames: min(256, rate * 2 - i))
+      }
+    }
+    let after = audio.suffix(rate).reduce(0.0) { $0 + Double($1 * $1) }
+    let db = 10 * log10(after / before)
+    print("31.25 Hz, rate", rate, "gain dB", db)
+    precondition(abs(db - 6) < 0.1)
+  }
+  let stereo = DSPProcessingGraph(rate: 48000, channels: 2)
+  stereo.apply(.init(width: 0.5, match: false), strength: 1)
+  var pcm = Array(repeating: [Float(0.2), Float(-0.1)], count: 48000).flatMap { $0 }
+  pcm.withUnsafeMutableBytes { stereo.render($0.baseAddress, frames: 48000) }
+  precondition(abs(pcm[95998] + pcm[95999] - 0.1) < 0.00001 && pcm[95998] > 0.25)
+  var bad: [Float] = [.nan, .infinity, -.infinity, 0]
+  bad.withUnsafeMutableBytes { stereo.render($0.baseAddress, frames: 2) }
+  precondition(bad.allSatisfy { $0.isFinite })
+}
+frequencyResponse()
+
+@MainActor func checkMatching() {
+  let graph = DSPProcessingGraph(rate: 48000, channels: 1)
+  graph.apply(.init(trim: 1), strength: 1)
+  var signal = (0..<192000).map { Float(0.2 * sin(Double($0) * 2 * .pi / 48)) }
+  signal.withUnsafeMutableBytes { graph.render($0.baseAddress, frames: 192000) }
+  let rms = sqrt(signal.suffix(48000).reduce(0.0) { $0 + Double($1 * $1) } / 48000)
+  let drift = 20 * log10(rms * sqrt(2) / 0.2)
+  print("Matched 1 kHz drift dB", drift)
+  precondition(abs(drift) < 0.1)
+}
+checkMatching()
