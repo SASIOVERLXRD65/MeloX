@@ -116,17 +116,34 @@ sealed class Desktop : Window
         theme.SelectionChanged += (_,_) => root.RequestedTheme = (ElementTheme)theme.SelectedIndex;
         side.Children.Add(theme);
         var glass = new ToggleSwitch { Header = "云母材质", IsOn = true };
-        glass.Toggled += (_,_) => {
-            SystemBackdrop = glass.IsOn ? new MicaBackdrop() : null;
-            root.Background = glass.IsOn ? null : (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"];
-        };
         side.Children.Add(glass);
         var motion = new ToggleSwitch { Header = "减少动态效果" };
         motion.Toggled += (_,_) => { reduced = motion.IsOn; Animate(); };
         side.Children.Add(motion);
         Animate();
         var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], Child = queue };
+            Child = queue };
+        var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
+        void Palette()
+        {
+            bool dark = root.ActualTheme == ElementTheme.Dark;
+            bool highContrast = accessibility.HighContrast;
+            bool mica = glass.IsOn && !highContrast;
+            if (!mica) SystemBackdrop = null;
+            else SystemBackdrop ??= new MicaBackdrop();
+            byte shade = dark ? (byte)32 : (byte)247;
+            root.Background = mica || highContrast ? null :
+                new SolidColorBrush(Windows.UI.Color.FromArgb(255,shade,shade,shade));
+            panel.Background = highContrast ? null :
+                new SolidColorBrush(Windows.UI.Color.FromArgb(dark ? (byte)16 : (byte)154,255,255,255));
+        }
+        void ContrastChanged(Windows.UI.ViewManagement.AccessibilitySettings sender, object args)
+            => DispatcherQueue.TryEnqueue(Palette);
+        accessibility.HighContrastChanged += ContrastChanged;
+        Closed += (_,_) => accessibility.HighContrastChanged -= ContrastChanged;
+        root.ActualThemeChanged += (_,_) => Palette();
+        glass.Toggled += (_,_) => Palette();
+        Palette();
         Grid.SetColumn(panel,1);
         body.Children.Add(panel);
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
