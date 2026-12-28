@@ -1,7 +1,8 @@
 name: MeloX pre-audio iOS checks and test IPA
 on:
   push:
-    branches: [dev/pre-audio-controls]
+    branches: [dev/pre-audio-controls, dev/audio-phase1-2]
+    paths-ignore: ['docs/audio/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,10 +11,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audio:
+    if: github.ref == 'refs/heads/dev/audio-phase1-2'
+    uses: ./.github/workflows/audio-validation.yml
+
   simulator:
+    if: github.ref != 'refs/heads/dev/audio-phase1-2'
     uses: ./.github/workflows/smart-shuffle-ipad.yml
 
   regression:
+    if: github.ref != 'refs/heads/dev/audio-phase1-2'
     # Standalone host tests need Swift 6.2 but do not use the iOS 27 SDK.
     runs-on: macos-26-intel
     timeout-minutes: 35
@@ -37,6 +44,7 @@ jobs:
           retention-days: 14
 
   ipa:
+    if: github.ref != 'refs/heads/dev/audio-phase1-2'
     needs: [simulator, regression]
     runs-on: xcode-27
     timeout-minutes: 45

@@ -1,8 +1,6 @@
 name: Audio signal and Apple builds
 on:
-  push:
-    branches: [dev/audio-phase1-2]
-    paths: ['MeloX*/**', 'vendor/**', 'Tests/Audio/**', '.github/workflows/audio-validation.yml']
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
