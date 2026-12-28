@@ -7,14 +7,14 @@ using System.Text.Json.Nodes;
 namespace MeloX.Services;
 
 public enum Kind { Song=1, Album=10, Artist=100, Playlist=1000, Podcast=1009 }
-public record Item(long Id, string Name, Kind Kind, string Artist="")
+public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0)
 {
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
 }
 public record Account(long Id,string Name);
 public sealed class ServiceError(string message):Exception(message);
 
-public sealed class Netease : IDisposable
+public sealed partial class Netease : IDisposable
 {
     static readonly Uri Site=new("https://music.163.com/");
     static readonly Uri Api=new("https://interface.music.163.com/");
@@ -134,14 +134,16 @@ public sealed class Netease : IDisposable
                 && ar.ValueKind==JsonValueKind.Array)
                 artists=string.Join(" / ",ar.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.Object &&
                     x.TryGetProperty("name",out _)).Select(x=>x.GetProperty("name").ToString()));
-            result.Add(new(id,title,kind,artists));
+            long owner=0;
+            if(kind==Kind.Playlist && item.TryGetProperty("userId",out var creator) && creator.ValueKind==JsonValueKind.Number) creator.TryGetInt64(out owner);
+            result.Add(new(id,title,kind,artists,owner));
         }
         return result.ToArray();
     }
 
-    public async Task<Item[]> Search(string text,Kind kind,CancellationToken ct)
+    public async Task<Item[]> Search(string text,Kind kind,CancellationToken ct,int offset=0)
     {
-        var root=await Call("search/get",new(){["s"]=text,["type"]=(int)kind,["limit"]=30,["offset"]=0},ct);
+        var root=await Call("search/get",new(){["s"]=text,["type"]=(int)kind,["limit"]=30,["offset"]=offset},ct);
         string key=kind switch {Kind.Song=>"songs",Kind.Album=>"albums",Kind.Artist=>"artists",Kind.Playlist=>"playlists",_=>"djRadios"};
         return Parse(root["result"]?[key],kind);
     }
@@ -206,8 +208,14 @@ public sealed class Netease : IDisposable
     public static Uri ReadStream(JsonNode root,long id)
     {
         var row=(root["data"] as JsonArray)?.FirstOrDefault(r=>r?["id"]?.GetValue<long>()==id);
-        if(row?["code"]?.GetValue<int>()==200 && row["freeTrialInfo"]==null &&
-           Uri.TryCreate(row["url"]?.ToString(),UriKind.Absolute,out var uri) &&
+        if(row?["code"]?.GetValue<int>()==200 && row["freeTrialInfo"]==null)
+            return MediaUri(row["url"]?.ToString());
+        throw new ServiceError("此音质不可播放，请检查版权、会员权限或音质选择");
+    }
+
+    internal static Uri MediaUri(string? address)
+    {
+        if(Uri.TryCreate(address,UriKind.Absolute,out var uri) &&
            uri.Scheme is "https" or "http" && uri.UserInfo=="" && uri.IsDefaultPort &&
            (uri.Host.EndsWith(".music.126.net",StringComparison.OrdinalIgnoreCase) ||
             uri.Host.EndsWith(".music.163.com",StringComparison.OrdinalIgnoreCase)))

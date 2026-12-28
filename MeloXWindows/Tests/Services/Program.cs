@@ -30,3 +30,34 @@ try {await api.Like(1,true,default);throw new Exception("signed out");} catch(Se
 Console.WriteLine("Metadata parsing and denial paths passed");
 var album=Netease.Parse(JsonNode.Parse("""[{"id":3,"name":"A","tags":[],"tags":null},null]"""),Kind.Album);
 if(album.Single().Id!=3) throw new Exception("Duplicate metadata field");
+
+var song=new Item(42,"合成",Kind.Song);
+var playlist=new Item(2,"未登录",Kind.Playlist);
+foreach(Func<Task> operation in new Func<Task>[] {
+    ()=>api.CreatePlaylist("测试",true,default),()=>api.DeletePlaylist(playlist,default),
+    ()=>api.ChangeTrack(playlist,song,true,default),()=>api.AuthorizeDownload(song,"standard",default)}) {
+    try { await operation(); throw new Exception("Guest write"); } catch(ServiceError) {}
+}
+var contract=JsonNode.Parse("""{"code":200,"data":{"id":42,"type":"wav","level":"standard","size":46,"url":"https://a.music.126.net/synthetic"}}""");
+foreach(var (name,value) in new (string,JsonNode)[]{("id",43L),("freeTrialInfo",new JsonObject()),("code",403),
+    ("url","https://invalid.example/audio"),("type","../wav"),("level","unknown")}) {
+    var bad=contract.DeepClone();
+    bad["data"][name]=value;
+    try { Permit.Parse(bad,5,42,"standard");throw new Exception("Invalid permit"); } catch(ServiceError) {}
+}
+var permit=Permit.Parse(contract,5,42,"standard");
+var dir=Directory.CreateTempSubdirectory("melox-test-");
+try {
+    byte[] wave=Convert.FromHexString("524946462600000057415645666D74201000000001000100803E0000007D00000200100064617461020000000000");
+    async Task<string> Put(byte[] bytes,CancellationToken ct=default) {
+        using var response=new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new ByteArrayContent(bytes)};
+        return await Downloads.Install(permit,response,dir.FullName,ct);
+    }
+    var path=await Put(wave);
+    foreach(var corrupt in new[]{wave[..20],new byte[46]}) {
+        try {await Put(corrupt);throw new Exception("Bad media");} catch(ServiceError){}
+    }
+    try {await Put(wave,new CancellationToken(true));throw new Exception("Cancellation");} catch(OperationCanceledException){}
+    if(dir.GetFiles().Length!=1 || !File.ReadAllBytes(path).SequenceEqual(wave)) throw new Exception("Non-atomic install");
+} finally {dir.Delete(true);}
+Console.WriteLine("Playlist guest guards, permission, cancellation, corrupt media and atomic replacement passed");
