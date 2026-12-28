@@ -169,3 +169,6 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 ### C8 音频切片二（接续 342daf0）
 选择 WinRT MediaStreamSource 原生 PCM 入口，继续使用 MediaPlayer 的播放时钟、音量、设备和 SMTC。相比另建 WasapiOut 输出，不需另行维护第二套进度与媒体键。没有引入 NAudio。App/WaveSource.cs 把 MF 请求延后交给唯一生产线程，20ms 包、80ms 目标缓冲，最多 16 个在途请求，MF 取得独立浮点包；每包在生产线程分配，未声称系统全链路零分配。首次开启在左栏「本地音效」，下次打开支持的 WAV 时启用，临时原声对比与切换预设可实时调。其他文件保留原通道。音频自检仅使用内存合成信号。
 开发机 dotnet 8.0.408 使用 WinUI 与 SDK 引用加空 InitializeComponent 进行 C# 类型检查，无错误。待 Windows --smoke --signal 以 MF MediaTranscoder 验证同一 DSP 源的原声差异与湿声变化，及 MediaPlayer 选择该源。仅部署 Setup/build.ps1 已包含 DSP DLL 的安装版本。升级测试基线切换到公开 C7。
+
+### C8 歌词（接续 c370d18）
+参考 Desktop LyricParser.swift 的 750ms 标注与 5s 原文匹配，新增 Annotation.cs，按顺序将 LRC 译文和罗马音映射至 YRC，缺失时补相邻去重的直接标注。逐字亮度前沿由媒体时间重算，超高行随当前行进度揭示，手动浏览优先。Tests/domain.sh 的跨时轴、单次归属、长句及既有测试通过。WinUI C# 类型检查通过，等待 Windows 截图。

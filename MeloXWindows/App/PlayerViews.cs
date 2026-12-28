@@ -234,9 +234,13 @@ sealed partial class Desktop
                 _=LoadCover(song,ct);
                 var texts=await api.Lyrics(song.Id,ct);
                 ct.ThrowIfCancellationRequested();
-                var parsed=await Task.Run(()=>(new Timeline(texts[0],texts[1]),
-                    new Timeline(texts[2],texts[3]),new Timeline(texts[4],texts[5])),ct);
-                if(!ct.IsCancellationRequested) lyrics.Display(parsed.Item1,parsed.Item2,parsed.Item3);
+                var parsed=await Task.Run(()=>{
+                    var main=new Timeline(texts[0],texts[1]);
+                    var original=new Timeline("",texts[1]);
+                    return (main,translation:Annotation.Align(main,original,texts[2],texts[3]),
+                        roman:Annotation.Align(main,original,texts[4],texts[5]));
+                },ct);
+                if(!ct.IsCancellationRequested) lyrics.Display(parsed.main,translations:parsed.translation,romanization:parsed.roman);
             }
         } catch(Exception) { /* Artwork and lyrics must not interrupt an authorized stream. */ }
     }

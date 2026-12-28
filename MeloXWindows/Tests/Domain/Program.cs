@@ -37,6 +37,14 @@ var gap=new Timeline("[5000,500](5000,500)甲\n[12000,500](12000,500)乙","");
 if(Motion.Countdown(gap,2)!=3 || Motion.Countdown(gap,10.5)!=2 || Motion.Countdown(gap,12)!=0 ||
     Motion.Near(gap,5.2)!="甲" || Motion.Near(gap,6)!=null) throw new Exception("Interlude and alignment");
 Console.WriteLine("Grapheme, clock pulse, countdown and alignment passed");
+var display=new Timeline("[2000,1000](2000,1000)晨光！\n[3100,800](3100,800)纸船\n[4200,500](4200,500)水面","");
+var original=new Timeline("","[00:01]晨光\n[00:02]纸船");
+var aligned=Annotation.Align(display,original,"[00:04.21]Water","[00:01.1]Dawn\n[00:02.5]Paper boat");
+if(aligned[0]!="Dawn" || aligned[1]!="Paper boat" || aligned[2]!="Water") throw new Exception("YRC/LRC transfer");
+var once=Annotation.Attach(display,new Timeline("","[00:02.65]One"));
+if(once[0]!=null || once[1]!="One" || once[2]!=null) throw new Exception("Repeated annotation");
+if(FocusScroll.Target(0,100,800,400,1800,.25,0)!=100 || FocusScroll.Target(0,100,800,400,1800,.25,1)!=500)
+    throw new Exception("Long row anchor");
 var follow=new FocusScroll();
 follow.Browse(100);
 follow.Request();

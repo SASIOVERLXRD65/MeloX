@@ -17,9 +17,11 @@ public sealed class FocusScroll
     public void Seek() {resumeAt=0;Pending=true;}
     public void Settle()=>Pending=false;
 
-    public static double Target(double offset,double top,double height,double viewport,double extent,double fraction)
+    public static double Target(double offset,double top,double height,double viewport,double extent,double fraction,double progress=0)
     {
         double anchor=Math.Clamp(fraction,Minimum,Maximum);
+        // Oversized lines start at their first row and reveal the rest on the media clock.
+        if(height>viewport) anchor=Math.Clamp(progress,0,1);
         return Math.Clamp(offset+top-(viewport-height)*anchor,0,Math.Max(0,extent-viewport));
     }
 

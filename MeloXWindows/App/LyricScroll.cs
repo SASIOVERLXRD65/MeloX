@@ -108,8 +108,10 @@ sealed partial class LyricPane
         if(active<0 || scroller==null || View.ContainerFromIndex(active) is not FrameworkElement row ||
             row.ActualHeight<=0 || scroller.ViewportHeight<=0) return null;
         double top=row.TransformToVisual(scroller).TransformPoint(default).Y;
+        var line=current!.Lines[active];
+        double progress=(lastTime-line.Start)/Math.Max(.1,line.Duration);
         return FocusScroll.Target(scroller.VerticalOffset,top,row.ActualHeight,scroller.ViewportHeight,
-            scroller.ExtentHeight,fraction)-scroller.VerticalOffset;
+            scroller.ExtentHeight,fraction,progress)-scroller.VerticalOffset;
     }
 
     public void FollowFrame()

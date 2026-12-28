@@ -28,6 +28,7 @@ sealed partial class LyricPane
     public string Focus { get; private set; }="";
     readonly SolidColorBrush pendingInk=new(Windows.UI.Color.FromArgb(148,255,255,255));
     int lit=-1,sung=-2;
+    readonly SolidColorBrush syllableInk=new(Microsoft.UI.Colors.White);
     double lastTime=double.NaN;
     public bool HasText=>current!=null;
     public event Action? Changed;
@@ -58,7 +59,7 @@ sealed partial class LyricPane
     }
 
     public void Show(StorageFile song)=>Display(tracks.GetValueOrDefault(song));
-    public void Display(Timeline? source,Timeline? translation=null,Timeline? roman=null)
+    public void Display(Timeline? source,Timeline? translation=null,Timeline? roman=null,string?[]? translations=null,string?[]? romanization=null)
     {
         follow.Reset();
         previousFrame=0;
@@ -70,10 +71,13 @@ sealed partial class LyricPane
         Focus=countdown.Text="";
         current=source?.Lines.Count is >0 and <=4000 ? source:null;
         View.Visibility=current==null?Visibility.Collapsed:Visibility.Visible;
-        if(current!=null) foreach(var line in current.Lines) {
-            var row=new StackPanel{Tag=line,Opacity=.6,Padding=new Thickness(8,14,8,14),Spacing=4};
+        if(current==null) { ResizeInsets(); Changed?.Invoke(); return; }
+        translations??=Annotation.Attach(current,translation);
+        romanization??=Annotation.Attach(current,roman);
+        foreach(var line in current.Lines) {
+            var row=new StackPanel{Tag=line,Opacity=.6,Padding=new Thickness(8,14,26,14),Spacing=4};
             row.Children.Add(Primary(Label(line.Text),View.Items.Count));
-            foreach(var extra in new[]{Motion.Near(translation,line.Start),Motion.Near(roman,line.Start)})
+            foreach(var extra in new[]{translations[View.Items.Count],romanization[View.Items.Count]})
                 if(!string.IsNullOrWhiteSpace(extra))
                     row.Children.Add(new TextBlock{Text=extra,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
             View.Items.Add(row);
@@ -142,6 +146,9 @@ sealed partial class LyricPane
             }
             RequestFocus();
         }
+        if(active>=0 && !browsing && scroller!=null && scroller.ViewportHeight>0 &&
+           View.ContainerFromIndex(active) is FrameworkElement item && item.ActualHeight>scroller.ViewportHeight)
+            RequestFocus();
         if(active<0 || words.Count==0) return;
         var (through,next)=Motion.Progress(segments,seconds);
         if(next!=lit || through!=sung) {
@@ -155,6 +162,12 @@ sealed partial class LyricPane
                 for(int i=0;i<words.Count;i++) words[i].Foreground=i<=sung?stageInk:pendingInk;
             } else if(lit>=0 && !Contrast) words[lit].Foreground=highlight;
             if(lit>=0) words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
+        }
+        if(stageFont>0 && !Contrast && lit>=0) {
+            var part=segments[lit];
+            double ramp=Reduced?1:Math.Clamp((seconds-part.Start)/Math.Clamp(part.Duration*.40,.025,.12),0,1);
+            syllableInk.Color=Windows.UI.Color.FromArgb((byte)(148+107*ramp),255,255,255);
+            if(words[lit].Foreground!=syllableInk) words[lit].Foreground=syllableInk;
         }
         var target=(StackPanel)View.Items[active];
         double pulse=Reduced || lit<0 ? 0:Motion.Pulse(segments[lit],seconds);
