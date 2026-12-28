@@ -73,6 +73,7 @@ sealed partial class Desktop
         Grid.SetRow(filters,1);
         Grid.SetColumnSpan(filters,3);
         search.Children.Add(filters);
+        query.Resources["TextControlPlaceholderForegroundFocused"]=Paint(0x909096);
         query.Resources["TextControlBackgroundFocused"]=Paint(0x888899,48);
         query.Resources["TextControlForegroundFocused"]=new Microsoft.UI.Xaml.Media.SolidColorBrush(
             root.RequestedTheme==ElementTheme.Light?Microsoft.UI.Colors.Black:Microsoft.UI.Colors.White);

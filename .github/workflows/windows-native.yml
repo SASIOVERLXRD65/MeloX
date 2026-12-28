@@ -41,6 +41,7 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |
+          ./Optics/build.ps1
           ./Tests/signal.ps1
           $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
           if (!$p.WaitForExit(60000)) { throw "Launch timeout" }
@@ -50,7 +51,18 @@ jobs:
             throw "Launch failed $($p.ExitCode)"
           }
           Get-Content smoke.ok
+          if ((Get-Content smoke.ok -Raw) -notmatch "drag-reverse-cancel=ok") { throw "Optics verification failed" }
+      - name: Isolated Win2D displacement experiment
+        continue-on-error: true
+        run: |
+          msbuild Tests/GlassLab/GlassLab.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/lab/"
+          if ($LASTEXITCODE) { throw "Lab build failed" }
+          $p = Start-Process ./lab/GlassLab.exe -PassThru
+          if (!$p.WaitForExit(30000)) { throw "Lab timeout" }
+          Get-Content lab.result
+          if ($p.ExitCode -ne 0) { throw "Lab failed" }
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Windows-native-views
           path: MeloXWindows/visual-check/*.png

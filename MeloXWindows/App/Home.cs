@@ -87,6 +87,7 @@ sealed partial class Desktop
     void ApplySurface()
     {
         if(!homeReady) return;
+        if(!glassOn || contrastMode) ResetGlint(glassPointer);
         sidebar.Background=contrastMode?null:Paint(darkMode?0x14151Au:0xF2F2F6u,glassOn?(byte)218:(byte)255);
         sidebar.BorderBrush=Paint(darkMode?0xFFFFFFu:0x000000u,28);
         sidebar.BorderThickness=new Thickness(1);
@@ -187,6 +188,7 @@ sealed partial class Desktop
         home.SizeChanged+=(_,_)=>FitHome();
         body.SizeChanged+=(_,_)=>FitHome();
         MotionBindings();
+        BindGlint();
         homeReady=true;
         ApplySurface();
         if(!Smoke) { ShowHome(); root.Loaded+=FirstHome; }

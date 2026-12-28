@@ -109,3 +109,7 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 - dev/windows-native 构建 f5af17641e74859e527c2d1f756360e71675804d。包括 d69504b。沿用 C2 命令，--smoke 仅合成数据。Windows CI 52300721218 一次通过，实测范围见 VISUAL_REVIEW.md。DPAPI 跨进程测试与既有服务、歌词、DSP 契约回归通过。无真实手机扫码和音频端点测试。
 - MeloX-x64-C3.zip SHA256 15ccb4f1610a149e57f311e2af83af71a7167f7cd7e426e6c1827081c57fcb77。C3-views.zip SHA256 9272e9ac8860bea3402a681f6bf8b3913665c407d4edc56da88b2f57d08a2811。均验压缩包和 CI 摘要，主程序为 x64，未签名。无新运行库。
 - 下轮优先按 glass-probe/README.md 在独立 Windows 进程跑公开 GPU 材质验证。当前采样为事件驱动的降采样 CPU 近似，合成层动效独立；不使用私有 ABI。先补稳态截图与动效采样，再判定能否替换。保留 C2 回退点。
+
+### C4 光学切片构建
+基线 7e31692。按 C2 命令发布到 MeloXWindows/out 后从 MeloXWindows 运行 ./Optics/build.ps1（x64 clang++、Windows SDK fxc），再运行 ./Tests/signal.ps1 和 out/MeloX.exe --smoke。编译 D3D11 DLL 与着色器、复制 NOTICE 及 Apache 2.0。缺少组件退回 C3。设置可关闭播放条折射或全部材质。Tests/GlassLab 是单独的 Win2D 1.3.2 实验，发布到 lab，禁止复制至 out。无外部桌面采集。
+参考 MeloX-Third/MeloX-Windows 8305396b023a81bac8d2f6fe6a2bcb36f5b0dab8 的 GLASS_PORT.md、MeloXGlassOptics、MeloXLayerBackdrop、MeloXGlassDecoration、PublicInteractiveHighlight、MeloXMotion；数学来源 Kyant Backdrop 2.0.0，修改与原始声明在 Optics/NOTICE.txt。仅胶囊 SDF，未移植完整 G2 shapes。首页 RenderTargetBitmap 输入及回读仍有 CPU/显存传输。press/drag 以单指追踪，位置使用阻尼 .5 刚度 300 换算，复用 D3D 设备和同尺寸纹理并在关窗释放。

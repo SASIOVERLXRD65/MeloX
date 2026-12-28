@@ -10,7 +10,9 @@ namespace MeloX;
 
 sealed partial class Desktop
 {
-    // Sample only the home viewport (never the desktop, QR or player), at 1/4 DIP.
+    readonly Lens lens=new();
+    bool optics=true;
+    // Sample only the home viewport (never the desktop, QR or player), up to 1 pixel per DIP.
     // One pending refresh at most. Unchanged pages do no readbacks.
     bool refreshingGlass,glassDirty;
     int glassGeneration;
@@ -36,7 +38,10 @@ sealed partial class Desktop
                 var bar=transport.View;
                 var origin=bar.TransformToVisual(home).TransformPoint(default);
                 var capture=new RenderTargetBitmap();
-                await capture.RenderAsync(home,Math.Min(600,(int)(home.ActualWidth/4)),0);
+                bool useLens=optics;
+                bool light=!darkMode;
+                int requested=Math.Min(1920,(int)home.ActualWidth);
+                await capture.RenderAsync(home,useLens?requested:requested/4,0);
                 int w=capture.PixelWidth,h=capture.PixelHeight;
                 if(!CanSample || generation!=glassGeneration || w<1 || h<1) continue;
                 double sx=w/home.ActualWidth, sy=h/home.ActualHeight;
@@ -44,7 +49,21 @@ sealed partial class Desktop
                 int width=Math.Max(1,(int)Math.Round(bar.ActualWidth*sx));
                 int height=Math.Max(1,(int)Math.Round(bar.ActualHeight*sy));
                 var source=(await capture.GetPixelsAsync()).ToArray();
-                var pixels=await Task.Run(()=>Blur(source,w,h,x,y,width,height));
+                var pixels=await Task.Run(()=>{
+                    if(useLens) {
+                        var crop=new byte[width*height*4];
+                        for(int j=0;j<height;j++) for(int i=0;i<width;i++) {
+                            int src=4*(Math.Clamp(y+j,0,h-1)*w+Math.Clamp(x+i,0,w-1));
+                            int dst=4*(j*width+i);
+                            // Composite premultiplied home pixels over the window theme.
+                            int background=(255-source[src+3])*(light?250:31)/255;
+                            for(int k=0;k<3;k++) crop[dst+k]=(byte)Math.Min(255,source[src+k]+background);
+                            crop[dst+3]=255;
+                        }
+                        if(lens.Render(crop,width,height,3,light) is {} rendered) return rendered;
+                    }
+                    return Blur(source,w,h,x,y,width,height);
+                });
                 if(!CanSample || generation!=glassGeneration) continue;
                 var result=new WriteableBitmap(width,height);
                 using(var stream=result.PixelBuffer.AsStream()) stream.Write(pixels);

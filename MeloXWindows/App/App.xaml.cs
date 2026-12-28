@@ -163,6 +163,9 @@ sealed partial class Desktop : Window
         side.Children.Add(theme);
         var glass = new ToggleSwitch { Header = "玻璃与背景材质", IsOn = true };
         side.Children.Add(glass);
+        var optical=new ToggleSwitch{Header="播放条折射 · D3D11",IsOn=true};
+        optical.Toggled+=(_,_)=>{optics=optical.IsOn;glassGeneration++;RefreshGlass();};
+        side.Children.Add(optical);
         var motion = new ToggleSwitch { Header = "减少动态效果" };
         motion.Toggled += (_,_) => { reduced = lyrics.Reduced = motion.IsOn; Animate(); };
         side.Children.Add(motion);

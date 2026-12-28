@@ -148,15 +148,27 @@ sealed partial class Desktop
                 new Item(1,"清晨 · 窗前的光",Kind.Playlist),new Item(2,"慢慢走过小城",Kind.Playlist),
                 new Item(3,"雨后的街角",Kind.Playlist),new Item(4,"沿岸夜色",Kind.Playlist),new Item(5,"远山",Kind.Playlist)});
             ShowHome();
+            await Task.Delay(850);
+            RefreshGlass();
             string captures=$"scale={root.XamlRoot.RasterizationScale} "+await Snapshot("home");
             if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
             captures+=" backdrop="+(transport.View.Background!=null);
             captures+=await CheckMotion();
+            try { captures+=await LensChecks(); }
+            catch(Exception error) { captures+=" optics-check-failed "+error.ToString(); }
+            await Task.Delay(300);
+            optics=false;
+            glassGeneration++;
+            RefreshGlass();
+            captures+=await Snapshot("home-legacy");
+            optics=true;
+            glassGeneration++;
             glassOn=false;
             ApplySurface();
             captures+=await Snapshot("home-opaque");
+            if(transport.View.Background!=null) throw new InvalidOperationException("Opaque retained backdrop");
             glassOn=true;
             ApplySurface();
             home.ChangeView(null,105,null,true);

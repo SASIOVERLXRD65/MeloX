@@ -208,6 +208,7 @@ sealed partial class Desktop
     {
         if(stopped) return;
         stopped=true;
+        lens.Dispose();
         checkpoint.Stop();
         SaveState();
         selection.Cancel();
