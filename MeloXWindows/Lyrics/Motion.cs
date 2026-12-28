@@ -1,0 +1,42 @@
+using System.Globalization;
+
+namespace MeloX.Lyrics;
+
+public static class Motion
+{
+    public static Word[] Segments(Line line)
+    {
+        if(line.Words.Length>0) return line.Words;
+        var boundaries=StringInfo.ParseCombiningCharacters(line.Text);
+        if(boundaries.Length is 0 or >160 || line.Duration<=0) return [];
+        double span=line.Duration/boundaries.Length;
+        return boundaries.Select((start,i)=>new Word(line.Start+i*span,span,
+            line.Text[start..(i+1<boundaries.Length?boundaries[i+1]:line.Text.Length)])).ToArray();
+    }
+
+    public static string? Near(Timeline? track,double time)
+    {
+        if(track==null || track.Lines.Count==0) return null;
+        var i=track.At(time);
+        Line? nearest=i<0?null:track.Lines[i];
+        if(i+1<track.Lines.Count && (nearest==null || track.Lines[i+1].Start-time<time-nearest.Start))
+            nearest=track.Lines[i+1];
+        return nearest!=null && Math.Abs(time-nearest.Start)<=.45?nearest.Text:null;
+    }
+
+    public static double Pulse(Word word,double time)
+    {
+        if(word.Duration<=0 || time<=word.Start || time>=word.Start+word.Duration) return 0;
+        return Math.Sin(Math.PI*(time-word.Start)/word.Duration)*Math.Min(1,word.Duration/.7);
+    }
+
+    public static int Countdown(Timeline timeline,double time)
+    {
+        int i=timeline.At(time);
+        if(i+1>=timeline.Lines.Count) return 0;
+        double next=timeline.Lines[i+1].Start;
+        double end=i<0 ? 0 : timeline.Lines[i].Words.LastOrDefault() is {} last ?
+            last.Start+last.Duration : timeline.Lines[i].Start+timeline.Lines[i].Duration;
+        return time>=end && next-end>=4 && next-time<=3 ? (int)Math.Ceiling(next-time) : 0;
+    }
+}

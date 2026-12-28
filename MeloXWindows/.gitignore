@@ -9,3 +9,6 @@ smoke.error
 /MeloDSP.dll
 /MeloDSP.lib
 /MeloDSP.exp
+
+visual-check/
+media.result

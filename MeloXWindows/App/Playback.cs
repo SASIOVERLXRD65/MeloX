@@ -79,7 +79,10 @@ sealed partial class Desktop
             try { player.Pause(); player.Source=null; }
             catch(System.Runtime.InteropServices.COMException) { status.Text="系统媒体设备不可用"; }
         }
-        lyrics.View.Visibility=Visibility.Collapsed;
+        lyrics.Display(null);
+        artwork.Source=null;
+        title.Text=miniTitle.Text="MeloX";
+        miniLine.Text=artist.Text="";
     }
 
     async Task Start(Entry entry,double position=0)
@@ -109,6 +112,7 @@ sealed partial class Desktop
             active=item;
             player.Source=item;
             player.Play();
+            PresentTrack(entry);
             status.Text=entry.DisplayName;
         } catch(Exception ex) {
             if(!token.IsCancellationRequested && !stopped) {

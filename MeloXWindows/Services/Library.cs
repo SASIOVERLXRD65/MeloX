@@ -7,6 +7,14 @@ namespace MeloX.Services;
 
 public sealed partial class Netease
 {
+    public async Task<string[]> Lyrics(long id,CancellationToken ct)
+    {
+        var data=await Call("song/lyric/v1",new(){["id"]=id,["cp"]=false,["tv"]=0,["lv"]=0,
+            ["rv"]=0,["kv"]=0,["yv"]=0,["ytv"]=0,["yrv"]=0},ct);
+        return new[]{"yrc","lrc","ytlrc","tlyric","yromalrc","romalrc"}
+            .Select(k=>data[k]?["lyric"]?.ToString()??"").ToArray();
+    }
+
     long RequireUser()=>User?.Id??throw new ServiceError("请先扫码登录");
 
     // Match the existing Apple client's WEAPI envelope for playlist creation/removal.

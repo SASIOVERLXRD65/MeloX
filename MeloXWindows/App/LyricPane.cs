@@ -1,4 +1,7 @@
 using System;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Hosting;
+using System.Numerics;
 using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,11 +19,22 @@ sealed class LyricPane
     readonly Dictionary<StorageFile,Timeline> tracks = new();
     Timeline? current;
     int active = -1;
-    readonly List<TextBlock> words = new();
+    readonly List<Run> words = new();
+    Word[] segments=[];
+    readonly TextBlock countdown=new(){FontSize=24,HorizontalAlignment=HorizontalAlignment.Center};
+    readonly SolidColorBrush highlight=new(Microsoft.UI.Colors.IndianRed);
+    public bool Reduced;
+    public double Offset;
+    public string Focus { get; private set; }="";
+    int lit=-1;
+    double lastTime=double.NaN;
+    public bool HasText=>current!=null;
+    public event Action? Changed;
     public event Action<double>? Seek;
 
     public LyricPane()
     {
+        View.Header=countdown;
         View.ItemClick += (_,e) => {
             if (e.ClickedItem is StackPanel { Tag: Line line }) Seek?.Invoke(line.Start);
         };
@@ -42,58 +56,94 @@ sealed class LyricPane
         if (stillCurrent()) Show(song);
     }
 
-    public void Show(StorageFile song)
+    public void Show(StorageFile song)=>Display(tracks.GetValueOrDefault(song));
+    public void Display(Timeline? source,Timeline? translation=null,Timeline? roman=null)
     {
         View.Items.Clear();
         words.Clear();
-        active = -1;
-        current = tracks.GetValueOrDefault(song);
-        View.Visibility = current == null ? Visibility.Collapsed : Visibility.Visible;
-        if (current == null) return;
-        foreach (var line in current.Lines) {
-            var row = new StackPanel { Tag = line, Opacity = .62, Padding = new Thickness(4,10,4,10) };
+        active=lit=-1;
+        lastTime=double.NaN;
+        Focus=countdown.Text="";
+        current=source?.Lines.Count is >0 and <=4000 ? source:null;
+        View.Visibility=current==null?Visibility.Collapsed:Visibility.Visible;
+        if(current!=null) foreach(var line in current.Lines) {
+            var row=new StackPanel{Tag=line,Opacity=.6,Padding=new Thickness(8,14,8,14),Spacing=4};
             row.Children.Add(Label(line.Text));
+            foreach(var extra in new[]{Motion.Near(translation,line.Start),Motion.Near(roman,line.Start)})
+                if(!string.IsNullOrWhiteSpace(extra))
+                    row.Children.Add(new TextBlock{Text=extra,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
             View.Items.Add(row);
         }
+        Changed?.Invoke();
     }
 
-    static TextBlock Label(string text) => new() { Text=text, FontSize=21, TextWrapping=TextWrapping.Wrap };
+    static TextBlock Label(string text)=>new(){Text=text,FontSize=23,TextWrapping=TextWrapping.Wrap};
+
+    void Emphasize(StackPanel row,bool focus)
+    {
+        var visual=ElementCompositionPreview.GetElementVisual(row);
+        float scale=focus && !Reduced ? 1.055f:1;
+        row.Opacity=focus?1:.6;
+        if(Reduced) {visual.StopAnimation("Scale"); visual.Scale=Vector3.One;return;}
+        var spring=visual.Compositor.CreateSpringVector3Animation();
+        spring.Period=TimeSpan.FromMilliseconds(300);
+        spring.DampingRatio=.85f;
+        spring.FinalValue=new Vector3(scale,scale,1);
+        visual.StartAnimation("Scale",spring);
+    }
 
     public void Update(double seconds)
     {
-        if (current == null) return;
+        if(current==null || seconds+Offset==lastTime) return;
+        lastTime=seconds+=Offset;
         int index=current.At(seconds);
-        if (index!=active) {
-            if (active>=0) {
+        int remaining=Motion.Countdown(current,seconds);
+        string counter=remaining==0?"":remaining.ToString();
+        if(countdown.Text!=counter) countdown.Text=counter;
+        if(index!=active) {
+            if(active>=0) {
                 var old=(StackPanel)View.Items[active];
-                old.Opacity=.62;
-                old.Children.Clear();
-                old.Children.Add(Label(current.Lines[active].Text));
+                Emphasize(old,false);
+                old.Children.RemoveAt(0);
+                old.Children.Insert(0,Label(current.Lines[active].Text));
             }
             active=index;
             words.Clear();
-            if (index<0) return;
+            lit=-1;
+            Focus="";
+            if(index<0) return;
             var row=(StackPanel)View.Items[index];
-            row.Opacity=1;
+            Emphasize(row,true);
             var line=current.Lines[index];
-            if (line.Words.Length>0) {
-                row.Children.Clear();
+            Focus=line.Text;
+            segments=Motion.Segments(line);
+            if(segments.Length>0) {
                 var text=Label("");
-                foreach(var word in line.Words) {
-                    var run=new Microsoft.UI.Xaml.Documents.Run { Text=word.Text };
+                foreach(var word in segments) {
+                    var run=new Run{Text=word.Text};
                     text.Inlines.Add(run);
+                    words.Add(run);
                 }
-                words.Add(text);
-                row.Children.Add(text);
+                row.Children.RemoveAt(0);
+                row.Children.Insert(0,text);
             }
-            View.ScrollIntoView(row);
+            View.ScrollIntoView(row,ScrollIntoViewAlignment.Default);
         }
-        if (words.Count==0) return;
-        var syllables=current.Lines[active].Words;
-        for(int i=0;i<syllables.Length;i++) {
-            var word=syllables[i];
-            bool hot=seconds>=word.Start && seconds<word.Start+word.Duration;
-            words[0].Inlines[i].FontWeight=hot ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+        if(active<0 || words.Count==0) return;
+        int next=Array.FindIndex(segments,w=>seconds>=w.Start && seconds<w.Start+w.Duration);
+        if(next!=lit) {
+            if(lit>=0) {
+                words[lit].ClearValue(TextElement.ForegroundProperty);
+                words[lit].ClearValue(TextElement.FontWeightProperty);
+            }
+            lit=next;
+            if(lit>=0) {
+                words[lit].Foreground=highlight;
+                words[lit].FontWeight=Microsoft.UI.Text.FontWeights.Bold;
+            }
         }
+        var target=(StackPanel)View.Items[active];
+        double pulse=Reduced || lit<0 ? 0:Motion.Pulse(segments[lit],seconds);
+        target.Children[0].Translation=new Vector3(0,(float)(-4*pulse),0);
     }
 }

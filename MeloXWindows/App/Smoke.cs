@@ -2,6 +2,10 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Windows.Storage;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Microsoft.UI.Xaml.Media.Imaging;
+using MeloX.Lyrics;
 using Windows.Devices.Enumeration;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
@@ -38,6 +42,52 @@ sealed partial class Desktop
         return info;
     }
 
+    async Task<string> Snapshot(string name)
+    {
+        try {
+            await Task.Delay(360);
+            var image=new RenderTargetBitmap();
+            await image.RenderAsync(root);
+            var buffer=await image.GetPixelsAsync();
+            using var reader=DataReader.FromBuffer(buffer);
+            var pixels=new byte[buffer.Length];
+            reader.ReadBytes(pixels);
+            var directory=Directory.CreateDirectory("visual-check");
+            var folder=await StorageFolder.GetFolderFromPathAsync(directory.FullName);
+            var output=await folder.CreateFileAsync(name+".png",CreationCollisionOption.ReplaceExisting);
+            using var stream=await output.OpenAsync(FileAccessMode.ReadWrite);
+            var encoder=await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId,stream);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied,
+                (uint)image.PixelWidth,(uint)image.PixelHeight,96,96,pixels);
+            await encoder.FlushAsync();
+            return $" {name}={image.PixelWidth}x{image.PixelHeight}";
+        } catch(Exception e) {return $" {name} HRESULT={e.HResult:X8}";}
+    }
+
+    async Task<string> CheckPlayerViews()
+    {
+        title.Text=miniTitle.Text="合成信号";
+        artist.Text="MeloX · 440 Hz";
+        var timeline=new Timeline("[0,1500](0,500)窗(500,1000)前\n[1500,2000](1500,900)落(2400,1100)雨\n[3500,2000](3500,2000)天晴","");
+        lyrics.Display(timeline,new Timeline("","[00:01.50]Rain falls"),new Timeline("","[00:01.50]luò yǔ"));
+        lyrics.Update(2.7);
+        if(lyrics.Focus!="落雨") throw new InvalidOperationException("Lyric focus");
+        Full(true);
+        if(!full || now.Visibility!=Visibility.Visible || !lyrics.HasText) throw new InvalidOperationException("Immersive layout");
+        var details=await Snapshot("immersive");
+        lyrics.Update(.2);
+        if(lyrics.Focus!="窗前") throw new InvalidOperationException("Lyric seek");
+        Full(false);
+        lyrics.Display(null);
+        Mini(true);
+        if(mini) {
+            details+=await Snapshot("compact");
+            Mini(false);
+        } else details+=" compact unsupported";
+        if(full || mini || body.Visibility!=Visibility.Visible) throw new InvalidOperationException("Presenter restore");
+        return "; timed text, seek and presenter restore passed;"+details;
+    }
+
     async Task SmokeCheck()
     {
         try {
@@ -70,6 +120,7 @@ sealed partial class Desktop
             if(queue.Items.Count!=1) throw new InvalidOperationException("Queue delete");
             string result="loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
+                result+=await CheckPlayerViews();
                 result+="; "+await InspectSignal(file);
                 TogglePlayback();
                 double elapsed=0;

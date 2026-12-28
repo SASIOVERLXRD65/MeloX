@@ -50,6 +50,11 @@ jobs:
           if ($signal -notmatch 'clock advanced') { Write-Warning "Playback requires verification on Windows 11 with an audio endpoint" }
       - uses: actions/upload-artifact@v4
         with:
+          name: Windows-native-views
+          path: MeloXWindows/visual-check/*.png
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
           name: MeloX-x64-dev
           path: MeloXWindows/out
           retention-days: 2

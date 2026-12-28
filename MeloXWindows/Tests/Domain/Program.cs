@@ -25,3 +25,10 @@ foreach (var mode in Enum.GetValues<Mode>()) {
     if(mode==Mode.Original && changed || mode==Mode.Bass && !changed) throw new Exception("Mix");
 }
 Console.WriteLine("Nine DSP targets rendered through native ABI");
+var segment=Motion.Segments(new Line(2,3,"春🌙风",[]));
+if(segment.Length!=3 || segment[1].Text!="🌙" || Motion.Pulse(segment[1],3.5)!=1 ||
+    Motion.Pulse(segment[1],2)!=0 || Motion.Pulse(segment[1],5)!=0) throw new Exception("Grapheme and pulse");
+var gap=new Timeline("[5000,500](5000,500)甲\n[12000,500](12000,500)乙","");
+if(Motion.Countdown(gap,2)!=3 || Motion.Countdown(gap,10.5)!=2 || Motion.Countdown(gap,12)!=0 ||
+    Motion.Near(gap,5.2)!="甲" || Motion.Near(gap,6)!=null) throw new Exception("Interlude and alignment");
+Console.WriteLine("Grapheme, clock pulse, countdown and alignment passed");

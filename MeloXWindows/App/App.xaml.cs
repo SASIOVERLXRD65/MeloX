@@ -81,7 +81,10 @@ sealed partial class Desktop : Window
         green.ContextFlyout = menu;
         Activated += (_,e) => lights.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? .48 : 1;
         bar.SizeChanged += (_,_) => Drag();
+        bool checkedLaunch=false;
         root.Loaded += async (_,_) => {
+            if(checkedLaunch) return;
+            checkedLaunch=true;
             root.XamlRoot.Changed += (_,_) => Drag();
             Drag();
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
@@ -95,15 +98,16 @@ sealed partial class Desktop : Window
             }
         };
         Key(VirtualKey.F11, () => Full(!full));
-        Key(VirtualKey.Escape, () => Full(false));
+        Key(VirtualKey.Escape, () => { if(mini) Mini(false); else Full(false); });
 
-        var body = new Grid { Padding = new Thickness(12,0,12,0), ColumnSpacing = 14 };
+
         Grid.SetRow(body,1);
         root.Children.Add(body);
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(216) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(208) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
-        var side = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
-        body.Children.Add(new ScrollViewer { Content=side });
+        var side = new StackPanel { Spacing = 8, Padding = new Thickness(12) };
+        sidebar.Child=new ScrollViewer{Content=side};
+        body.Children.Add(sidebar);
         side.Children.Add(new TextBlock { Text = "MeloX", FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
         side.Children.Add(ActionButton("＋  添加本地音乐", Pick));
         side.Children.Add(ActionButton("窗口按钮换边", (_,_) => {
@@ -121,7 +125,7 @@ sealed partial class Desktop : Window
         var glass = new ToggleSwitch { Header = "云母材质", IsOn = true };
         side.Children.Add(glass);
         var motion = new ToggleSwitch { Header = "减少动态效果" };
-        motion.Toggled += (_,_) => { reduced = motion.IsOn; Animate(); };
+        motion.Toggled += (_,_) => { reduced = lyrics.Reduced = motion.IsOn; Animate(); };
         side.Children.Add(motion);
         Animate();
         var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16),
@@ -145,6 +149,7 @@ sealed partial class Desktop : Window
             byte shade = dark ? (byte)32 : (byte)247;
             root.Background = mica || highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(255,shade,shade,shade));
+            sidebar.Background = highContrast ? null : new SolidColorBrush(Windows.UI.Color.FromArgb(42,112,112,126));
             panel.Background = highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(dark ? (byte)16 : (byte)154,255,255,255));
         }
@@ -175,6 +180,7 @@ sealed partial class Desktop : Window
             }
         };
         SetupCatalog(side,panel);
+        SetupViews(side,panel);
         Grid.SetRow(transport.View,2);
         root.Children.Add(transport.View);
         strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));
@@ -239,7 +245,7 @@ sealed partial class Desktop : Window
 
     void Drag()
     {
-        if (root.XamlRoot == null || bar.ActualWidth < 112 || full) return;
+        if (root.XamlRoot == null || bar.ActualWidth < 112 || full || mini) return;
         double s = root.XamlRoot.RasterizationScale;
         input.SetRegionRects(NonClientRegionKind.Caption,new[]{
             new RectInt32(right ? 0 : (int)(110*s), (int)(6*s), (int)((bar.ActualWidth-110)*s), (int)(38*s)) });
@@ -253,13 +259,16 @@ sealed partial class Desktop : Window
 
     void Full(bool value)
     {
+        if (mini) Mini(false);
         if (value == full) return;
+        if(value) {Page(false);immersiveQueue=false;}
         full = value;
         input.ClearRegionRects(NonClientRegionKind.Caption);
         if (full) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
         else AppWindow.SetPresenter(normal);
         bar.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
         root.RowDefinitions[0].Height = new GridLength(full ? 0 : 44);
+        LayoutPlayer();
         Drag();
     }
 
