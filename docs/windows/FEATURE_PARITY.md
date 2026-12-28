@@ -47,3 +47,15 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 |vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift|Audio/Graph.cs 对接原生符号及九种预设|仅测试程序集，未进入实际设备回调|
 |Tools/BeatNet/convert_beatnet.py、MeloX/Resources/Models/BeatNet/BeatNet-NOTICE.md|无|CC BY 4.0 模型归属 Mojtaba Heydari，原代码许可须独立核验，不加载 Apple 包|
 |MeloX/Features/Player/TextPV、MeloXDesktop/Core/Settings/Lyrics/TextPVPreferences.swift|无|受 MeloX/Resources/PVTool-LICENSE.txt 约束，未复制或分发|
+
+### 阶段 B 第一批覆盖（取代上表同项的空缺状态）
+
+|原始入口|Windows 实现|当前限制|
+|---|---|---|
+|MeloXShared/Account/NeteaseLoginSession.swift、NeteaseQRSignInView.swift|Services/Netease.cs、App/Catalog.cs 直接向网易云申请二维码，800–803 轮询，803 后要求 MUSIC_U 并复核 account.id|仅验证匿名申请。本人扫码、过期恢复、账号切换、退出待验；未接网页备用登录|
+|Core/Networking/NeteaseDirectClient.swift、NeteaseAPI.swift|Services/Netease.cs 复用 EAPI 请求契约，目录仅发往官方 HTTPS 主机；会话和媒体源分离|未覆盖所有兼容回退，异常不输出原始请求和票据|
+|Features/Search/DesktopSearchView.swift|App/Catalog.cs 歌曲、专辑、歌手、歌单、播客切换和详情|搜索每次请求 30 条，播客节目请求 50 条；尚无联想、分页和插件源|
+|MeloXShared/Playlists/NeteaseAPI+PlaylistOrder.swift、Core/Networking/NeteaseAPI.swift|发现、每日推荐、我的歌单、喜欢列表、喜欢及取消写后再读取|歌单仅内嵌曲目，收藏列表最多 100 首，用户歌单请求上限 2000。未完成全量加载、编辑或专辑与歌单收藏|
+|Core/Settings/Playback/MusicQuality.swift|App/Playback.cs 七档音质，选择对下次请求生效。只接受服务端返回的匹配歌曲 ID、可用状态、许可域名，拒绝试听标记|未登录及会员档位的实际播放、返回音质显示、切换中连续播放待验。没有下载路径|
+|Core/Playback/Queue、Session|App/Playback.cs 本地和在线混合队列，选中播放、上移下移、删除、定期及关闭保存、下次手动续播；系统 MediaPlaybackItem 元数据和媒体命令|未实现智能随机、循环、设备选择、封面、托盘和迷你窗，SMTC 真机待测|
+|Core/Storage、AppSettings|App/PrivateStore.cs 当前用户 DPAPI，临时文件加密后替换。仅保存必要会话字段、歌曲标识与显示信息、本地文件路径、队列和播放位置|未缓存音频和临时播放 URL。状态版本 1，缺失文件跳过，恢复数量上限 2000，尚无版本迁移与多实例争用测试|

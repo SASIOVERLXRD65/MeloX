@@ -60,3 +60,15 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 [开发工件](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52252844448/artifacts/18032912191) 仅保留两天。MeloX-x64-dev.zip 共 67,895,558 字节，下载复核 SHA256 00aff5bb996681b1a677e31d17d6ae3fbe919f211c5ab5801689b5d317a59655，unzip -tq 无错误，主程序 PE32+ x86-64 GUI。无应用签名步骤，非安装器。实际入口、设备与画面对照见 [验证步骤](VERIFY_X64.md) 和 [视觉审计](VISUAL_REVIEW.md)。
 
 下一门槛是 Windows 11 x64 桌面手动验证交通灯、全屏、DPI、键盘、重启位置、合成 WAV + YRC，完善原版侧栏与窗口行为。当前未获用户机器实测授权。此后再进入完整账号、在线播放、双 deck、效果链集成与安装验收。未合并或创建发行版。
+
+## 阶段 B 第一批交接
+
+阶段 A 的 CI 验收与开发包已确认，从 30b489d 接续。3d5e167 网络服务，5a1c585 原生 UI、媒体、DPAPI 和测试，d275155 修复专辑响应的重复字段，bb0849ce6566273adbc4f2ba36ff798c7408b313 为本次构建。仅 dev/windows-native。没有正式发布、签名或改动 Apple 工程。当前文档提交号通过 git rev-parse HEAD 查询。
+
+[第一轮](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52254384422) 确认窗口与队列成功，但媒体失败。[第二轮](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52254960529) 在 Windows Server 2022 x64 上编译 0 警告 0 错误，原 DSP 数值、九种 ABI 参数、歌词、情绪前端、服务权限拒绝测试均通过。发布目录启动应用后，检查了目录切换、DPAPI 队列文件、重排、恢复、删除和音量，真实网易云专辑渲染 30 行，正常退出。音频探针独立记录，CI 绿色不代表播放通过。合成单声道 48 kHz WAV 经系统转码到 16 kHz 产生 32082 字节，AudioRender 设备数 0，MediaPlayer 播放失败 SourceNotSupported 0xC00D36FA，无时钟推进。没有确认唯一失败原因。
+
+匿名实测仅请求元数据和未使用的二维码密钥。歌曲 30、推荐歌单 30、首个推荐歌单曲目 10、专辑 30 及首张 9 首、歌手 10 及首位 33 首、搜索歌单 10、播客一次 0 后续 30 及节目 50。结果随服务端变化，不作为固定断言。未读取用户凭据、请求受保护音乐、授权真实登录或写收藏。QRCoder 1.6.0 及 System.Security.Cryptography.ProtectedData 8.0.0 均为 MIT，正式交付前携带通知。
+
+[CI 开发 ZIP](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52254960529/artifacts/18034090866) 保留两天，私有保存副本 MeloX-x64-B1.zip 共 68,238,213 字节，SHA256 678e90a4ad2dd7bd093525f41ed563bd98c7a5400c5844424a0cfd0dc86ee704。下载校验通过，PE32+ GUI x86-64，未签名，无安装器。与 A 包分开解压。
+
+按 [阶段 B 验证步骤](VERIFY_X64.md) 在有音频输出的 Windows 11 上先测本地 WAV、进度、SMTC，再由本人在本机扫码，验证会话重启、每日推荐、个人歌单、收藏回读、合法在线播放和退出清理。不要发送凭据或媒体。后续补齐分页、搜索联想、智能队列与循环、下载和缓存、系统设备及迷你播放器。详见 [功能对照](FEATURE_PARITY.md)。音效和模型未进入本次播放链。
