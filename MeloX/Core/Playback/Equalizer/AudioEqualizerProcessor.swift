@@ -3,6 +3,7 @@ import AudioStreaming
 
 @MainActor
 final class AudioEqualizerProcessor {
+    let adaptive = AdaptiveDeck()
     private var configuration: AudioEqualizerConfiguration
     private weak var effects: DSPProcessingGraph?
     private var autoMixEqualizer: AVAudioUnitEQ?
@@ -34,7 +35,8 @@ final class AudioEqualizerProcessor {
     func refresh() {
         let state = AudioEffectStateManager.shared
         let mode = state.mode == .custom && !configuration.isEnabled ? .original : state.mode
-        let params = mode.parameters(eq: configuration.bandGains, trim: configuration.preamp)
+        let smart = adaptive.parameters(active: mode == .intelligent, warmth: state.warmth)
+        let params = smart ?? mode.parameters(eq: configuration.bandGains, trim: configuration.preamp)
         effects?.apply(params, strength: state.compare ? 0 : state.strength)
     }
 

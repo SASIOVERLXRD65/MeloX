@@ -13,6 +13,9 @@ typedef struct {
 } Channel;
 struct MXGraph {
     double rate;
+    float capture[2*8*32000], sum[2];
+    int stride, partial, capacity;
+    atomic_int count;
     int channels, read, write, cursor;
     atomic_int middle;
     Target slots[3], now;
@@ -29,6 +32,9 @@ MXGraph *mx_new(double rate,int channels) {
     MXGraph *g=calloc(1,sizeof *g);
     if (!g) return NULL;
     g->rate=rate;
+    atomic_init(&g->count,0);
+    g->stride=(int)ceil(rate/32000);
+    g->capacity=(int)(8*rate/g->stride);
     g->channels=channels;
     g->write=2;
     atomic_init(&g->middle,1);
@@ -121,4 +127,30 @@ void mx_render(MXGraph *g,float *pcm,int frames) {
         }
         g->cursor=(g->cursor+1)&8191;
     }
+}
+
+// Single producer publishes immutable prefixes. Never reuse storage during a deck's life.
+void mx_capture(MXGraph *g,const float *pcm,int frames) {
+    if(!g || !pcm) return;
+    int i=atomic_load(&g->count);
+    if(i>=g->capacity) return;
+    for(int j=0;j<frames && i<g->capacity;j++,pcm+=g->channels) {
+        g->sum[0]+=bound(pcm[0],-4,4);
+        g->sum[1]+=bound(pcm[g->channels-1],-4,4);
+        if(++g->partial==g->stride) {
+            for(int c=0;c<2;c++) {
+                g->capture[2*i+c]=g->sum[c]/g->stride;
+                g->sum[c]=0;
+            }
+            i++;
+            g->partial=0;
+        }
+    }
+    atomic_store(&g->count,i);
+}
+const float *mx_samples(MXGraph *g,int *count,double *rate) {
+    if(!g || atomic_load(&g->count)<g->capacity) return NULL;
+    *count=2*g->capacity;
+    *rate=g->rate/g->stride;
+    return g->capture;
 }

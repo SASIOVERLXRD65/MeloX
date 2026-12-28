@@ -2,18 +2,23 @@ name: Audio signal and Apple builds
 on:
   push:
     branches: [dev/audio-phase1-2]
-    paths-ignore: ['docs/**']
+    paths: ['MeloX*/**', 'vendor/**', 'Tests/Audio/**', '.github/workflows/audio-validation.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   apple:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [eba23a810dfdcac5494f3d84d7489aec792db89a, current]
     runs-on: xcode-27
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ matrix.revision == 'current' && github.sha || matrix.revision }}
       - run: bash Tests/Audio/run.sh
       - name: Build desktop and phone
         run: |
@@ -23,8 +28,13 @@ jobs:
             if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
             xcodebuild build -project MeloX.xcodeproj -scheme "$scheme" -configuration Debug -destination "$destination" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$scheme.log" | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' || exit 1
           done
+      - name: AutoMix, shuffle and lyrics regression
+        if: always()
+        run: |
+          python3 Tools/Tests/test_desktop_automix_handoff.py
+          python3 Tools/Tests/test_smart_shuffle.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: audio-build-logs
+          name: audio-build-logs-${{ matrix.revision }}
           path: '*.log'

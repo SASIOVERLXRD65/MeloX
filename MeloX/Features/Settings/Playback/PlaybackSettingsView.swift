@@ -47,7 +47,7 @@ struct PlaybackSettingsView: View {
             Section {
                 NavigationLink {
                     Form {
-                        Section { AudioEffectCenterView(eq: settings.equalizer) }
+                        Section { AudioEffectCenterView(songID: player.currentSong?.id, eq: settings.equalizer) }
                         NavigationLink("高级自定义均衡器") { EqualizerSettingsView() }
                     }.navigationTitle("音效")
                 } label: {

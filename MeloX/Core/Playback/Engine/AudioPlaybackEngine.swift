@@ -108,7 +108,7 @@ final class AudioPlaybackEngine {
         for observer in notificationObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
-    func load(_ source: PlaybackSource, startAt: TimeInterval = 0, autoplay: Bool) async {
+    func load(_ source: PlaybackSource, identifier: Int? = nil, startAt: TimeInterval = 0, autoplay: Bool) async {
         loadGeneration += 1
         let generation = loadGeneration
         autoMixController.cancel(wantsPlayback: false)
@@ -119,7 +119,7 @@ final class AudioPlaybackEngine {
         transition(to: .loading)
         do { try AudioPlaybackSessionConfigurator.activate() }
         catch { fail(with: AudioPlaybackError.audioSession(error)); return }
-        _ = await activeDeck.load(source, startAt: target, autoplay: autoplay)
+        _ = await activeDeck.load(source, identifier: identifier, startAt: target, autoplay: autoplay)
         guard generation == loadGeneration else { return }
         publishDurationIfAvailable()
         updateStateFromPlayer(clockOrigin: .activeItemChanged)

@@ -88,6 +88,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         channelCount = format?.channelCount ?? 2
         player.volume = 0
         player.delegate = self
+        equalizer.adaptive.bind(player.effects, id: identifier, source: source, rate: format?.sampleRate ?? 44100)
         equalizer.attach(to: player)
         #if os(iOS)
         let analyzer = PlaybackAudioSpectrumAnalyzer(sharedSpectrum: spectrum)
@@ -153,6 +154,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     }
 
     func clear() {
+        equalizer.adaptive.reset()
         itemID = nil
         itemIdentifier = nil
         source = nil

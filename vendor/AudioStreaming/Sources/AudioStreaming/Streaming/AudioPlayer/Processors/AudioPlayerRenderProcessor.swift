@@ -261,6 +261,7 @@ final class AudioPlayerRenderProcessor: NSObject {
             }
         }
 
+        effects.capture(bufferList.mBuffers.mData, frames: Int(totalFramesCopied))
         rendererContext.inOutAudioBufferList[0].mBuffers.mData = bufferList.mBuffers.mData
         rendererContext.inOutAudioBufferList[0].mBuffers.mDataByteSize =
             offlineInput == nil ? bufferList.mBuffers.mDataByteSize : inNumberFrames * frameSizeInBytes

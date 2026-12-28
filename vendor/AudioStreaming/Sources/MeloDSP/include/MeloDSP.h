@@ -7,3 +7,5 @@ void mx_free(MXGraph *g);
 void mx_set(MXGraph *g, const float *eq, float trim, float compression,
             float bass, float width, float room, float drive, float deess, float wet);
 void mx_render(MXGraph *g, float *pcm, int frames);
+void mx_capture(MXGraph *g, const float *pcm, int frames);
+const float *mx_samples(MXGraph *g, int *count, double *rate);

@@ -898,6 +898,7 @@ final class PlayerStore {
                     .invalidModelOutput
             }
             currentBeatTimeline = timeline
+            AudioEffectStateManager.shared.useBeat(timeline.bpm, id: songID)
             beatAnalysisStatus = .ready(
                 bpm: timeline.bpm,
                 confidence: timeline.confidence
@@ -1164,7 +1165,7 @@ final class PlayerStore {
             let shouldAutoplay = currentLoadShouldAutoplay
             let resolvedStartPosition = estimatedProgress()
             await engine.load(
-                source,
+                source, identifier: song.id,
                 startAt: resolvedStartPosition,
                 autoplay: shouldAutoplay
             )
