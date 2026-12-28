@@ -82,6 +82,59 @@ foreach(var (response,expected,cookie,id) in new (string,int,bool,long)[]{
 }
 Console.WriteLine("QR 800-803, nested response, missing session, rejected account, export and restore passed");
 
+byte[] session;
+using(var flow=new Netease(jar=>new SequenceFixture(jar))) {
+    foreach(var states in new[]{new[]{800},new[]{801,802,803}}) {
+        var key=await flow.BeginLogin(default);
+        foreach(var state in states)
+            if(await flow.Poll(key,default)!=state || (flow.User!=null)!=(state==803))
+                throw new Exception("Login transition");
+    }
+    if(flow.User?.Name!="测试") throw new Exception("Profile");
+    session=flow.Export();
+}
+#if DPAPI_TEST
+if(args.Length==2 && args[0] is "--save" or "--restore") {
+    var store=new MeloX.PrivateStore(args[1]);
+    if(args[0]=="--save") {
+        store.Save("fixture.bin",session);
+        if(File.ReadAllBytes(Path.Combine(args[1],"fixture.bin")).SequenceEqual(session)) throw new Exception("Plain session");
+        Console.WriteLine("Protected synthetic session saved");
+        return;
+    }
+    session=store.Read("fixture.bin")??throw new Exception("Missing protected session");
+    store.Delete("fixture.bin");
+    Console.WriteLine("Second process read protected synthetic session");
+}
+#endif
+using(var again=new Netease(jar=>new SequenceFixture(jar,true))) {
+    await again.Restore(session,default);
+    if(again.User!=new Account(7,"测试")) throw new Exception("Restored profile");
+}
+Console.WriteLine("QR expiry, refresh, confirmation, transient profile failure and restored profile passed");
+
+sealed class SequenceFixture(System.Net.CookieContainer jar,bool restore=false):HttpMessageHandler
+{
+    int keys,polls,profiles;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        var uri=request.RequestUri;
+        var form=request.Content==null?"":await request.Content.ReadAsStringAsync(ct);
+        string reply;
+        if(uri.AbsolutePath=="/api/login/qrcode/unikey" && form=="type=3")
+            reply=$"{{\"code\":200,\"unikey\":\"test{++keys}\"}}";
+        else if(uri.AbsolutePath=="/api/login/qrcode/client/login" && form==$"key=test{keys}&type=3") {
+            int state=new[]{800,801,802,803}[polls++];
+            if(state==803) jar.SetCookies(uri,"MUSIC_U=fixture; Domain=.music.163.com; Path=/; Secure; HttpOnly");
+            reply=$"{{\"code\":{state}}}";
+        } else if(uri.AbsolutePath=="/api/w/nuser/account/get" && jar.GetCookies(uri)["MUSIC_U"]?.Value=="fixture") {
+            if(!restore && profiles++==0) throw new HttpRequestException();
+            reply="""{"code":200,"account":{"id":7},"profile":{"nickname":"测试"}}""";
+        } else throw new Exception("Unexpected QR request");
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(reply)};
+    }
+}
+
 sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool cookie,long id):HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)

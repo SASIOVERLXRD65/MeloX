@@ -61,7 +61,17 @@ public sealed partial class Netease : IDisposable
         // Some responses finish the HTTP transaction without a distinct QR
         // status. Only accept a scoped session and an independent account check.
         if(code is 803 or 200) {
-            await Verify(ct);
+            // Authorization may consume the QR key. Retry the profile request, never that key.
+            for(int attempt=0;;attempt++) {
+                try { await Verify(ct); break; }
+                catch(Exception e) when(attempt<2 && !ct.IsCancellationRequested &&
+                    e is HttpRequestException or TaskCanceledException) {
+                    await Task.Delay(300*(attempt+1),ct);
+                }
+                catch(Exception e) when(!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException) {
+                    throw new ServiceError("已收到授权响应，但账号核验连接失败，请刷新二维码");
+                }
+            }
             return 803;
         }
         throw new ServiceError($"网易云扫码查询返回 {code}，请刷新二维码重试");

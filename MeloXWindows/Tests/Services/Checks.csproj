@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
  <ItemGroup><ProjectReference Include="../../Services/Services.csproj"/></ItemGroup>
+ <PropertyGroup Condition="'$(OS)' == 'Windows_NT'"><DefineConstants>$(DefineConstants);DPAPI_TEST</DefineConstants></PropertyGroup>
+ <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+   <Compile Include="../../App/PrivateStore.cs" Link="PrivateStore.cs"/>
+   <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0"/>
+ </ItemGroup>
 </Project>
