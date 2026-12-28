@@ -12,7 +12,7 @@ float3 tap(float2 pixel) {
 }
 float3 softened(float2 p) {
     if(mode<3) return tap(p);
-    float2 q=float2(2.6,0);
+    float2 q=float2(2.6*height/54.,0);
     return (4*tap(p)+2*(tap(p+q)+tap(p-q)+tap(p+q.yx)+tap(p-q.yx))+
         tap(p+2*q)+tap(p-2*q)+tap(p+2*q.yx)+tap(p-2*q.yx))/16;
 }
@@ -26,8 +26,9 @@ void main(uint3 tid : SV_DispatchThreadID) {
     float2 v=float2(c.x-clamp(c.x,r-halfSize.x,halfSize.x-r),c.y);
     float sd=length(v)-r;
     float2 n=v/max(length(v),.0001);
-    float x=saturate(1+sd/min(16.,r));
-    float d=-18*(1-sqrt(max(0.,1-x*x)));
+    float scale=height/54.;
+    float x=saturate(1+sd/min(16.*scale,r));
+    float d=-18*scale*(1-sqrt(max(0.,1-x*x)));
     float2 bend=n*d;
     float2 base=p+bend;
     float2 delta=bend*(c.x*c.y)/(halfSize.x*halfSize.y);
@@ -41,8 +42,15 @@ void main(uint3 tid : SV_DispatchThreadID) {
     if(mode==3) {
         float l=dot(rgb,float3(.2126,.7152,.0722));
         rgb=saturate(lerp(l.xxx,rgb,1.5));
-        float rim=pow(abs(dot(n,float2(-.6,-.8))),4)*exp(-abs(sd)*.86);
-        rgb=lerp(rgb,lightTheme!=0?float3(.96,.96,.98):float3(.07,.07,.09),.23)+rim*.47;
+        float rim=pow(abs(dot(n,float2(-.6,-.8))),4)*exp(-abs(sd)*.86/scale);
+        // Preserve the chromatic rim but attenuate the reading plane. A neutral
+        // floor/ceiling protects black/white labels against bright album art.
+        float interior=smoothstep(1.,8.,-sd/scale);
+        float3 tint=lightTheme!=0?float3(.96,.96,.98):float3(.07,.07,.09);
+        rgb=lerp(rgb,tint,.20+.22*interior);
+        float peak=max(rgb.r,max(rgb.g,rgb.b));
+        float3 readable=lightTheme!=0?max(rgb,.59):rgb*min(1.,.43/max(.001,peak));
+        rgb=lerp(rgb,readable,interior)+rim*.47;
     }
     result[tid.xy]=float4(saturate(rgb.bgr),1);
 }

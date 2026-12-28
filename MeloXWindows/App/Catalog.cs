@@ -21,7 +21,9 @@ sealed partial class Desktop
     readonly Grid catalog=new(){Visibility=Visibility.Collapsed,RowSpacing=8};
     readonly ListView results=new(){SelectionMode=ListViewSelectionMode.None};
     readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap};
-    readonly TextBox query=new(){PlaceholderText="搜索网易云音乐",MaxLength=120};
+    readonly TextBox query=new(){MaxLength=120};
+    readonly TextBlock prompt=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(34,0,0,0),
+        IsHitTestVisible=false,TextTrimming=TextTrimming.CharacterEllipsis};
     readonly string[] categories={"歌曲","专辑","歌手","歌单","播客"};
     readonly StackPanel filters=new(){Orientation=Orientation.Horizontal,Spacing=5};
     int category;
@@ -33,7 +35,7 @@ sealed partial class Desktop
             if(i==selected) b.Foreground=Paint(0xffffff);
             else b.ClearValue(Control.ForegroundProperty);
         }
-        query.PlaceholderText="搜索"+categories[selected];
+        prompt.Text="搜索"+categories[selected];
     }
     readonly Image qr=new(){Width=190,Height=190,Visibility=Visibility.Collapsed};
     Button account=null!;
@@ -53,7 +55,7 @@ sealed partial class Desktop
             catalog.RowDefinitions.Add(new RowDefinition{Height=h});
         var search=searchBar;
         query.CornerRadius=new CornerRadius(18);
-        query.Padding=new Thickness(16,7,12,7);
+        query.Padding=new Thickness(34,7,12,7);
         query.BorderThickness=new Thickness(0);
         query.Background=Paint(0x888899,40);
         for(int i=0;i<categories.Length;i++) {
@@ -83,6 +85,15 @@ sealed partial class Desktop
         foreach(var w in new[]{new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
             search.ColumnDefinitions.Add(new ColumnDefinition{Width=w});
         search.Children.Add(query);
+        var magnifier=Symbol("\uE721",14);
+        magnifier.IsHitTestVisible=false;
+        magnifier.HorizontalAlignment=HorizontalAlignment.Left;
+        magnifier.Margin=new Thickness(12,0,0,0);
+        magnifier.Opacity=.65;
+        search.Children.Add(magnifier);
+        search.Children.Add(prompt);
+        query.TextChanged+=(_,_)=>prompt.Visibility=query.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(query,"搜索网易云音乐");
 
         var submit=ActionButton("搜索",(_,_)=>Search());
         submit.Background=Paint(0xD00B19);

@@ -141,6 +141,28 @@ sealed partial class Desktop
         return $" reversalBatch={completed} reducedTrack=3.99->1";
     }
 
+    async Task<string> CheckGlassCache()
+    {
+        async Task Settle() {
+            for(int i=0;i<80 && refreshingGlass;i++) await Task.Delay(25);
+            if(refreshingGlass || applied==null || transport.View.Background==null)
+                throw new InvalidOperationException($"No glass frame reads={glassReads} applied={glassUpdates}");
+        }
+        await Settle();
+        int reads=glassReads, swaps=glassBitmaps, allocations=filter.Resizes;
+        var source=readback;
+        int oldBytes=4*(int)home.ActualWidth*(int)home.ActualHeight;
+        for(int i=0;i<20;i++) { RefreshGlass(); await Settle(); }
+        await Settle();
+        if(glassReads!=reads) throw new InvalidOperationException("Redundant stationary read");
+        // An actual visual invalidation at the same size must reuse data buffers.
+        InvalidateArt();
+        await Settle();
+        if(glassBitmaps!=swaps || filter.Resizes!=allocations || !ReferenceEquals(source,readback) ||
+            glassReads!=reads+1 || source.Length>oldBytes/5) throw new InvalidOperationException("Glass reuse");
+        return $" cacheHits=20 sameSizeReuse=True readbackBytes={source.Length}/{oldBytes} lensBytes={filter.Input.Length}";
+    }
+
     async Task SmokeCheck()
     {
         try {
@@ -154,6 +176,7 @@ sealed partial class Desktop
             if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
+            captures+=await CheckGlassCache();
             captures+=" backdrop="+(transport.View.Background!=null);
             captures+=await CheckMotion();
             try { captures+=await LensChecks(); }
@@ -177,11 +200,26 @@ sealed partial class Desktop
             home.ChangeView(null,0,null,true);
             root.RequestedTheme=ElementTheme.Light;
             captures+=await Snapshot("home-light");
-            root.RequestedTheme=ElementTheme.Dark;
+            glassOn=false;
+            ApplySurface();
+            captures+=await Snapshot("home-light-opaque");
+            glassOn=true;
+            ApplySurface();
             SearchLanding();
+            await Task.Delay(350);
+            captures+=await Snapshot("search-light");
+            Filter(3);
+            query.Text="清晨";
+            captures+=await Snapshot("search-input");
+            Filter(0);
+            query.Text="";
+            root.RequestedTheme=ElementTheme.Dark;
             captures+=await Snapshot("search");
             if(results.Items.Count<7 || query.ActualWidth<60) throw new InvalidOperationException("Search landing missing");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
+            ShowHome();
+            await Task.Delay(600);
+            captures+=await Snapshot("home-restored");
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");

@@ -4,4 +4,5 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../Lyrics/Lyrics.csproj" /><ProjectReference Include="../../Audio/Audio.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../../App/GlassFilter.cs" Link="GlassFilter.cs"/></ItemGroup>
 </Project>

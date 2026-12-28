@@ -24,9 +24,9 @@ sealed class Lens : IDisposable
     bool disabled;
     public string Backend {get;private set;}="idle";
 
-    public byte[]? Render(byte[] input,int w,int h,int mode,bool light)
+    public byte[]? Render(byte[] input,int w,int h,int mode,bool light,byte[]? destination=null)
     {
-        if(w is <1 or >4096 || h is <1 or >256 || input.Length!=4*w*h) throw new ArgumentException();
+        if(w is <1 or >4096 || h is <1 or >256 || input.Length!=4*w*h || (destination!=null && destination.Length!=input.Length)) throw new ArgumentException();
         lock(gate) {
             if(disabled) return null;
             try {
@@ -41,7 +41,7 @@ sealed class Lens : IDisposable
                     };
                     if(handle==IntPtr.Zero) throw new InvalidOperationException();
                 }
-                var pixels=new byte[input.Length];
+                var pixels=destination??new byte[input.Length];
                 Marshal.ThrowExceptionForHR(DrawLens(handle,input,pixels,w,h,mode,light?1:0));
                 return pixels;
             } catch(Exception e) {

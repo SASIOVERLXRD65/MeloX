@@ -45,7 +45,7 @@ sealed partial class Desktop
         glintX=Math.Clamp(x,0,transport.View.ActualWidth);
         glint.Opacity=1;
         var v=ElementCompositionPreview.GetElementVisual(glint);
-        var destination=new Vector3((float)glintX-85,0,0);
+        var destination=new Vector3((float)glintX-80,0,0);
         if(down) {
             if(movement!=null) glint.StopAnimation(movement);
             glint.Translation=destination;

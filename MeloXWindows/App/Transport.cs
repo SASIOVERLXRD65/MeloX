@@ -22,9 +22,9 @@ sealed class Transport
     readonly Lazy<MediaPlayer> media;
     readonly LyricPane lyrics;
     bool updating;
-    public Grid View { get; } = new() { ColumnSpacing=10, MaxWidth=700, Height=54,
+    public Grid View { get; } = new() { ColumnSpacing=9, MaxWidth=700, Height=54,
         VerticalAlignment=VerticalAlignment.Bottom,CornerRadius=new CornerRadius(27),
-        Padding=new Thickness(14,0,14,0),BorderThickness=new Thickness(1) };
+        Padding=new Thickness(9,0,9,0),BorderThickness=new Thickness(1) };
     readonly Image thumbnail=new(){Stretch=Stretch.UniformToFill};
     readonly Border played=new(){HorizontalAlignment=HorizontalAlignment.Left,CornerRadius=new CornerRadius(3)};
     readonly Grid rail=new(){Height=2,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Center};
@@ -44,7 +44,7 @@ sealed class Transport
     }
     public void SetCover(ImageSource? source)=>thumbnail.Source=source;
     public void Inset(double left)=>View.Margin=new Thickness(left,0,26,10);
-    readonly Border frost=new(){Margin=new Thickness(-14,0,-14,0),IsHitTestVisible=false};
+    readonly Border frost=new(){Margin=new Thickness(-9,0,-9,0),IsHitTestVisible=false};
     bool translucent;
     public void SetBackdrop(ImageBrush? image)
     {
@@ -72,7 +72,7 @@ sealed class Transport
     static Button ControlIcon(FontIcon icon,string name,Action click)
     {
         var b=new Button{Style=App.ChromeButton,Content=icon,Padding=new Thickness(0),BorderThickness=new Thickness(0),
-            Background=new SolidColorBrush(Colors.Transparent),Width=34,Height=34,CornerRadius=new CornerRadius(17)};
+            Background=new SolidColorBrush(Colors.Transparent),Width=36,Height=36,CornerRadius=new CornerRadius(18)};
         AutomationProperties.SetName(b,name);
         ToolTipService.SetToolTip(b,name);
         b.Click+=(_,_)=>click();
@@ -92,6 +92,7 @@ sealed class Transport
         Grid.SetColumnSpan(frost,5);
         View.Children.Add(frost);
         buttons.Spacing=1;
+        trailing.Spacing=1;
         buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE892",FontSize=15},"上一首",previous));
         buttons.Children.Add(ControlIcon(play,"播放或暂停",toggle));
         buttons.Children.Add(ControlIcon(new FontIcon{Glyph="\uE893",FontSize=15},"下一首",next));
@@ -123,7 +124,7 @@ sealed class Transport
         Grid.SetColumn(center,2);
         View.Children.Add(center);
         elapsed.FontSize=11;
-        elapsed.Opacity=.72;
+        elapsed.Opacity=.84;
         Grid.SetColumn(elapsed,3);
         View.Children.Add(elapsed);
         trailing.Children.Add(ControlIcon(new FontIcon{Glyph="\uE90A",FontSize=16},"歌词",showLyrics));
@@ -134,6 +135,9 @@ sealed class Transport
         Grid.SetColumn(trailing,4);
         View.Children.Add(trailing);
         View.SizeChanged+=(_,_)=>{
+            double cluster=View.ActualWidth>=640?148:110;
+            buttons.Width=cluster;
+            buttons.Spacing=(cluster-108)/2;
             elapsed.Visibility=View.ActualWidth<555?Visibility.Collapsed:Visibility.Visible;
             cover.Visibility=View.ActualWidth<395?Visibility.Collapsed:Visibility.Visible;
         };

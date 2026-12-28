@@ -1,6 +1,7 @@
 using MeloX.Audio;
 using System;
 using MeloX.Lyrics;
+GlassChecks.Run();
 var plain = new Timeline("invalid","[00:03:25][00:01.25]测试\n[ar:x]");
 if(plain.Lines.Count!=2 || plain.Lines[0].Duration!=2 || plain.At(3.25)!=1 ||
    plain.At(1.25)!=0 || plain.At(1)!=-1) throw new Exception("LRC/seek");

@@ -24,3 +24,5 @@ original notice above are not included. No Compose or Skia code is shipped.
 Reference: MeloX-Third/MeloX-Windows 8305396b023a81bac8d2f6fe6a2bcb36f5b0dab8
 desktop/src/desktopMain/kotlin/melox/ui/glass/MeloXGlassOptics.kt
 https://github.com/MeloX-Third/MeloX-Windows
+C5: added a separable prefilter, sample-scale correction and a reading-plane
+luminance guard. The seven-tap dispersion weights remain unchanged.

@@ -60,16 +60,16 @@ sealed partial class Desktop
 
     void Navigate(string name,string glyph,Button button)
     {
-        var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10,Margin=new Thickness(11,0,0,0)};
+        var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=9,Margin=new Thickness(10,0,0,0)};
         row.Children.Add(Symbol(glyph,15));
         row.Children.Add(Label(name,14));
         button.Content=row;
-        button.Height=32;
+        button.Height=33;
         button.Padding=new Thickness(0);
         button.HorizontalAlignment=HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         button.BorderThickness=new Thickness(0);
-        button.CornerRadius=new CornerRadius(9);
+        button.CornerRadius=new CornerRadius(8);
         button.Click+=(_,_)=>Highlight(name);
         AutomationProperties.SetName(button,name);
         navigation.Children.Add(button);
@@ -92,7 +92,9 @@ sealed partial class Desktop
         sidebar.BorderBrush=Paint(darkMode?0xFFFFFFu:0x000000u,28);
         sidebar.BorderThickness=new Thickness(1);
         browser.Background=null;
-        root.Background=contrastMode?null:Paint(darkMode?0x1F1F21u:0xFAFAFCu,glassOn?(byte)244:(byte)255);
+        root.Background=contrastMode?null:Paint(darkMode?0x201F20u:0xFAFAFCu);
+        query.Foreground=Paint(darkMode?0xffffffu:0x19191Au);
+        prompt.Foreground=Paint(darkMode?0xBEBEC4u:0x64646Au);
         query.Resources["TextControlForegroundFocused"]=Paint(darkMode?0xffffffu:0x141414u);
         transport.Surface(darkMode,glassOn,contrastMode);
         RefreshGlass();
@@ -133,10 +135,10 @@ sealed partial class Desktop
         var settings=ActionButton("",(_,_)=>{});
         settings.Flyout=new Flyout{Content=new ScrollViewer{Content=prefs,MaxHeight=420}};
         Navigate("设置与工具","\uE713",settings);
-        var profile=new Grid{ColumnSpacing=10,Padding=new Thickness(14,10,10,10),BorderThickness=new Thickness(0,1,0,0),BorderBrush=Paint(0x888890,50)};
+        var profile=new Grid{ColumnSpacing=9,Height=50,Padding=new Thickness(10,9,8,9),BorderThickness=new Thickness(0,1,0,0),BorderBrush=Paint(0x888890,50)};
         profile.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         profile.ColumnDefinitions.Add(new ColumnDefinition());
-        profile.Children.Add(new Border{Width=31,Height=31,CornerRadius=new CornerRadius(16),Background=Wash(0xF86553,0x8D205E),Child=new FontIcon{Glyph="\uE77B",FontSize=16,Foreground=Paint(0xffffff)}});
+        profile.Children.Add(new Border{Width=30,Height=30,CornerRadius=new CornerRadius(16),Background=Wash(0xF86553,0x8D205E),Child=new FontIcon{Glyph="\uE77B",FontSize=16,Foreground=Paint(0xffffff)}});
         Grid.SetColumn(profileText,1);
         profile.Children.Add(profileText);
         account.Content=profile;
@@ -181,9 +183,9 @@ sealed partial class Desktop
             HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollMode=ScrollMode.Disabled,
             VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
         content.Children.Add(albums);
-        albums.ViewChanged+=(_,_)=>RefreshGlass();
+        albums.ViewChanged+=(_,_)=>{albumOffset=albums.HorizontalOffset;RefreshGlass();};
         home.ViewChanged+=(_,_)=>RefreshGlass();
-        shelf.SizeChanged+=(_,_)=>RefreshGlass();
+        shelf.SizeChanged+=(_,_)=>InvalidateArt();
         transport.View.SizeChanged+=(_,_)=>RefreshGlass();
         home.SizeChanged+=(_,_)=>FitHome();
         body.SizeChanged+=(_,_)=>FitHome();
@@ -226,7 +228,16 @@ sealed partial class Desktop
         browser.Visibility=Visibility.Collapsed;
         Highlight("主页");
         Reveal(home);
+        SettleHome();
         FitHome();
+    }
+
+    int revealGeneration;
+    async void SettleHome()
+    {
+        int id=++revealGeneration;
+        await System.Threading.Tasks.Task.Delay(350);
+        if(id==revealGeneration && CanSample) InvalidateArt();
     }
 
     void FitHome()
@@ -313,7 +324,7 @@ sealed partial class Desktop
     void ShowShelf(Item[] items)
     {
         shelf.Children.Clear();
-        RefreshGlass();
+        InvalidateArt();
         recommendations=items;
         int index=0;
         foreach(var item in items.Take(14)) {

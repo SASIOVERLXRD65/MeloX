@@ -100,7 +100,7 @@ sealed partial class Desktop : Window
         normal = (OverlappedPresenter)AppWindow.Presenter;
         normal.SetBorderAndTitleBar(true, false);
         input = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        SystemBackdrop = new MicaBackdrop();
+
         AppWindow.Resize(new SizeInt32(1200,768));
         foreach (var height in new[]{new GridLength(44), new GridLength(1,GridUnitType.Star), new GridLength(0)})
             root.RowDefinitions.Add(new RowDefinition { Height = height });
@@ -158,22 +158,46 @@ sealed partial class Desktop : Window
                 Align();
             } catch (Exception) { status.Text = "无法保存窗口设置"; }
         }));
-        var theme = new ComboBox { ItemsSource = new[]{"跟随系统","浅色","深色"}, SelectedIndex = 2 };
-        theme.SelectionChanged += (_,_) => root.RequestedTheme = (ElementTheme)theme.SelectedIndex;
-        side.Children.Add(theme);
-        var glass = new ToggleSwitch { Header = "玻璃与背景材质", IsOn = true };
-        side.Children.Add(glass);
-        var optical=new ToggleSwitch{Header="播放条折射 · D3D11",IsOn=true};
-        optical.Toggled+=(_,_)=>{optics=optical.IsOn;glassGeneration++;RefreshGlass();};
-        side.Children.Add(optical);
-        var motion = new ToggleSwitch { Header = "减少动态效果" };
-        motion.Toggled += (_,_) => { reduced = lyrics.Reduced = motion.IsOn; Animate(); };
-        side.Children.Add(motion);
+        var themes=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3};
+        string[] modes={"系统","浅色","深色"};
+        void SelectTheme(int selection) {
+            for(int i=0;i<themes.Children.Count;i++) {
+                var item=(Button)themes.Children[i];
+                item.Background=Paint(i==selection?0xCC1220u:0x888899u,i==selection?(byte)255:(byte)32);
+                if(i==selection) item.Foreground=Paint(0xffffff);
+                else item.ClearValue(Control.ForegroundProperty);
+            }
+            root.RequestedTheme=(ElementTheme)selection;
+        }
+        for(int i=0;i<modes.Length;i++) {
+            int index=i;
+            themes.Children.Add(ActionButton(modes[i],(_,_)=>SelectTheme(index)));
+        }
+        SelectTheme(2);
+        side.Children.Add(themes);
+        void Option(string label,bool on,Action<bool> change) {
+            var mark=new Border{Width=30,Height=18,CornerRadius=new CornerRadius(9),Padding=new Thickness(2)};
+            var knob=new Ellipse{Width=14,Height=14,Fill=Paint(0xffffff)};
+            mark.Child=knob;
+            var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8};
+            row.Children.Add(mark);
+            row.Children.Add(Label(label,13));
+            void Sync() {
+                mark.Background=on?Paint(0xCB1022):Paint(0x85858A);
+                knob.HorizontalAlignment=on?HorizontalAlignment.Right:HorizontalAlignment.Left;
+                AutomationProperties.SetName(row,label+(on?" 开":" 关"));
+            }
+            Sync();
+            side.Children.Add(ActionButton(row,(_,_)=>{on=!on;Sync();change(on);}));
+        }
+        Option("玻璃与背景材质",glassOn,on=>{glassOn=on;ApplySurface();});
+        Option("播放条折射",optics,on=>{optics=on;glassGeneration++;RefreshGlass();});
+        Option("减少动态效果",reduced,on=>{reduced=lyrics.Reduced=on;ResetGlint(glassPointer);Animate();});
         Animate();
         var panel = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(20,12,20,76),
             Child = queue };
         var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
-        bool closing = false, hasMica = true;
+        bool closing = false;
         AppWindow.Closing += (_,_) => closing = true;
         Closed += (_,_) => closing = true;
         void Palette()
@@ -183,16 +207,11 @@ sealed partial class Desktop : Window
             bool highContrast;
             try { highContrast = accessibility.HighContrast; }
             catch (System.Runtime.InteropServices.COMException) { highContrast = true; }
-            darkMode=dark;glassOn=glass.IsOn;contrastMode=highContrast;
+            darkMode=dark;contrastMode=highContrast;
             TintPlayer(dark,highContrast);
-            bool mica = glass.IsOn && !highContrast;
-            if (mica != hasMica) {
-                hasMica = mica;
-                SystemBackdrop = mica ? new MicaBackdrop() : null;
-            }
             if(homeReady) { ApplySurface(); return; }
             byte shade = dark ? (byte)32 : (byte)247;
-            root.Background = mica || highContrast ? null :
+            root.Background = highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(255,shade,shade,shade));
             sidebar.Background = highContrast ? null : new SolidColorBrush(Windows.UI.Color.FromArgb(42,112,112,126));
             panel.Background = highContrast ? null :
@@ -202,7 +221,7 @@ sealed partial class Desktop : Window
         // Refresh on window activation and XAML theme changes instead.
         Activated += (_,e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Palette(); };
         root.ActualThemeChanged += (_,_) => Palette();
-        glass.Toggled += (_,_) => Palette();
+
         Palette();
         Grid.SetColumn(panel,1);
         body.Children.Add(panel);
