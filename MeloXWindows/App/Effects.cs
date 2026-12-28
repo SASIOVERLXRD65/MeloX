@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using MeloX.Audio;
@@ -28,7 +29,7 @@ sealed partial class Desktop
         } catch(Exception) {status.Text="音效设置无法读取，使用系统播放";}
     }
 
-    StackPanel SoundPanel()
+    StackPanel SoundPanel(CancellationToken token)
     {
         var panel=new StackPanel{Spacing=10};
         var enabled=new ToggleSwitch{Header="本地 WAV 音效",IsOn=sound.Enabled,OnContent="启用",OffContent="系统播放"};
@@ -75,8 +76,9 @@ sealed partial class Desktop
             button.IsEnabled=false;
             report.Text="正在比较原声和处理输出…";
             try {
-                var result=await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(15));
-                report.Text="离线处理通过 · "+result+"\n"+await WaveProbe.Listen();
+                var result=await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(15),token);
+                token.ThrowIfCancellationRequested();
+                report.Text="离线处理通过 · "+result+"\n"+await WaveProbe.Listen(token);
             } catch(Exception error) {report.Text=$"自检未完成 · 0x{error.HResult:X8}";}
             finally {button.IsEnabled=true;}
         });
@@ -85,12 +87,17 @@ sealed partial class Desktop
         return panel;
     }
 
+    ContentDialog? soundDialog;
     async void SoundDialog()
     {
+        if(soundDialog!=null) return;
+        using var session=new CancellationTokenSource();
         var dialog=new ContentDialog{XamlRoot=root.XamlRoot,Title="本地音效",CloseButtonText="完成",
-            Content=new ScrollViewer{Content=SoundPanel(),MaxHeight=Math.Max(200,root.ActualHeight-240)}};
+            Content=new ScrollViewer{Content=SoundPanel(session.Token),MaxHeight=Math.Max(200,root.ActualHeight-240)}};
+        soundDialog=dialog;
         try {await dialog.ShowAsync();}
         catch(System.Runtime.InteropServices.COMException) {return;}
+        finally {session.Cancel(); soundDialog=null;}
         compareDry=false;
         if(wave!=null) wave.Effect=CurrentEffect();
         try { Store.Save("sound.v1",JsonSerializer.SerializeToUtf8Bytes(sound)); }

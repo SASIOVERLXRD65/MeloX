@@ -172,3 +172,6 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 
 ### C8 歌词（接续 c370d18）
 参考 Desktop LyricParser.swift 的 750ms 标注与 5s 原文匹配，新增 Annotation.cs，按顺序将 LRC 译文和罗马音映射至 YRC，缺失时补相邻去重的直接标注。逐字亮度前沿由媒体时间重算，超高行随当前行进度揭示，手动浏览优先。Tests/domain.sh 的跨时轴、单次归属、长句及既有测试通过。WinUI C# 类型检查通过，等待 Windows 截图。
+
+### C8 沉浸队列与验收（接续 1aa0366）
+音频 c370d18 Windows CI 52358641628 通过，C7 → C8，已安装入口选择 DSP，MF 输出 96000 帧，原声最大整数误差 0，深夜模式峰值 1070，相对差异 0.186。AudioRender endpoints=0，SourceNotSupported 0xC00D36FA，并未验证实际发声。队列改为独立 ItemsRepeater，复用时检查条目身份，新测试滚到第 75 项并检查当前选曲。新增真实音效对话框预设、强度及旁路切换断言。复现见 VERIFY_X64，等待 Windows 复核。

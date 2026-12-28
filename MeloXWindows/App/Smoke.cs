@@ -12,6 +12,7 @@ using Windows.Media.Transcoding;
 using System.Threading;
 using MeloX.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace MeloX;
 
@@ -42,12 +43,12 @@ sealed partial class Desktop
         return info;
     }
 
-    async Task<string> Snapshot(string name)
+    async Task<string> Snapshot(string name,UIElement? surface=null)
     {
         try {
             await Task.Delay(360);
             var image=new RenderTargetBitmap();
-            await image.RenderAsync(root);
+            await image.RenderAsync(surface??root);
             var buffer=await image.GetPixelsAsync();
             using var reader=DataReader.FromBuffer(buffer);
             var pixels=new byte[buffer.Length];
@@ -84,7 +85,24 @@ sealed partial class Desktop
         await Task.Delay(550);
         if(!immersiveQueue || lyrics.View.IsHitTestVisible || !nextPanel.IsHitTestVisible || upNext.Children.Count<2)
             throw new InvalidOperationException("Queue panel");
+        if(queueRows.TryGetElement(1) is not Grid {Children.Count:2}) throw new InvalidOperationException("Queue row missing");
         image+=await Snapshot("stage-queue");
+        var playing=queue.SelectedItem;
+        var moved=(Entry)queue.Items[3];
+        ChangeQueueRow(moved,-1,false);
+        if(!ReferenceEquals(queue.Items[2],moved) || !ReferenceEquals(queue.SelectedItem,playing))
+            throw new InvalidOperationException("Queue move changed track");
+        ChangeQueueRow(moved,0,true);
+        if(queue.Items.Contains(moved) || !ReferenceEquals(queue.SelectedItem,playing) || media.IsValueCreated)
+            throw new InvalidOperationException("Queue removal changed track");
+        for(int i=0;i<70;i++) queue.Items.Add(new Entry(new Item(300+i,$"窗前练习 {i+1:00}",Kind.Song,"原创测试"),null));
+        DrawQueue();
+        await Task.Delay(350);
+        nextPanel.ChangeView(null,nextPanel.ScrollableHeight,null,true);
+        await Task.Delay(450);
+        if(nextPanel.VerticalOffset<1000 || queueRows.TryGetElement(queue.Items.Count-1)==null ||
+           !ReferenceEquals(queue.SelectedItem,playing)) throw new InvalidOperationException("Queue scroll beyond 40");
+        image+=await Snapshot("queue-end");
         SwitchPanel(false);
         await Task.Delay(550);
         if(immersiveQueue || !lyrics.View.IsHitTestVisible || nextPanel.IsHitTestVisible) throw new InvalidOperationException("Lyric panel");
@@ -336,7 +354,22 @@ sealed partial class Desktop
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
 
                 result+="; "+await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(20));
-                sound=sound with {Enabled=true};
+                SoundDialog();
+                await Task.Delay(500);
+                if(soundDialog?.Content is not ScrollViewer {Content:StackPanel controlsPanel})
+                    throw new InvalidOperationException("No local effect controls");
+                ((ToggleSwitch)controlsPanel.Children[0]).IsOn=true;
+                ((ComboBox)controlsPanel.Children[2]).SelectedIndex=(int)MeloX.Audio.Mode.Bass;
+                ((Slider)controlsPanel.Children[3]).Value=60;
+                var compare=(ToggleSwitch)controlsPanel.Children[4];
+                compare.IsOn=true;
+                if(!CurrentEffect().Target.Bypass) throw new InvalidOperationException("Comparison bypass");
+                compare.IsOn=false;
+                if(CurrentEffect().Strength!=.6 || CurrentEffect().Target.Bass<=0 || CurrentEffect().Target.Bypass)
+                    throw new InvalidOperationException("No local bass preset");
+                result+=await Snapshot("effects",controlsPanel);
+                soundDialog.Hide();
+                await Task.Delay(400);
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 int priorStarts=waveStarts;

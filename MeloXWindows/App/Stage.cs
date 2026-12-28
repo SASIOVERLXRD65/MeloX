@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -13,6 +14,7 @@ sealed partial class Desktop
 {
     readonly Grid chrome=new(){Visibility=Visibility.Collapsed};
     readonly Grid levelGlass=new(),panelGlass=new();
+    readonly ItemsRepeater queueRows=new();
     readonly StackPanel upNext=new(){Spacing=5};
     readonly ScrollViewer nextPanel=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,Visibility=Visibility.Collapsed};
     readonly TextBlock emptySong=Label("暂无歌词",23,true);
@@ -123,6 +125,19 @@ sealed partial class Desktop
         now.Children.Add(keys);
         stageSeek.ValueChanged+=(_,_)=>{if(!syncingStage && full) transport.SeekTo(stageSeek.Value);};
         transport.Changed+=SyncStage;
+        queueRows.ItemTemplate=(DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='56'/></DataTemplate>");
+        queueRows.ElementPrepared+=(_,args)=>{
+            var host=(Grid)args.Element;
+            host.Children.Clear();
+            if(args.Index>=0 && args.Index<queue.Items.Count && queue.Items[args.Index] is Entry entry)
+                BuildQueueRow(host,args.Index,entry);
+        };
+        queueRows.ElementClearing+=(_,args)=>{
+            var host=(Grid)args.Element;
+            host.Tag=null;
+            host.Children.Clear();
+        };
         nextPanel.Content=upNext;
         nextPanel.RequestedTheme=ElementTheme.Dark;
         Grid.SetColumn(nextPanel,2);
@@ -131,7 +146,7 @@ sealed partial class Desktop
         emptySong.Foreground=Paint(0xffffff,148);
         emptySong.Visibility=Visibility.Collapsed;
         body.Children.Add(emptySong);
-        queue.SelectionChanged+=(_,_)=>{if(full && immersiveQueue) DrawQueue();};
+        queue.SelectionChanged+=(_,_)=>{if(full && immersiveQueue && !editing) DrawQueue(true);};
     }
 
     void SyncStage()
@@ -171,11 +186,11 @@ sealed partial class Desktop
         RefreshCapsules();
     }
 
-    void DrawQueue(int? start=null)
+    void DrawQueue(bool reveal=false)
     {
         upNext.Children.Clear();
         int count=queue.Items.Count;
-        int first=start??Math.Max(0,queue.SelectedIndex/40*40);
+        double offset=nextPanel.VerticalOffset;
         var heading=Label($"播放队列   ·   {count}",22,true);
         heading.Margin=new Thickness(8,0,0,16);
         upNext.Children.Add(heading);
@@ -194,45 +209,113 @@ sealed partial class Desktop
         mix.IsEnabled=false;
         modes.Children.Add(mix);
         upNext.Children.Add(modes);
-        if(first>0) upNext.Children.Add(ActionButton("上一页",(_,_)=>DrawQueue(first-40)));
-        for(int i=first;i<Math.Min(count,first+40);i++) {
-            if(queue.Items[i] is not Entry entry) continue;
-            bool selected=i==queue.SelectedIndex;
-            var line=new Grid{ColumnSpacing=14,Padding=new Thickness(12,10,12,10)};
-            line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(44)});
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,44));
-            else line.Children.Add(selected?Symbol("\uE8D6",17):Label($"{i+1:00}",14));
-            var text=new StackPanel{Spacing=3};
-            text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,17,true));
-            var by=Label(entry.Song?.Artist??"本地音乐",13);
-            by.Opacity=.65;
-            text.Children.Add(by);
-            Grid.SetColumn(text,1);
-            line.Children.Add(text);
-            var duration=Label(entry.Song?.Duration??"",13);
-            duration.Opacity=.68;
-            Grid.SetColumn(duration,2);
-            line.Children.Add(duration);
-            var action=Bare(line,entry.DisplayName,()=>{
-                if(!queue.Items.Contains(entry)) return;
-                if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();
-                else queue.SelectedItem=entry;
-            });
-            action.HorizontalAlignment=HorizontalAlignment.Stretch;
-            action.Background=Paint(0xffffff,selected?(byte)38:(byte)0);
-            action.Foreground=Paint(0xffffff);
-            upNext.Children.Add(action);
+        upNext.Children.Add(queueRows);
+        queueRows.ItemsSource=new System.Collections.ObjectModel.ObservableCollection<object>(Enumerable.Range(0,count).Cast<object>());
+        if(count==0) upNext.Children.Add(Label("队列为空",14));
+        int current=queue.SelectedIndex;
+        DispatcherQueue.TryEnqueue(()=>{
+            if(!full || !immersiveQueue || current!=queue.SelectedIndex) return;
+            if(reveal && current>=0 && current<queue.Items.Count && queueRows.IsLoaded && queueRows.ItemsSourceView.Count>current) {
+                var row=queueRows.GetOrCreateElement(current);
+                row.StartBringIntoView(new BringIntoViewOptions{AnimationDesired=!reduced,VerticalAlignmentRatio=.35});
+            } else if(offset>0) nextPanel.ChangeView(null,offset,null,true);
+        });
+    }
+
+    void ChangeQueueRow(Entry entry,int delta,bool remove)
+    {
+        int from=queue.Items.IndexOf(entry);
+        var current=queue.SelectedItem;
+        if(from<0 || (remove && ReferenceEquals(entry,current)) ||
+           (!remove && (from+delta<0 || from+delta>=queue.Items.Count))) return;
+        editing=true;
+        try {
+            queue.Items.RemoveAt(from);
+            if(!remove) queue.Items.Insert(from+delta,entry);
+            queue.SelectedItem=current;
+        } finally { editing=false; }
+        if(full && immersiveQueue) DrawQueue();
+    }
+
+    async void LocalRow(Grid host,Entry entry,TextBlock by,TextBlock duration,Grid line)
+    {
+        if(entry.File is not {} file) return;
+        bool Current()=>!stopped && ReferenceEquals(host.Tag,entry);
+        try {
+            var meta=await file.Properties.GetMusicPropertiesAsync();
+            if(!Current()) return;
+            if(!string.IsNullOrWhiteSpace(meta.Artist)) by.Text=meta.Artist;
+            if(meta.Duration>TimeSpan.Zero) duration.Text=$"{(int)meta.Duration.TotalMinutes}:{meta.Duration.Seconds:00}";
+            using var thumb=await file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.MusicView,84);
+            if(!Current() || thumb?.Type!=Windows.Storage.FileProperties.ThumbnailType.Image) return;
+            var image=new Microsoft.UI.Xaml.Media.Imaging.BitmapImage{DecodePixelWidth=84};
+            await image.SetSourceAsync(thumb);
+            if(!Current()) return;
+            line.Children.RemoveAt(0);
+            line.Children.Add(new Border{Width=34,Height=34,CornerRadius=new CornerRadius(5),
+                Child=new Image{Source=image,Stretch=Stretch.UniformToFill}});
+        } catch(Exception) { /* Metadata is optional and never blocks playback. */ }
+    }
+
+    void BuildQueueRow(Grid host,int i,Entry entry)
+    {
+        bool selected=i==queue.SelectedIndex;
+        var line=new Grid{ColumnSpacing=11,Padding=new Thickness(15,7,5,7)};
+        line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(34)});
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,34));
+        else line.Children.Add(selected?Symbol("\uE8D6",17):Label($"{i+1:00}",14));
+        var text=new StackPanel{Spacing=3};
+        text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,14,true));
+        var by=Label(entry.Song?.Artist??"本地音乐",12);
+        by.Opacity=.65;
+        text.Children.Add(by);
+        Grid.SetColumn(text,1);
+        line.Children.Add(text);
+        var duration=Label(entry.Song?.Duration??"",13);
+        duration.Opacity=.68;
+        Grid.SetColumn(duration,2);
+        line.Children.Add(duration);
+        var action=Bare(line,entry.DisplayName,()=>{
+            if(!queue.Items.Contains(entry)) return;
+            if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();
+            else queue.SelectedItem=entry;
+        });
+        action.HorizontalAlignment=HorizontalAlignment.Stretch;
+        action.Background=Paint(0xffffff,selected?(byte)38:(byte)0);
+        action.Foreground=Paint(0xffffff);
+        host.ColumnDefinitions.Clear();
+        host.ColumnDefinitions.Add(new ColumnDefinition());
+        host.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(36)});
+        host.Children.Add(action);
+        var menu=new MenuFlyout();
+        void Add(string label,Action execute) {
+            var item=new MenuFlyoutItem{Text=label};
+            item.Click+=(_,_)=>execute();
+            menu.Items.Add(item);
         }
-        if(first+40<count) upNext.Children.Add(ActionButton("下一页",(_,_)=>DrawQueue(first+40)));
-        if(nextPanel.IsLoaded) nextPanel.ChangeView(null,0,null,true);
+        Add(selected?"播放或暂停":"播放",()=>{
+            if(!queue.Items.Contains(entry)) return;
+            if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback(); else queue.SelectedItem=entry;
+        });
+        if(i>0) Add("上移",()=>ChangeQueueRow(entry,-1,false));
+        if(i+1<queue.Items.Count) Add("下移",()=>ChangeQueueRow(entry,1,false));
+        if(!selected) Add("从队列移除",()=>ChangeQueueRow(entry,0,true));
+        var more=Bare(Symbol("\uE712",15),"队列操作 · "+entry.DisplayName,()=>{});
+        more.Width=more.Height=28;
+        more.Flyout=menu;
+        Grid.SetColumn(more,1);
+        host.Children.Add(more);
+        host.Tag=entry;
+        LocalRow(host,entry,by,duration,line);
     }
 
     void SwitchPanel(bool queueMode,bool animate=true)
     {
         immersiveQueue=queueMode;
-        if(queueMode) DrawQueue(); else lyrics.ResumeFocus();
+        if(queueMode) DrawQueue(true); else lyrics.ResumeFocus();
+        nextPanel.IsEnabled=queueMode;
         foreach(var item in upNext.Children)
             if(item is Button b) b.IsTabStop=queueMode;
         selectQueue.Background=Paint(0xffffff,queueMode?(byte)55:(byte)0);

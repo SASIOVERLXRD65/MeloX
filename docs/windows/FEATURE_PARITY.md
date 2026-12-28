@@ -82,3 +82,9 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 | MeloX/Features/Home/HomeRecommendationFeed.swift、MeloXDesktop/Core/Networking/NeteaseAPI.swift | App/Home.cs、Discovery.cs、Catalog.cs | 真实元数据、分类、歌单与已载入收藏过滤。热播按上游标题匹配，首屏数据有数量上限。 |
 | MeloXDesktop/Features/Player/DesktopLyricsScrollView.swift | App/LyricPane.cs、LyricDepth.cs、Lyrics/Motion.cs | 逐字空隙与回跳按媒体时钟重算，焦点旁行仍为栅格近似。 |
 | MeloXDesktop/Core/Playback | App/Playback.cs、PlayerViews.cs、Stage.cs | 服务报告音质、封面取色、自动连播开关。未接入双 deck 或 DSP 实时渲染。 |
+
+### C8 本地 PCM WAV
+
+- vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift → Audio/Graph.cs、WaveDeck.cs、App/WaveSource.cs。真实 C DSP 在受支持本地文件上按需供给 MediaPlayer，原声与八个非智能模式，实时强度、十段 EQ 和临时旁路。Phase 2/3、自动过渡、压缩格式与在线源尚未接入此处理链。
+- MeloXDesktop/Core/Lyrics/LyricParser.swift → Lyrics/Annotation.cs，译文和罗马音跨时轴按原文传递。长句、逐字及滚动见 App/LyricPane.cs 与 LyricScroll.cs。仍未实现全部逐字辉光、TTML 与多轨样式。
+- MeloXDesktop/Features/Player/Queue/DesktopQueueRow.swift 与 DesktopQueueMetrics.swift → App/Stage.cs。独立虚拟滚动、在线与本地封面、播放、上移、下移和移除非当前项。

@@ -82,7 +82,7 @@ static class WaveProbe
         return $"MF DSP frames={Frames} dryError={maxError} wetPeak={peak} delta={delta:F3}";
     }
 
-    public static async Task<string> Listen()
+    public static async Task<string> Listen(System.Threading.CancellationToken token)
     {
         if((await DeviceInformation.FindAllAsync(DeviceClass.AudioRender)).Count==0)
             return "未检测到音频输出设备，无法验证播放";
@@ -91,20 +91,22 @@ static class WaveProbe
         using var player=new MediaPlayer{AutoPlay=false,Volume=.35};
         player.CommandManager.IsEnabled=false;
         player.Source=new MediaPlaybackItem(source);
+        token.ThrowIfCancellationRequested();
         player.Play();
         var clock=player.PlaybackSession;
-        for(int i=0;i<50 && clock.Position.TotalSeconds<.2;i++) await Task.Delay(100);
+        for(int i=0;i<50 && clock.Position.TotalSeconds<.2;i++) await Task.Delay(100,token);
         if(clock.Position.TotalSeconds<.2 || wav.Delivered==0) return "播放时钟未推进";
         player.Pause();
-        await Task.Delay(150);
+        await Task.Delay(150,token);
         double paused=clock.Position.TotalSeconds;
-        await Task.Delay(220);
+        await Task.Delay(220,token);
         if(Math.Abs(clock.Position.TotalSeconds-paused)>.04 || !clock.CanSeek) return "暂停或定位未验证";
         clock.Position=TimeSpan.FromSeconds(1.1);
-        await Task.Delay(350);
+        await Task.Delay(350,token);
         if(Math.Abs(clock.Position.TotalSeconds-1.1)>.09) return "暂停定位未通过";
+        token.ThrowIfCancellationRequested();
         player.Play();
-        await Task.Delay(400);
+        await Task.Delay(400,token);
         return clock.Position.TotalSeconds>1.28?"时钟、暂停、定位与继续通过，请确认听到两段提示音":"恢复播放未通过";
     }
 }
