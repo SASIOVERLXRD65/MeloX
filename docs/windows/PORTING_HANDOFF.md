@@ -18,3 +18,19 @@ Linux 根目录执行 sh MeloXWindows/Tests/run.sh。五档采样率各单双声
 ## 待办
 
 阶段 A 未验收。先核实窗口边框、多屏位置、还原、系统菜单、贴靠、最小尺寸、高对比、英文、资源字典与动画，再对照 README 录屏。B 仅有本地系统播放器初步入口，尚无登录、在线服务、下载、缓存、进度与设备集成。C–E 均未验收，详见 FEATURE_PARITY.md。无签名、安装包、性能、长播或用户机器测试记录。
+
+## 本地模型开发检查点
+
+09e76ab 的 VS MSBuild 已在 windows-2022 发布到 out，启动检查失败。8f0bb6b 延迟媒体组件初始化并扩充启动诊断。
+
+Linux x64 Python 3.12 的独立数值回归，未集成到播放器。按 docs/audio/MOOD_MODEL.md 获取 Google YAMNet v1，归档 SHA256 be65f33dc14caf40e2044c71ebb2633d04deb059b6916eaa06a408e1070b018c。解包后由转换器强制校验 1.tflite。权重仅用于本地验证，未加入 Git。分发须携 MeloXShared/Playback/MeloXMood-LICENSE.txt、Google / TensorFlow Authors 署名及转换说明。保留 84–110 层卷积、全局平均池化与 132、271–276 七个 sigmoid 输出。版本 yamnet-v1-141fba1c-melox-1。
+
+在仓库外的临时目录存放 1.tflite，设 WORK 为该目录绝对路径，仓库根执行
+
+    python3 -m venv "$WORK/venv"
+    "$WORK/venv/bin/python" -m pip install -r MeloXWindows/Inference/requirements.txt
+    sh MeloXWindows/Tests/run.sh
+    MeloXWindows/Tests/mood-check "$WORK/patches.bin"
+    "$WORK/venv/bin/python" MeloXWindows/Inference/convert.py "$WORK/1.tflite" "$WORK/patches.bin" "$WORK/model.onnx"
+
+本次 ONNX SHA256 3397fcc5fb9bc71ff325d399bf31aba7f1c3edec0fbba427bf62cbd0a7d2bda4。C++20 对照 MoodChecks.swift 六种采样率、三窗各两处频带、静音、取消、六类阈值与弱证据拒绝通过。ORT CPU 三窗有限，首窗七输出满足绝对误差小于 max(2e-7, 参考值 × 4%)，音乐分 0.00860667，低于 0.6。此输入应回退。尚需 Windows ORT 加载、版本化缓存、切歌中断、实链融合及性能验证。

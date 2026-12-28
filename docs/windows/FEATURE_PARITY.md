@@ -19,3 +19,10 @@
 ## 边界与许可
 
 UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。缓存按用户、歌曲、版本隔离，迁移先备份再事务提交。凭据仅限系统保险库。渲染线程只收预分配 PCM 与原子参数，分析在后台。GPLv3 主项目，AudioStreaming MIT 保留 NOTICE，PV Tool 非商业模板隔离。YAMNet v1 Apache 2.0 须从原权重核哈希并重做转换，禁止直接执行 Core ML。BeatNet 模型按 BeatNet-NOTICE.md 标注 CC BY 4.0，代码另审，未核实不分发。排除 DJ。
+
+### 接口复核
+
+- Core/Settings/Playback/MusicQuality.swift 保留 128000、320000、flac、hires、jyeffect、sky、jymaster 七种持久化值。NeteaseAPI.swift 中 playbackSource 与 downloadSource 分开，播放回退不能授予下载权限。
+- AutoMixDeckTransitionController.swift 的 prepare、cancel、reset、pauseAll、resumeIncomingIfNeeded、finishIfOutgoingEnded 要覆盖双 deck 取消与尾帧竞争。AutoMixTempoEnvelope 与 AutoMixFadeEnvelope 分开检查。
+- Core/Lyrics/LyricParser.swift 先 YRC 后 LRC，翻译与罗马音分别经 attachSecondaryLyrics 对齐。DesktopNowPlayingLayout.swift 展开参考 1200 × 768，歌词顶部留白 40。
+- vendor/AudioStreaming/Sources/AudioStreaming/Effects/MoodFrontend.swift 和 MusicMood.swift 对应 MeloXWindows/Inference/MoodFrontend.hpp、MoodEvidence.hpp。独立 Linux 测试通过，尚未接入 Windows 应用。
