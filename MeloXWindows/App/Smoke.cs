@@ -113,7 +113,7 @@ sealed partial class Desktop
         editing=true;
         queue.Items.Clear();
         for(int i=0;i<names.Length;i++)
-            queue.Items.Add(new Entry(new Item(100+i,names[i],Kind.Song,"MeloX · 自写测试"),null));
+            queue.Items.Add(new Entry(new Item(100+i,names[i],Kind.Song,"MeloX · 自写测试",Milliseconds:120000+i*6000),null));
         queue.SelectedIndex=1;
         editing=false;
         ShowHome();
@@ -229,7 +229,8 @@ sealed partial class Desktop
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
             AccountAction();
-            if(actions.Children.Count!=2) throw new InvalidOperationException("Login choices");
+            if(actions.Children.Count!=3) throw new InvalidOperationException("Login choices");
+            captures+=await Snapshot("login-options");
             AccountAction(true);
             captures+=await Snapshot("sms-login");
             var form=(Microsoft.UI.Xaml.Controls.StackPanel)actions.Children[0];
@@ -292,8 +293,15 @@ sealed partial class Desktop
             RenderResults();
             captures+=await Snapshot("library");
             libraryFilter!.Text="晨间";
-            if(results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem)
-                throw new InvalidOperationException("Library filter");
+            captures+=await Snapshot("library-search");
+            if(results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem {Tag:long id} || id!=9)
+                throw new InvalidOperationException($"Library filter count={results.Items.Count}");
+            libraryFilter.Text="";
+            await Task.Delay(150);
+            if(results.Items.Count!=2) throw new InvalidOperationException("Library clear");
+            liked.Remove(9);
+            RenderResults();
+            if(results.Items.Count!=1) throw new InvalidOperationException("Library removal");
             liked=null;
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)

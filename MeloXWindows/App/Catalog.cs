@@ -175,7 +175,7 @@ sealed partial class Desktop
             browse.Dispose();
             browse=new();
         }
-        if(qr.Source!=null || signingIn) login.Cancel();
+        if(qr.Source!=null || signingIn) { login.Cancel(); signingIn=false; }
         qr.Source=null;
         qr.Visibility=Visibility.Collapsed;
         catalog.Visibility=show?Visibility.Visible:Visibility.Collapsed;
@@ -246,7 +246,8 @@ sealed partial class Desktop
         if(title.StartsWith("收藏歌曲",StringComparison.Ordinal)) {
             searchBar.Visibility=Visibility.Collapsed;
             libraryFilter=new TextBox{PlaceholderText="搜索已加载的收藏歌曲",Width=210,CornerRadius=new CornerRadius(18)};
-            libraryFilter.TextChanged+=(sender,_)=>{if(ReferenceEquals(sender,libraryFilter)) RenderResults();};
+            libraryFilter.TextChanging+=(_,_)=>{if(!ct.IsCancellationRequested) RenderResults();};
+            Highlight("收藏歌曲");
             actions.Children.Add(libraryFilter);
         }
         actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
@@ -309,12 +310,10 @@ sealed partial class Desktop
                 var play=Bare(info,"播放 "+item.DisplayName,()=>PlaySong(item));
                 play.HorizontalAlignment=HorizontalAlignment.Stretch;
                 grid.Children.Add(play);
-                row.Children.Add(ActionButton("＋",(_,_)=>{queue.Items.Add(new Entry(item,null));notice.Text="已加入队列";}));
-                row.Children.Add(ActionButton(favorite?"取消收藏":"收藏",(_,_)=>Favorite(item)));
                 row.Children.Add(More(item));
                 Grid.SetColumn(row,1);
                 grid.Children.Add(row);
-                results.Items.Add(new ListViewItem{Content=grid,HorizontalContentAlignment=HorizontalAlignment.Stretch});
+                results.Items.Add(new ListViewItem{Tag=item.Id,Content=grid,HorizontalContentAlignment=HorizontalAlignment.Stretch});
                 continue;
             } else {
                 row.Children.Add(ActionButton("查看",(_,_)=>OpenDetail(item)));
@@ -500,10 +499,18 @@ sealed partial class Desktop
         Highlight("");
         signingIn=true;
         if(sms==null) {
-            notice.Text="选择网易云登录方式";
+            notice.Text="选择登录方式。可前往官网查看安全提示，网页登录不会自动授权 MeloX。";
             actions.Children.Add(ActionButton("手机扫码",(_,_)=>AccountAction(false)));
             actions.Children.Add(ActionButton("短信验证码登录",(_,_)=>AccountAction(true)));
-            signingIn=false;
+            actions.Children.Add(ActionButton("打开网易云官网",async (_,_)=>{
+                if(ct.IsCancellationRequested) return;
+                bool opened=false;
+                try { opened=await Launcher.LaunchUriAsync(new Uri("https://music.163.com/#/login")); }
+                catch(Exception) { }
+                if(!ct.IsCancellationRequested) notice.Text=opened
+                    ?"请在官网处理安全验证，再回到此处选择登录方式。MeloX 不读取浏览器登录信息。"
+                    :"无法打开浏览器，请检查默认浏览器或使用网易云官方 App。";
+            }));
             return;
         }
         if(sms==true) { SmsForm(ct); return; }

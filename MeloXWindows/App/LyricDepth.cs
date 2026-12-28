@@ -80,7 +80,7 @@ sealed partial class LyricPane
         try {
             await System.Threading.Tasks.Task.Delay(45);
             if(!layer.IsLoaded || text.ActualWidth<2 || text.ActualHeight<2 || layer.Children.Count>1) return;
-            if(distance!=Math.Abs(index-active) || browsing || !ReferenceEquals(row,View.Items[index])) return;
+            if(index>=View.Items.Count || distance!=Math.Abs(index-active) || browsing || !ReferenceEquals(row,View.Items[index])) return;
             int scale=distance==2?2:distance==3?3:4;
             var bitmap=new RenderTargetBitmap();
             await bitmap.RenderAsync(text,Math.Max(1,(int)text.ActualWidth/scale),0);

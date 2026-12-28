@@ -104,6 +104,8 @@ sealed partial class Desktop
             action.Click+=(_,_)=>run();
             menu.Items.Add(action);
         }
+        Add("加入播放队列",()=>{queue.Items.Add(new Entry(song,null));notice.Text="已加入队列";});
+        Add(liked?.Contains(song.Id)==true?"取消收藏":"收藏",()=>Favorite(song));
         Add("加入歌单",()=>ChangeMembership(song,null));
         if(openedList is {} list && list.Creator==api.User?.Id)
             Add("从此歌单移出",()=>ChangeMembership(song,list));
@@ -116,7 +118,10 @@ sealed partial class Desktop
                     await Confirm(details[0].Name,$"歌手  {details[0].Artist}\n网易云 ID  {song.Id}","知道了");
             } catch(Exception e) {if(!ct.IsCancellationRequested) notice.Text=Message(e);}
         });
-        return new Button{Content="更多",Flyout=menu};
+        var more=Bare(Symbol("\uE712",16),"更多操作",()=>{});
+        more.Width=36;
+        more.Flyout=menu;
+        return more;
     }
 
     Offline[] ReadIndex(long owner)

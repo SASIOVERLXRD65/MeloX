@@ -73,3 +73,12 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 ### C1 长歌词
 
 依据 MeloXDesktop/Features/Player/DesktopLyricsScrollView.swift 的共享行锚点与 Core/Settings/Application/AppSettings.swift 的默认值和范围。Windows 的 Lyrics/FocusScroll.cs 使用当前滚动偏移和实际行高计算目标，App/LyricScroll.cs 在渲染帧中向目标靠近，可从当前呈现位置反向。侧栏提供 5%–80% 的会话内滑块，默认 25%。长列表预留首尾空间，四行以内保留 B2 的短列表布局。手动保持 2500 毫秒及指数缓动是本轮 Windows 取值。尚缺 Mac 版不同歌词样式的遮罩安全区、动态错峰、焦点比例持久化与高刷实测。
+
+### C7 修订
+
+| 原版路径 | Windows | 边界 |
+| --- | --- | --- |
+| MeloXShared/Account/NeteaseWebSignIn.swift | App/Catalog.cs、Services/Netease.cs | 系统浏览器只打开固定官网和严格匹配的安全页。未转移浏览器会话，无已核实 OAuth 回调。 |
+| MeloX/Features/Home/HomeRecommendationFeed.swift、MeloXDesktop/Core/Networking/NeteaseAPI.swift | App/Home.cs、Discovery.cs、Catalog.cs | 真实元数据、分类、歌单与已载入收藏过滤。热播按上游标题匹配，首屏数据有数量上限。 |
+| MeloXDesktop/Features/Player/DesktopLyricsScrollView.swift | App/LyricPane.cs、LyricDepth.cs、Lyrics/Motion.cs | 逐字空隙与回跳按媒体时钟重算，焦点旁行仍为栅格近似。 |
+| MeloXDesktop/Core/Playback | App/Playback.cs、PlayerViews.cs、Stage.cs | 服务报告音质、封面取色、自动连播开关。未接入双 deck 或 DSP 实时渲染。 |

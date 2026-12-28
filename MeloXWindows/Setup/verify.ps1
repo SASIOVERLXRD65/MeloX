@@ -1,5 +1,6 @@
 # Exercise visible buttons on a disposable public Windows CI runner.
 $ErrorActionPreference="Stop"
+$ProgressPreference="SilentlyContinue"
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {throw "Hosted test only"}
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MeloX.Windows.Dev'
@@ -37,7 +38,8 @@ New-Item -Type Directory -Force $profileDir | Out-Null
 $probe=Join-Path $profileDir "fixture-$([guid]::NewGuid()).txt"
 Set-Content $probe "settings"
 $legacy="$PWD/Setup/obj/C6.exe"
-Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c6-test-20261228-aafa347/MeloX-Setup-x64.exe' -OutFile $legacy
+curl.exe --fail --silent --show-error --location --retry 2 --max-time 90 --output $legacy 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c6-test-20261228-aafa347/MeloX-Setup-x64.exe'
+if($LASTEXITCODE){throw 'C6 download failed'}
 if((Get-FileHash $legacy).Hash -ne 'f706e23419cace9580c1ee922ed14bd609797adfc0deeb5ef225f81c725586d6'){throw "C6 digest mismatch"}
 Invoke-InstallerWindow $legacy
 $first=Get-ItemProperty $key
