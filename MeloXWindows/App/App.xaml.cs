@@ -86,7 +86,10 @@ sealed class Desktop : Window
             Drag();
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
-                if (lights.Children.Count != 3 || queue.ActualWidth <= 0) throw new InvalidOperationException();
+                if (lights.Children.Count != 3 || queue.ActualWidth <= 0) {
+                    File.WriteAllText("smoke.error",$"lights={lights.Children.Count}, queue={queue.ActualWidth}");
+                    Environment.Exit(3);
+                }
                 File.WriteAllText("smoke.ok","loaded");
                 DispatcherQueue.TryEnqueue(Close);
             }
@@ -127,7 +130,9 @@ sealed class Desktop : Window
         void Palette()
         {
             bool dark = root.ActualTheme == ElementTheme.Dark;
-            bool highContrast = accessibility.HighContrast;
+            bool highContrast;
+            try { highContrast = accessibility.HighContrast; }
+            catch (System.Runtime.InteropServices.COMException) { highContrast = true; }
             bool mica = glass.IsOn && !highContrast;
             if (!mica) SystemBackdrop = null;
             else SystemBackdrop ??= new MicaBackdrop();
@@ -137,10 +142,9 @@ sealed class Desktop : Window
             panel.Background = highContrast ? null :
                 new SolidColorBrush(Windows.UI.Color.FromArgb(dark ? (byte)16 : (byte)154,255,255,255));
         }
-        void ContrastChanged(Windows.UI.ViewManagement.AccessibilitySettings sender, object args)
-            => DispatcherQueue.TryEnqueue(Palette);
-        accessibility.HighContrastChanged += ContrastChanged;
-        Closed += (_,_) => accessibility.HighContrastChanged -= ContrastChanged;
+        // Desktop hosts can reject the WinRT HighContrastChanged subscription.
+        // Refresh on window activation and XAML theme changes instead.
+        Activated += (_,_) => Palette();
         root.ActualThemeChanged += (_,_) => Palette();
         glass.Toggled += (_,_) => Palette();
         Palette();
