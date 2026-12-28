@@ -20,7 +20,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: MeloXWindows/global.json
-      - run: dotnet publish App -c Release -r win-x64 -p:Platform=x64 -o out
+      - uses: microsoft/setup-msbuild@v2
+      - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |
           $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
           if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) { throw "Launch failed" }

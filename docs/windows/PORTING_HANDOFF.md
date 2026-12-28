@@ -4,10 +4,10 @@
 
 ## 复现
 
-Windows 11 x64，VS 2022 WinUI 工具、Windows SDK 22621、.NET SDK 8.0.408。仓库根目录 PowerShell 执行
+Windows 11 x64，VS 2022 WinUI 工具、Windows SDK 22621、.NET SDK 8.0.408。仓库根目录 VS Developer PowerShell 执行
 
     cd MeloXWindows
-    dotnet publish App -c Release -r win-x64 -p:Platform=x64 -o out
+    msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
     ./Tests/signal.ps1
     ./out/MeloX.exe
 
