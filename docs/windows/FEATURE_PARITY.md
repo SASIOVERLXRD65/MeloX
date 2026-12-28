@@ -26,3 +26,24 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 - AutoMixDeckTransitionController.swift 的 prepare、cancel、reset、pauseAll、resumeIncomingIfNeeded、finishIfOutgoingEnded 要覆盖双 deck 取消与尾帧竞争。AutoMixTempoEnvelope 与 AutoMixFadeEnvelope 分开检查。
 - Core/Lyrics/LyricParser.swift 先 YRC 后 LRC，翻译与罗马音分别经 attachSecondaryLyrics 对齐。DesktopNowPlayingLayout.swift 展开参考 1200 × 768，歌词顶部留白 40。
 - vendor/AudioStreaming/Sources/AudioStreaming/Effects/MoodFrontend.swift 和 MusicMood.swift 对应 MeloXWindows/Inference/MoodFrontend.hpp、MoodEvidence.hpp。独立 Linux 测试通过，尚未接入 Windows 应用。
+
+### 开发检查点对照
+
+下表只记录已编写的行为或确认的差距，不能从编译成功推导实际桌面效果。
+
+|源码与行为|Windows 入口或空缺|测试与限制|
+|---|---|---|
+|Features/Player/DesktopPlayerMotion.swift，进度展开 130ms、收起 170ms、音量 250ms、展开播放器 300ms|App/Transport.cs 提供基础拖动与独立音量|未实现相同缓动，待录屏反向中断|
+|App/DesktopRootView.swift、Features/Sidebar/DesktopSidebar.swift|App/App.xaml.cs 左栏、队列、底栏、左右交通灯|1001ddb 启动遇到缺少画刷，ba6a792 移除依赖。系统菜单、贴靠及失焦仍待桌面验证|
+|Features/Player/DesktopFloatingLyricsWindow.swift、DesktopMiniPlayerWindowConfiguration.swift|仅 App/LyricPane.cs 侧栏|独立窗口、置顶、鼠标穿透、迷你模式未做|
+|Core/Lyrics/LyricParser.swift|Lyrics/Timeline.cs 多时间戳、行时长、YRC 绝对毫秒、时间二分查找|.NET 合成文本通过，未解析 JSON 署名或翻译|
+|MeloXShared/LocalMusic/LocalMusicFolderScan.swift|App/App.xaml.cs 系统文件多选|未实现文件夹重扫、变更元数据和队列引用维护|
+|Core/Downloads/DownloadDatabase.swift、DownloadTransferClient.swift|无|待实现事务读写、按权限下载、取消和恢复|
+|Features/Account/DesktopLoginView.swift、Core/Networking/NeteaseDirectClient.swift|无|待实现官方登录、凭据保护及登出清理|
+|Features/Search/DesktopSearchView.swift|无|目录、个人库、插件来源分开，需取消旧搜索并防止过期联想覆盖|
+|Core/Networking/NeteaseListenTogetherAPI.swift|无|创建房间、邀请、列表与指令上报、心跳、离房待验证|
+|Core/Networking/NeteaseSocialAPI.swift|无|私信列表、历史、联系人、文本及动态分享待授权验证|
+|MeloX/Shared/Media/FavoriteSongIndicator.swift、Tests/Updates/FavoriteIndicatorChecks.swift|无|收藏状态星标与布局待对照|
+|vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift|Audio/Graph.cs 对接原生符号及九种预设|仅测试程序集，未进入实际设备回调|
+|Tools/BeatNet/convert_beatnet.py、MeloX/Resources/Models/BeatNet/BeatNet-NOTICE.md|无|CC BY 4.0 模型归属 Mojtaba Heydari，原代码许可须独立核验，不加载 Apple 包|
+|MeloX/Features/Player/TextPV、MeloXDesktop/Core/Settings/Lyrics/TextPVPreferences.swift|无|受 MeloX/Resources/PVTool-LICENSE.txt 约束，未复制或分发|

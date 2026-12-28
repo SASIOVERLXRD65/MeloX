@@ -44,3 +44,11 @@ Linux x64 Python 3.12 的独立数值回归，未集成到播放器。按 docs/a
 当前歌词只实现基本行及词时间，仍缺翻译、罗马音、伪逐字、长音、弹簧、辉光、沉浸布局与拖动细节。进度从 PlaybackSession 读取，50 ms 刷新间隔尚未按显示器帧率优化。1001ddb 的 Windows Server 2022 runner 已通过原 C、C++ 和 .NET 歌词测试。
 
 在 Windows 的 MeloXWindows 目录执行 ./Tests/domain.ps1（需 x64 clang 与 MSVC 链接器），Linux 从仓库根执行 sh MeloXWindows/Tests/domain.sh。Linux .NET 8.0.408 已用原 C 共享库通过九种参数配置、有限采样、原声旁路和低音改变信号检查。音频回调尚未集成。Windows App SDK 使用包内 Microsoft 软件许可，已用于开发测试，正式分发前另核可再分发文件及通知。
+
+### .NET 推理验证
+
+在上面的转换步骤之后进入 MeloXWindows，从已固定 .NET SDK 的目录运行
+
+    dotnet run --project Tests/Mood -- "$WORK/model.onnx" "$WORK/patches.bin"
+
+Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保留 LICENSE 和 ThirdPartyNotices.txt）。只接受指定模型 SHA256，按版本和数值歌曲 ID 在会话内保存最多 256 组分数。默认关闭，缺模型或无效文件不开放入口。以信号测试 Linux x64 三窗首次 PredictAsync 单次 27.2 ms，不含预处理与加载，不能外推到 Windows。测试覆盖首窗七分、预先取消、命中与手动清空、默认关闭和模型缺失。尚缺实际切歌竞态、跨启动缓存、按账号生命周期销毁、数据从设备回调传入及决策回传。未打包模型或启用 UI。
