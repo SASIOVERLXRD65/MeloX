@@ -5,4 +5,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../Lyrics/Lyrics.csproj" /><ProjectReference Include="../../Audio/Audio.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../../App/GlassFilter.cs" Link="GlassFilter.cs"/></ItemGroup>
+  <ItemGroup><None Include="../Codecs/tone.*" Link="Codecs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
 </Project>

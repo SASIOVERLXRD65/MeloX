@@ -51,12 +51,14 @@ sealed partial class Desktop
             DispatcherQueue.TryEnqueue(()=>{if(!stopped && advanceQueue && active!=null && ReferenceEquals(active,source)) Next(1);});
         };
         p.MediaFailed += (sender,failure) => {
-            var reason=$"{failure.Error} 0x{failure.ExtendedErrorCode?.HResult:X8}";
+            var error=failure.Error;
+            int? result=failure.ExtendedErrorCode?.HResult;
+            var reason=$"{error} 0x{result:X8}";
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
                 if(!stopped && active!=null && ReferenceEquals(active,source)) {
                     if(wave!=null && queue.SelectedItem is Entry local &&
-                       failure.Error==MediaPlayerError.SourceNotSupported && failure.ExtendedErrorCode?.HResult!=unchecked((int)0xC00D36FA) && wave.Delivered==0) {
+                       error==MediaPlayerError.SourceNotSupported && result!=unchecked((int)0xC00D36FA) && wave.Delivered==0) {
                         _=Start(local,resumeAt,true);
                         return;
                     }

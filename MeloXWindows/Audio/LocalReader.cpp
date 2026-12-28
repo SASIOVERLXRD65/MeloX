@@ -23,12 +23,14 @@ struct Reader {
     UINT32 rate=0, channels=0, bits=0;
     DWORD offset=0;
     LONGLONG skipUntil=-1;
+    CO_MTA_USAGE_COOKIE mta=nullptr;
     bool started=false, eof=false, floating=false;
 
     ~Reader() {
         buffer.Reset();
         source.Reset();
         if(started) MFShutdown();
+        if(mta) CoDecrementMTAUsage(mta);
     }
 
     HRESULT format() {
@@ -51,6 +53,7 @@ struct Reader {
     }
 
     HRESULT open(const wchar_t* path,LONGLONG* ticks) {
+        CHECK(CoIncrementMTAUsage(&mta));
         CHECK(MFStartup(MF_VERSION,MFSTARTUP_NOSOCKET));
         started=true;
         ComPtr<IMFByteStream> file;

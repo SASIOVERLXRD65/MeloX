@@ -60,7 +60,12 @@ public partial class App : Application
     """);
 
     Window? window;
-    public App() => InitializeComponent();
+    public App()
+    {
+        if(Environment.GetCommandLineArgs().Contains("--smoke"))
+            UnhandledException+=(_,e)=>File.AppendAllText("smoke.error",e.Exception.ToString());
+        InitializeComponent();
+    }
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try

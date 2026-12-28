@@ -1,6 +1,13 @@
 using MeloX.Audio;
 using System;
 using MeloX.Lyrics;
+if(OperatingSystem.IsWindows() && Array.Exists(args,x=>x=="--codecs")) {
+    foreach(var ext in CodecProbe.Formats) {
+        Console.WriteLine("Native decoder "+ext);
+        Console.WriteLine(CodecProbe.Check(ext));
+        using var exclusive=File.Open(CodecProbe.Fixture(ext),FileMode.Open,FileAccess.Read,FileShare.None);
+    }
+}
 GlassChecks.Run();
 DeckChecks.Run();
 Word[] spaced=[new(1,.2,"晨"),new(2,.5,"光")];

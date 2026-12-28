@@ -180,7 +180,7 @@ sealed class Transport
 
     void Refresh()
     {
-        if (!media.IsValueCreated) return;
+        if (!media.IsValueCreated || media.Value.Source==null) return;
         var session = media.Value.PlaybackSession;
         bool playing=session.PlaybackState==MediaPlaybackState.Playing;
         if(play.Pause!=playing) play.Pause=playing;
