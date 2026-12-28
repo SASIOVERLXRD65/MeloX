@@ -79,6 +79,7 @@ sealed partial class Desktop
         tools.Children.Add(ActionButton("下移",(_,_)=>EditQueue(1)));
         tools.Children.Add(ActionButton("移除",(_,_)=>EditQueue(0,true)));
         queue.Header=tools;
+        ConfigureLibrary(side);
         checkpoint.Tick+=(_,_)=>SaveState();
         if(!Smoke) root.Loaded+=Restore;
         side.Children.Add(ActionButton("退出并清空队列",(_,_)=>ForgetLogin()));
@@ -122,20 +123,34 @@ sealed partial class Desktop
         string text=query.Text.Trim();
         if(text.Length==0) return;
         var kind=Enum.GetValues<Kind>()[kinds.SelectedIndex];
-        Load(ct=>api.Search(text,kind,ct),"搜索结果");
+        void Find(int offset)=>Load(ct=>api.Search(text,kind,ct,offset),"搜索结果",null,
+            offset>0?()=>Find(offset-30):null,()=>Find(offset+30));
+        Find(0);
     }
 
-    async void Load(Func<CancellationToken,Task<Item[]>> fetch,string title)
+    async void Load(Func<CancellationToken,Task<Item[]>> fetch,string title,Item? context=null,Action? previous=null,Action? next=null)
     {
         Page(true);
         var ct=browse.Token;
         visible=[];
         results.Items.Clear();
+        actions.Children.Clear();
+        openedList=context;
+        actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
+        if(previous!=null) actions.Children.Add(ActionButton("上一页",(_,_)=>previous()));
         notice.Text="加载中…";
         try {
             var data=await fetch(ct);
             ct.ThrowIfCancellationRequested();
             visible=data;
+            if(next!=null && data.Length>0) actions.Children.Add(ActionButton("下一页",(_,_)=>next()));
+            if(data.Length>0 && data.All(i=>i.Kind==Kind.Song)) {
+                actions.Children.Add(ActionButton("加入队列",(_,_)=>{
+                    foreach(var song in data) queue.Items.Add(new Entry(song,null));
+                    notice.Text=$"已加入 {data.Length} 首";
+                }));
+                actions.Children.Add(ActionButton("下载本页",(_,_)=>Download(data)));
+            }
             notice.Text=$"{title} · {data.Length} 项";
             RenderResults();
         } catch(Exception error) {
@@ -159,7 +174,12 @@ sealed partial class Desktop
                 row.Children.Add(ActionButton("＋",(_,_)=>{queue.Items.Add(new Entry(item,null));notice.Text="已加入队列";}));
                 var favorite=liked?.Contains(item.Id)==true;
                 row.Children.Add(ActionButton(favorite?"★ 取消":"收藏",(_,_)=>Favorite(item)));
-            } else row.Children.Add(ActionButton("查看",(_,_)=>Load(ct=>api.Open(item,ct),item.Name)));
+                row.Children.Add(More(item));
+            } else {
+                row.Children.Add(ActionButton("查看",(_,_)=>OpenDetail(item)));
+                if(item.Kind==Kind.Playlist && item.Creator==api.User?.Id)
+                    row.Children.Add(ActionButton("删除",(_,_)=>DeleteList(item)));
+            }
             row.Children.Add(new TextBlock{Text=item.DisplayName,VerticalAlignment=VerticalAlignment.Center,MaxWidth=380,
                 TextTrimming=TextTrimming.CharacterEllipsis});
             results.Items.Add(row);
@@ -205,6 +225,8 @@ sealed partial class Desktop
         api=pending.Client;
         pending.Adopted=true;
         liked=null;
+        try { Store.Save("last-owner.v1",BitConverter.GetBytes(api.User!.Id)); }
+        catch(Exception) {status.Text="离线记录无法保存";}
         account.Content=api.User!.Name+" · 退出并清空队列";
         notice.Text="已验证网易云账号";
     }
@@ -220,10 +242,13 @@ sealed partial class Desktop
         catch(System.Runtime.InteropServices.COMException) {return;}
         Page(true);
         login.Cancel();
+        downloading?.Cancel();
         results.Items.Clear();
+        actions.Children.Clear();
         visible=[];
         try {
             Store.Delete("session.v1");
+            Store.Delete("last-owner.v1");
             StopTrack();
             queue.Items.Clear();
             api.Dispose();
@@ -240,6 +265,7 @@ sealed partial class Desktop
     {
         Page(true);
         results.Items.Clear();
+        actions.Children.Clear();
         visible=[];
         if(api.User!=null) { ForgetLogin();return; }
         login.Cancel();

@@ -177,7 +177,7 @@ sealed partial class Desktop
                 if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
                 var saved=state.Entries[i];
                 StorageFile? file=null;
-                if(saved.Song==null) {
+                if(saved.Path!=null) {
                     if(string.IsNullOrEmpty(saved.Path) || saved.Path.StartsWith(@"\\") || !Path.IsPathFullyQualified(saved.Path)) continue;
                     try { file=await StorageFile.GetFileFromPathAsync(saved.Path); }
                     catch(Exception) {continue;}
@@ -208,6 +208,7 @@ sealed partial class Desktop
         selection.Cancel();
         browse.Cancel();
         login.Cancel();
+        downloading?.Cancel();
         api.Dispose();
         transport.Stop();
         if(media.IsValueCreated) player.Dispose();
