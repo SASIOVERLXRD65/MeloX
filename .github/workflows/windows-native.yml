@@ -24,7 +24,12 @@ jobs:
       - run: msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="$PWD/out/"
       - run: |
           $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
-          if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) { throw "Launch failed" }
+          if (!$p.WaitForExit(30000)) { throw "Launch timeout" }
+          if (Test-Path smoke.error) { Get-Content smoke.error }
+          if ($p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
+            Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-1)} | Where-Object Message -Match 'MeloX.exe' | Select-Object -ExpandProperty Message
+            throw "Launch failed $($p.ExitCode)"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: MeloX-x64-dev

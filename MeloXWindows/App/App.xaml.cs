@@ -26,8 +26,16 @@ public partial class App : Application
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        window = new Desktop();
-        window.Activate();
+        try
+        {
+            window = new Desktop();
+            window.Activate();
+        }
+        catch (Exception error) when (Environment.GetCommandLineArgs().Contains("--smoke"))
+        {
+            File.WriteAllText("smoke.error",error.ToString());
+            Environment.Exit(2);
+        }
     }
 }
 
@@ -37,7 +45,8 @@ sealed class Desktop : Window
     readonly Grid bar = new();
     readonly StackPanel lights = new() { Orientation = Orientation.Horizontal };
     readonly ListView queue = new() { DisplayMemberPath = "DisplayName" };
-    readonly MediaPlayer player = new() { AutoPlay = true };
+    readonly Lazy<MediaPlayer> media;
+    MediaPlayer player => media.Value;
     readonly TextBlock status = new() { Text = "选择本地音乐", VerticalAlignment = VerticalAlignment.Center };
     readonly OverlappedPresenter normal;
     readonly InputNonClientPointerSource input;
@@ -122,18 +131,23 @@ sealed class Desktop : Window
         queue.SelectionChanged += (_,_) => {
             if (queue.SelectedItem is StorageFile song) {
                 status.Text = song.DisplayName;
-                player.Source = MediaSource.CreateFromStorageFile(song);
+                try { player.Source = MediaSource.CreateFromStorageFile(song); }
+                catch (Exception) { status.Text = "无法加载系统媒体组件或文件"; }
             }
         };
-        player.MediaEnded += (_,_) => DispatcherQueue.TryEnqueue(() => Next(1));
-        player.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
-        Closed += (_,_) => player.Dispose();
+        media = new Lazy<MediaPlayer>(() => {
+            var instance = new MediaPlayer { AutoPlay = true };
+            instance.MediaEnded += (_,_) => DispatcherQueue.TryEnqueue(() => Next(1));
+            instance.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
+            return instance;
+        });
+        Closed += (_,_) => { if (media.IsValueCreated) player.Dispose(); };
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(28,0,28,0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetRow(strip,2);
         root.Children.Add(strip);
         strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));
         strip.Children.Add(ActionButton("播放 / 暂停", (_,_) => {
-            if (player.Source == null) return;
+            if (!media.IsValueCreated || player.Source == null) return;
             if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) player.Pause();
             else player.Play();
         }));
