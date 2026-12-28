@@ -42,18 +42,7 @@ static class Package
         return full;
     }
     static bool Same(string a,string b)=>String.Equals(a,b,StringComparison.OrdinalIgnoreCase);
-    static void LinkTo(string exe,string previous) {
-        Directory.CreateDirectory(Programs);
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic link=shell.CreateShortcut(Link);
-        if(File.Exists(Link) && !Same((string)link.TargetPath,previous))
-            throw new IOException("开始菜单已有同名快捷方式，未覆盖");
-        if(exe==null) {if(File.Exists(Link)) File.Delete(Link);return;}
-        link.TargetPath=exe;
-        link.WorkingDirectory=Path.GetDirectoryName(exe);
-        link.IconLocation=Path.Combine(link.WorkingDirectory,"mark.ico");
-        link.Save();
-    }
+    static void LinkTo(string exe,string previous)=>Shortcut.Save(Link,exe,previous);
     static void Prune(string path,string hash) {
         if(String.IsNullOrEmpty(path) || String.IsNullOrEmpty(hash)) return;
         string manifest=Child(path,".melox-owned");
@@ -88,8 +77,8 @@ static class Package
         if(remove) {
             if(old==null) throw new IOException("未找到当前用户的安装");
             progress(30);
+            LinkTo(null,oldExe);
             Prune(old,oldHash);
-            try {LinkTo(null,oldExe);} catch(Exception) {}
             Registry.CurrentUser.DeleteSubKey(Key,false);
             return null;
         }

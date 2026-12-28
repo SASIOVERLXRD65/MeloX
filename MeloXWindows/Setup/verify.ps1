@@ -45,6 +45,8 @@ Invoke-InstallerWindow "$PWD/Setup/obj/MeloX Setup.exe"
 $current=Get-ItemProperty $key
 if($first.DisplayVersion -eq $current.DisplayVersion -or (Test-Path "$($first.InstallLocation)/MeloX.exe") -or (Get-Content $data) -ne 'untouched') {throw "Upgrade failed"}
 if((Get-FileHash "$($current.InstallLocation)/MeloX.exe").Hash -ne (Get-FileHash ./out/MeloX.exe).Hash){throw "App hash"}
+$entry=Join-Path ([Environment]::GetFolderPath('Programs')) ('MeloX ('+[char]0x6d4b+[char]0x8bd5+[char]0x7248+').lnk')
+if(!(Test-Path -LiteralPath $entry)){throw "Missing Unicode shortcut"}
 Write-Host "Visible install + upgrade $($first.DisplayVersion) -> $($current.DisplayVersion) passed"
 $p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke' -PassThru
 if(!$p.WaitForExit(75000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
@@ -56,7 +58,7 @@ if((Get-Content smoke.ok -Raw) -notmatch "drag-reverse-cancel=ok"){throw "Optics
 $sentinel=Join-Path $current.InstallLocation 'LICENSE'
 Add-Content $sentinel 'fixture-modified'
 Invoke-InstallerWindow ($current.UninstallString.Trim('"'))
-if((Test-Path $key) -or (Test-Path "$($current.InstallLocation)/MeloX.exe") -or
+if((Test-Path -LiteralPath $entry) -or (Test-Path $key) -or (Test-Path "$($current.InstallLocation)/MeloX.exe") -or
     (Get-Content $data) -ne 'untouched' -or (Get-Content $probe) -ne 'settings' -or
     (Get-Content $sentinel -Tail 1) -ne 'fixture-modified') {throw "Uninstall preservation failed"}
 Write-Host "Installed launch, visible uninstall, user settings, modified + foreign file preservation passed"
