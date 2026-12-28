@@ -41,11 +41,13 @@ public partial class App : Application
 
 sealed class Desktop : Window
 {
+    readonly LyricPane lyrics = new();
     readonly Grid root = new();
     readonly Grid bar = new();
     readonly StackPanel lights = new() { Orientation = Orientation.Horizontal };
     readonly ListView queue = new() { DisplayMemberPath = "DisplayName" };
     readonly Lazy<MediaPlayer> media;
+    readonly Transport transport;
     MediaPlayer player => media.Value;
     readonly TextBlock status = new() { Text = "选择本地音乐", VerticalAlignment = VerticalAlignment.Center };
     readonly OverlappedPresenter normal;
@@ -127,11 +129,20 @@ sealed class Desktop : Window
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], Child = queue };
         Grid.SetColumn(panel,1);
         body.Children.Add(panel);
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(lyrics.View,2);
+        body.Children.Add(lyrics.View);
+        side.Children.Add(ActionButton("载入本地歌词", async (_,_) => {
+            if (queue.SelectedItem is not StorageFile song) { status.Text = "请先选择歌曲"; return; }
+            try { await lyrics.Attach(this,song,()=>queue.SelectedItem==song); }
+            catch (Exception) { status.Text = "无法读取歌词，请选择有效的 LRC 或 YRC"; }
+        }));
         queue.Header = new TextBlock { Text = "播放队列", FontSize = 24, Margin = new Thickness(12) };
         queue.SelectionChanged += (_,_) => {
             if (queue.SelectedItem is StorageFile song) {
                 status.Text = song.DisplayName;
-                try { player.Source = MediaSource.CreateFromStorageFile(song); }
+                lyrics.Show(song);
+                try { transport.Reset(); player.Source = MediaSource.CreateFromStorageFile(song); }
                 catch (Exception) { status.Text = "无法加载系统媒体组件或文件"; }
             }
         };
@@ -141,10 +152,11 @@ sealed class Desktop : Window
             instance.MediaFailed += (_,_) => DispatcherQueue.TryEnqueue(() => status.Text = "播放失败，请检查格式和文件权限");
             return instance;
         });
-        Closed += (_,_) => { if (media.IsValueCreated) player.Dispose(); };
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(28,0,28,0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetRow(strip,2);
-        root.Children.Add(strip);
+        Closed += (_,_) => { transport.Stop(); if (media.IsValueCreated) player.Dispose(); };
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        transport = new Transport(media,strip,status,lyrics);
+        Grid.SetRow(transport.View,2);
+        root.Children.Add(transport.View);
         strip.Children.Add(ActionButton("上一首", (_,_) => Next(-1)));
         strip.Children.Add(ActionButton("播放 / 暂停", (_,_) => {
             if (!media.IsValueCreated || player.Source == null) return;
@@ -152,7 +164,7 @@ sealed class Desktop : Window
             else player.Play();
         }));
         strip.Children.Add(ActionButton("下一首", (_,_) => Next(1)));
-        strip.Children.Add(status);
+
     }
 
     void Animate() => queue.ItemContainerTransitions = reduced ? new TransitionCollection() :
