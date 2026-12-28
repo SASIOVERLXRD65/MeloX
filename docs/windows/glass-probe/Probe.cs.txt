@@ -1,0 +1,22 @@
+using Microsoft.Graphics.Canvas.Effects;
+using Microsoft.UI.Composition;
+
+// The caller supplies its own app visual and a displacement texture, never a desktop capture.
+internal static class Probe
+{
+    internal static CompositionEffectBrush Create(Compositor compositor, CompositionBrush content, CompositionBrush normalMap)
+    {
+        var blur = new GaussianBlurEffect {
+            Source = new CompositionEffectSourceParameter("content"),
+            BorderMode = EffectBorderMode.Hard, BlurAmount = 9
+        };
+        var lens = new DisplacementMapEffect {
+            Source = blur, Displacement = new CompositionEffectSourceParameter("map"),
+            Amount = 6, XChannelSelect = EffectChannelSelect.Red, YChannelSelect = EffectChannelSelect.Green
+        };
+        var brush = compositor.CreateEffectFactory(lens).CreateBrush();
+        brush.SetSourceParameter("content", content);
+        brush.SetSourceParameter("map", normalMap);
+        return brush;
+    }
+}

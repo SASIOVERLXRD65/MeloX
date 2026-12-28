@@ -104,3 +104,8 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 - MeloX-x64-C2.zip 原始 CI 包 SHA256 14ada020a713ada8fe6dedbb732723505996cac2d07b7126258d0c8bce89a02b，已验 ZIP 完整性和 PE x64。解压后运行 MeloX.exe。未签名开发包，无正式发布。
 - 后续源码 d69504b24e5f5fa90615cfdd1bd54dbb1be4e57c 仅本地 C# 类型检查通过，未打入上包。节约构建次数，合并至下次截图验收。复测从 MeloXWindows 执行 msbuild App/MeloX.csproj -restore -t:Publish -p:Configuration=Release -p:Platform=x64 -p:PublishDir="/workspace/MeloX/out/"，再执行 ./Tests/signal.ps1 和 Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -Wait，检查 smoke.ok 和 visual-check。
 - 下一步按 VISUAL_REVIEW 复核缺字、选中项、搜索留白、浮条材质与多 DPI，再核验本人在手机授权后重启，按脱敏错误定位。保留 C1 回退点 9c9ae5f。
+
+### C3 恢复点
+- dev/windows-native 构建 f5af17641e74859e527c2d1f756360e71675804d。包括 d69504b。沿用 C2 命令，--smoke 仅合成数据。Windows CI 52300721218 一次通过，实测范围见 VISUAL_REVIEW.md。DPAPI 跨进程测试与既有服务、歌词、DSP 契约回归通过。无真实手机扫码和音频端点测试。
+- MeloX-x64-C3.zip SHA256 15ccb4f1610a149e57f311e2af83af71a7167f7cd7e426e6c1827081c57fcb77。C3-views.zip SHA256 9272e9ac8860bea3402a681f6bf8b3913665c407d4edc56da88b2f57d08a2811。均验压缩包和 CI 摘要，主程序为 x64，未签名。无新运行库。
+- 下轮优先按 glass-probe/README.md 在独立 Windows 进程跑公开 GPU 材质验证。当前采样为事件驱动的降采样 CPU 近似，合成层动效独立；不使用私有 ABI。先补稳态截图与动效采样，再判定能否替换。保留 C2 回退点。

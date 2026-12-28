@@ -35,3 +35,11 @@ Windows Server 2022 实际启动 34379ee，XAML RasterizationScale=1。home.png 
 对照 3ab37b7 的 DesktopHomeQuickActionsView（hover 1.012，easeOut 160 ms）、DesktopMainWindowConfiguration（面板 easeInOut 280 ms）、DesktopBottomProgressMetrics 与 DesktopBottomSeekBar（2/7，按下纵向 1.14）。Motion.cs 通过 Composition 缩放，反向使用 StartingValue，面板目前仅有进入淡显。侧栏按压幅度按 Windows 热区调校。未声称复刻弹簧和完整进出联动。
 
 Glass.cs 仅对首页 ScrollViewer 采样，视图变化时合并请求，四分之一逻辑分辨率，后台对浮条范围加权模糊并对胶囊边缘做坐标偏移。原生 Acrylic 和渐变高光叠加。无桌面抓屏、无保存或上传采样、无持续帧循环。透明关时不采样，使用纯色。CPU 采样有延迟，不能当作实时 GPU 折射。后续评估 Composition shader 避免读回。
+
+#### C3 Windows 实测
+
+[52300721218](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52300721218)，Windows Server 2022，XAML RasterizationScale=1。6 张 RenderTargetBitmap 取样均来自 WinUI 窗口。普通 1028×760 首页被采在淡入途中，主区明显偏暗，不能作为稳态验收。824×612 深浅色三列均可见，歌单和本地音乐缺字消失，搜索选中条正确，有分类和 5 条自写歌单。搜索框提示偏暗。首屏仍需滚动才能看完歌单，未对比真实多 DPI 和实体显卡。
+
+在同尺寸 home-small、home-opaque、home-scroll 取播放条内部 x=[382,597), y=[561,588)。逐像素求 RGB 各通道绝对差再取区域均值。透明开关 C2 为 0/0/0，C3 为 21.14/43.60/30.70。C3 滚动 105 DIP 前后为 22.01/38.82/27.75。颜色确实响应，色块分界仍明显，不证明物理折射或动态帧率。
+
+动态检查日志 backdrop=True reversalBatch=True reducedTrack=3.99->1 scrollY=105 sampled=True。75 ms 时反向，Composition 批次发出完成事件，减少动态时直接检查缩放。未测真鼠标中断轨迹和帧间连续性，非录屏。下一步等待转场完成再拍稳态，逐帧验侧栏和歌词/队列进出，处理提示文字对比度与材质采样延迟。候选库见 [隔离评估](glass-probe/README.md)。
