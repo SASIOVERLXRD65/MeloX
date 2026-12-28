@@ -1,0 +1,31 @@
+name: Windows native
+on:
+  push:
+    branches: [dev/windows-native]
+    paths: ['MeloXWindows/**', '.github/workflows/windows-native.yml']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.event.repository.private == false
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: MeloXWindows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: MeloXWindows/global.json
+      - run: dotnet publish App -c Release -r win-x64 -p:Platform=x64 -o out
+      - run: |
+          $p = Start-Process ./out/MeloX.exe -ArgumentList '--smoke' -PassThru
+          if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) { throw "Launch failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeloX-x64-dev
+          path: MeloXWindows/out
+          retention-days: 2
