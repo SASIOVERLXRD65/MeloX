@@ -183,3 +183,6 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 
 ### C9 解码检查点（起点 5fed82d）
 Audio/LocalReader.cpp 与 LocalReader.cs 使用 Windows MFCreateFile、IMFSourceReader；只打开本地路径，协商浮点或整数 PCM，检查真实格式，保留未读样本，定位丢弃前导帧。WaveDeck 复用 C8 的 20ms 包与原 C DSP。此提交尚未集成安装器或验证 Windows 解码；下一步生成测试文件并接入安装后 --smoke --signal。
+
+### C9 本地入口（接续 49ace21）
+启用本地音效后 .flac/.mp3/.m4a/.aac 进入同一 WaveSource，不支持则保留 MediaPlayer 直接播放。仅在 Windows 本地文件路径启用，在线流不改变。Tests/Codecs/generate.py 用自制 330 → 770 Hz WAV 与 FFmpeg 生成三种短样本，未引入 FFmpeg 运行库。Linux sh Tests/domain.sh 的 C8 回归通过，WinUI SDK C# 类型检查通过。Windows 需实测安装程序内的媒体源选择、PCM 规格、旁路/湿声差异、定位、错误处理与 C8 升级，尚未发布。

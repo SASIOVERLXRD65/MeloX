@@ -32,7 +32,7 @@ sealed partial class Desktop
     StackPanel SoundPanel(CancellationToken token)
     {
         var panel=new StackPanel{Spacing=10};
-        var enabled=new ToggleSwitch{Header="本地 WAV 音效",IsOn=sound.Enabled,OnContent="启用",OffContent="系统播放"};
+        var enabled=new ToggleSwitch{Header="本地音效处理",IsOn=sound.Enabled,OnContent="启用",OffContent="系统播放"};
         panel.Children.Add(enabled);
         var hint=new TextBlock{TextWrapping=TextWrapping.Wrap,Opacity=.8};
         panel.Children.Add(hint);
@@ -51,7 +51,7 @@ sealed partial class Desktop
             mode.IsEnabled=strength.IsEnabled=dry.IsEnabled=enabled.IsOn;
             bands.Visibility=sound.Enabled && sound.Mode==Mode.Custom?Visibility.Visible:Visibility.Collapsed;
             hint.Text=wave!=null?$"当前使用 DSP · {wave.Format}"+(compareDry || !sound.Enabled?" · 旁路":""):
-                "当前未使用 DSP。启用后从下一次打开本地 16/24 位单声道或双声道 PCM WAV 起生效。其他格式使用系统播放。";
+                "启用后重新打开本地 PCM WAV、MP3、FLAC 或 AAC（M4A）。仅支持单声道和双声道。解码不可用时使用系统播放。";
         }
         foreach(var (index,name) in new[]{"31 Hz","63 Hz","125 Hz","250 Hz","500 Hz","1 kHz","2 kHz","4 kHz","8 kHz","16 kHz","前级"}.Select((name,index)=>(index,name))) {
             var slider=new Slider{Header=name+" (dB)",Minimum=-12,Maximum=12,StepFrequency=.5,
@@ -78,7 +78,8 @@ sealed partial class Desktop
             try {
                 var result=await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(15),token);
                 token.ThrowIfCancellationRequested();
-                report.Text="离线处理通过 · "+result+"\n"+await WaveProbe.Listen(token);
+                var codecs=await CodecProbe.Report(token);
+                report.Text="离线处理通过 · "+result+"\n"+codecs+"\n"+await WaveProbe.Listen(token);
             } catch(Exception error) {report.Text=$"自检未完成 · 0x{error.HResult:X8}";}
             finally {button.IsEnabled=true;}
         });

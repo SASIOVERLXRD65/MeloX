@@ -30,7 +30,7 @@ sealed class WaveSource : IDisposable
     int closed;
     long delivered;
     public long Delivered=>Interlocked.Read(ref delivered);
-    public string Format=>$"{deck.Rate} Hz · {deck.Channels} 声道";
+    public string Format=>$"{deck.Rate} Hz · {deck.Channels} 声道 · {deck.Bits} 位 PCM";
 
     public WaveSource(WaveDeck input,Effect effect)
     {

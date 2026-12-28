@@ -370,6 +370,7 @@ sealed partial class Desktop
                 result+=await Snapshot("effects",controlsPanel);
                 soundDialog.Hide();
                 await Task.Delay(400);
+                result+="; "+await CheckLocalCodecs();
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 int priorStarts=waveStarts;

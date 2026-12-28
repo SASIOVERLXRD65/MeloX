@@ -266,7 +266,7 @@ sealed partial class Desktop : Window
         try {
             var picker = new FileOpenPicker();
             WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
-            foreach (var ext in new[]{".wav",".flac",".mp3",".m4a"}) picker.FileTypeFilter.Add(ext);
+            foreach (var ext in new[]{".wav",".flac",".mp3",".m4a",".aac"}) picker.FileTypeFilter.Add(ext);
             foreach (var file in await picker.PickMultipleFilesAsync()) queue.Items.Add(new Entry(null,file));
             if (queue.Items.Count > 0 && queue.SelectedIndex < 0) queue.SelectedIndex = 0;
         } catch (Exception) { status.Text = "无法打开文件"; }

@@ -111,7 +111,7 @@ sealed partial class Desktop
             MediaSource source;
             if(entry.File is {} file) {
                 lyrics.Show(file);
-                if(sound.Enabled && !direct && file.FileType.Equals(".wav",StringComparison.OrdinalIgnoreCase)) {
+                if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
                     var path=file.Path;
                     MeloX.Audio.WaveDeck? input=null;
                     try {
