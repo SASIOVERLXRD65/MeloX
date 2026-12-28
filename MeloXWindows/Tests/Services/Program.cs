@@ -2,6 +2,13 @@ using MeloX.Services;
 using System.Text.Json.Nodes;
 
 using var api=new Netease();
+if(args.Contains("--qr-probe")){
+    var key=await api.BeginLogin(default);
+    Console.WriteLine("QR created");
+    await Task.Delay(1000);
+    Console.WriteLine($"Anonymous QR status {await api.Poll(key,default)}");
+    return;
+}
 if(args.Contains("--live")){
     foreach(var name in new[]{"search","discover","qr"}) {
         try {
@@ -83,6 +90,27 @@ foreach(var (response,expected,cookie,id) in new (string,int,bool,long)[]{
 Console.WriteLine("QR 800-803, nested response, missing session, rejected account, export and restore passed");
 
 byte[] session;
+foreach(var reply in new[]{"""{"code":8821,"redirectUrl":"private"}""","""{"code":200,"data":{"code":"8821","message":"private"}}"""}) {
+    using var qr=new Netease(jar=>new LoginFixture(jar,reply,true,7));
+    try {await qr.Poll("fixture",default);throw new Exception("Accepted challenge");}
+    catch(ServiceError ex) when(ex.Message.Contains("8821") && !ex.Message.Contains("private")){}
+    try {await qr.Poll("fixture",new CancellationToken(true));throw new Exception("Accepted cancellation");}
+    catch(OperationCanceledException){}
+    if(qr.User!=null) throw new Exception("Stale user");
+}
+foreach(var success in new[]{true,false}) {
+    using var sms=new Netease(jar=>new LoginFixture(jar,success?"""{"code":200}""":"""{"code":8821}""",true,7));
+    await sms.SendSms("10000000000",default);
+    try {await sms.LoginSms("10000000000","000000",default);}
+    catch(ServiceError ex) when(!success && ex.Message.Contains("8821")){}
+    if((sms.User?.Id==7)!=success) throw new Exception("SMS verification");
+    if(success) {
+        using var restored=new Netease(jar=>new LoginFixture(jar,"",false,7));
+        await restored.Restore(sms.Export(),default);
+        if(restored.User?.Id!=7) throw new Exception("SMS restore");
+    }
+}
+Console.WriteLine("QR 8821, cancellation, SMS challenge, confirm and restore passed");
 using(var flow=new Netease(jar=>new SequenceFixture(jar))) {
     foreach(var states in new[]{new[]{800},new[]{801,802,803}}) {
         var key=await flow.BeginLogin(default);
@@ -142,7 +170,8 @@ sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool co
         var uri=request.RequestUri;
         string reply;
         if(uri.AbsolutePath.EndsWith("/unikey")) reply="""{"code":200,"data":{"unikey":"fixture"}}""";
-        else if(uri.AbsolutePath.EndsWith("/login")) {
+        else if(uri.AbsolutePath=="/api/sms/captcha/sent") reply="""{"code":200,"data":true}""";
+        else if(uri.AbsolutePath.EndsWith("/login") || uri.AbsolutePath=="/api/w/login/cellphone") {
             if(cookie) jar.SetCookies(uri,"MUSIC_U=local-fixture; Path=/; Secure; HttpOnly");
             reply=response;
         } else if(uri.AbsolutePath.EndsWith("/account/get")) reply=$"{{\"code\":200,\"account\":{{\"id\":{id}}}}}";

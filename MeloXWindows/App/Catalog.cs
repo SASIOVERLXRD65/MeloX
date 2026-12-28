@@ -110,7 +110,7 @@ sealed partial class Desktop
         catalog.Children.Add(qr);
         Grid.SetRow(results,3);
         catalog.Children.Add(results);
-        account=ActionButton("网易云扫码登录",(_,_)=>AccountAction());
+        account=ActionButton("网易云登录",(_,_)=>AccountAction());
         var links=new UIElement[]{
             account,
             ActionButton("搜索",(_,_)=>{SearchLanding();}),
@@ -368,7 +368,67 @@ sealed partial class Desktop
         } catch(Exception) {notice.Text="无法清除本地数据，请重试";}
     }
 
-    async void AccountAction()
+    DateTimeOffset nextSms;
+    void CompleteLogin(PendingAccount pending)
+    {
+        try { Store.Save("session.v1",pending.Client.Export()); }
+        catch(Exception) { throw new ServiceError("账号已核验，但 Windows 无法保存会话，请检查本机存储"); }
+        actions.Children.Clear();
+        Adopt(pending);
+        ShowHome();
+    }
+
+    void SmsForm(CancellationToken ct)
+    {
+        var pending=new PendingAccount();
+        var phone=new TextBox { PlaceholderText="+86  手机号",MaxLength=11,CornerRadius=new CornerRadius(16) };
+        var pin=new PasswordBox { PlaceholderText="短信验证码",MaxLength=8,CornerRadius=new CornerRadius(16) };
+        var box=new StackPanel { Width=288,Spacing=12 };
+        var buttons=new StackPanel { Orientation=Orientation.Horizontal,Spacing=8 };
+        box.Children.Add(phone);
+        box.Children.Add(pin);
+        box.Children.Add(buttons);
+        notice.Text="中国大陆手机号 · 点击发送后由网易云下发短信";
+        buttons.Children.Add(ActionButton("发送验证码",(_,_)=>Submit(true)));
+        buttons.Children.Add(ActionButton("登录",(_,_)=>Submit(false)));
+        buttons.Children.Add(ActionButton("改用扫码",(_,_)=>AccountAction(false)));
+        actions.Children.Add(box);
+        ct.Register(()=>{
+            phone.Text="";
+            pin.Password="";
+            pending.Dispose();
+            signingIn=false;
+        });
+        async void Submit(bool send)
+        {
+            if(ct.IsCancellationRequested || !box.IsHitTestVisible) return;
+            box.IsHitTestVisible=false;
+            phone.IsEnabled=pin.IsEnabled=false;
+            try {
+                if(send) {
+                    var left=(nextSms-DateTimeOffset.UtcNow).TotalSeconds;
+                    if(left>0) { notice.Text=$"请在 {Math.Ceiling(left)} 秒后再发送"; return; }
+                    notice.Text="正在请求验证码…";
+                    await pending.Client.SendSms(phone.Text,ct);
+                    ct.ThrowIfCancellationRequested();
+                    nextSms=DateTimeOffset.UtcNow.AddSeconds(60);
+                    notice.Text="已请求短信，请输入验证码";
+                } else {
+                    notice.Text="正在核验账号…";
+                    await pending.Client.LoginSms(phone.Text,pin.Password,ct);
+                    ct.ThrowIfCancellationRequested();
+                    CompleteLogin(pending);
+                }
+            } catch(Exception ex) {
+                if(!ct.IsCancellationRequested) notice.Text=Message(ex);
+            } finally {
+                pin.Password="";
+                phone.IsEnabled=pin.IsEnabled=box.IsHitTestVisible=true;
+            }
+        }
+    }
+
+    async void AccountAction(bool? sms=null)
     {
         Page(true);
         results.Items.Clear();
@@ -379,15 +439,24 @@ sealed partial class Desktop
         login.Dispose();
         login=new();
         var ct=login.Token;
-        using var pending=new PendingAccount();
         searchBar.Visibility=Visibility.Collapsed;
         notice.HorizontalAlignment=HorizontalAlignment.Center;
         actions.HorizontalAlignment=HorizontalAlignment.Center;
         notice.Margin=new Thickness(8,36,8,18);
         Highlight("");
         signingIn=true;
+        if(sms==null) {
+            notice.Text="选择网易云登录方式";
+            actions.Children.Add(ActionButton("手机扫码",(_,_)=>AccountAction(false)));
+            actions.Children.Add(ActionButton("短信验证码登录",(_,_)=>AccountAction(true)));
+            signingIn=false;
+            return;
+        }
+        if(sms==true) { SmsForm(ct); return; }
+        using var pending=new PendingAccount();
+        actions.Children.Add(ActionButton("短信验证码登录",(_,_)=>AccountAction(true)));
         int retries=0;
-        actions.Children.Add(ActionButton("刷新二维码",(_,_)=>AccountAction()));
+        actions.Children.Add(ActionButton("刷新二维码",(_,_)=>AccountAction(false)));
         try {
             notice.Text="正在请求网易云二维码…";
             string key=await pending.Client.BeginLogin(ct);
@@ -423,11 +492,7 @@ sealed partial class Desktop
                 if(result==801) notice.Text="等待网易云音乐 App 扫码";
                 if(result==802) notice.Text="已扫码 · 请在手机上确认登录";
                 if(result==803) {
-                    try { Store.Save("session.v1",pending.Client.Export()); }
-                    catch(Exception) { notice.Text="账号已核验，但 Windows 无法保存会话，请检查本机存储";return; }
-                    actions.Children.Clear();
-                    Adopt(pending);
-                    ShowHome();
+                    CompleteLogin(pending);
                     return;
                 }
             }

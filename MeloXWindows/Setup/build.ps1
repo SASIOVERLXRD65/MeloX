@@ -1,4 +1,4 @@
-param([string]$Label="C6",[switch]$IncludeUpgradeFixture)
+param([string]$Label="C6.1",[switch]$IncludeUpgradeFixture)
 $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {

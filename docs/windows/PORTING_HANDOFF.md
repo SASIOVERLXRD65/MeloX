@@ -135,3 +135,6 @@ C6 应用 checkpoint 0297c1e，CI 52306293556。ZIP 5a7b4da0359afc137d61bb5494d8
 [Windows Server 2022 CI 52308671444](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52308671444) 通过。独立未签名 x64 MeloX Setup.exe SHA256 为 f706e23419cace9580c1ee922ed14bd609797adfc0deeb5ef225f81c725586d6。修复英文系统中文快捷方式乱码，改用 IShellLinkW / IPersistFile。
 UI Automation 点击可见按钮，默认目录 C6-preview → C6（同一应用内容），验证 HKCU、中文快捷方式及目标、旧程序清理、安装目录启动 --smoke、卸载清理与合成设置、修改过的 LICENSE、额外文件保留。维护缓存保留。自选目录与真正跨版本迁移待验。
 安装后焦点采样 DIP 0.8 → 82.6 → 0.0，玻璃 pills=4 reused=True scene=2 art=308.0。下一步平滑远行模糊并铺满迷你背景，再验 Windows 11 多 DPI、实际扫码、音频与高刷设备。
+
+### C6.1 登录修复候选
+C6 真机 8821，原版 NeteaseLoginSession.swift 与本端 type=3、codekey、轮询一致。匿名实测 dotnet run --project Tests/Services -- --qr-probe 创建成功、801。https://github.com/qier222/YesPlayMusic/issues/2493 记录同码要求切换方式，无法确定本次额外验证原因，不打开响应中的任意跳转，不模拟设备。用户主动选扫码或 +86 短信。短信字段参考 campanula-music/hana-music-api 的 src/modules/captcha_sent.ts 与 login_cellphone.ts，直接向网易云 HTTPS 提交，不经过第三方。服务是否接受本客户端、真实短信送达、手机授权与登录后重启仍待本人验证。无验证码、号码或错误原文日志。切换取消独立会话，核验账号后才保存。合成服务测试通过，Windows CI 待查。

@@ -42,10 +42,42 @@ public sealed partial class Netease : IDisposable
         return JsonNode.Parse(await response.Content.ReadAsByteArrayAsync(ct)) ?? throw new ServiceError("网易云响应为空");
     }
 
+    // Never echo arbitrary service text, redirect URLs or verification tokens.
+    static ServiceError LoginFailure(int code,string stage) => code switch {
+        8821 or -462 or 8810 or 10004 => new($"网易云未允许本次{stage}（{code}）。如需额外验证，请在官方 App 处理，或切换登录方式。"),
+        _ => new($"网易云{stage}失败（{code}），请核对后稍后重试")
+    };
+
+    string? sentPhone;
+    public async Task SendSms(string phone,CancellationToken ct)
+    {
+        if(phone.Length!=11 || !phone.StartsWith('1') || !phone.All(char.IsAsciiDigit))
+            throw new ServiceError("请输入 11 位中国大陆手机号");
+        var root=await Request(new Uri(Site,"api/sms/captcha/sent"),
+            new(){{"ctcode","86"},{"secrete","music_middleuser_pclogin"},{"cellphone",phone}},ct);
+        ct.ThrowIfCancellationRequested();
+        int code=Number(root["code"]);
+        if(code!=200 || root["data"]?.ToString()=="false") throw LoginFailure(code,"发送短信");
+        sentPhone=phone;
+    }
+
+    public async Task LoginSms(string phone,string captcha,CancellationToken ct)
+    {
+        if(sentPhone!=phone) throw new ServiceError("请先为当前号码发送验证码");
+        if(captcha.Length is <4 or >8 || !captcha.All(char.IsAsciiDigit))
+            throw new ServiceError("请检查短信验证码");
+        var root=await Request(new Uri(Site,"api/w/login/cellphone"),
+            new(){{"type","1"},{"https","true"},{"phone",phone},{"countrycode","86"},{"captcha",captcha},{"remember","true"}},ct);
+        ct.ThrowIfCancellationRequested();
+        int code=Number(root["code"]);
+        if(code!=200) throw LoginFailure(code,"短信登录");
+        await Verify(ct);
+    }
+
     public async Task<string> BeginLogin(CancellationToken ct)
     {
         var root=await Request(new Uri(Site,"api/login/qrcode/unikey"),new(){{"type","3"}},ct);
-        Check(root);
+        if(Number(root["code"])!=200) throw LoginFailure(Number(root["code"]),"创建二维码");
         return (root["unikey"]??root["data"]?["unikey"])?.GetValue<string>() is {Length:>0} key
             ? key : throw new ServiceError("未取得二维码");
     }
@@ -74,7 +106,7 @@ public sealed partial class Netease : IDisposable
             }
             return 803;
         }
-        throw new ServiceError($"网易云扫码查询返回 {code}，请刷新二维码重试");
+        throw LoginFailure(code,"扫码登录");
     }
 
     static int Number(JsonNode? value)=>int.TryParse(value?.ToString(),out var number)?number:-1;
@@ -83,7 +115,7 @@ public sealed partial class Netease : IDisposable
     {
         var uri=new Uri(Site,"api/w/nuser/account/get");
         if(string.IsNullOrWhiteSpace(jar.GetCookies(uri)["MUSIC_U"]?.Value))
-            throw new ServiceError("未收到有效登录会话，请重新扫码");
+            throw new ServiceError("未收到有效登录会话，请重新登录");
         var root=await Request(uri,null,ct);
         ct.ThrowIfCancellationRequested();
         if(Number(root["code"])!=200 || !long.TryParse(root["account"]?["id"]?.ToString(),out long id) || id<=0)

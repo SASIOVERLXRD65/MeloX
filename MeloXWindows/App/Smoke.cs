@@ -228,6 +228,17 @@ sealed partial class Desktop
             if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
+            AccountAction();
+            if(actions.Children.Count!=2) throw new InvalidOperationException("Login choices");
+            AccountAction(true);
+            captures+=await Snapshot("sms-login");
+            var form=(Microsoft.UI.Xaml.Controls.StackPanel)actions.Children[0];
+            if(form.ActualHeight<90 || form.ActualWidth<260) throw new InvalidOperationException("SMS form layout");
+            var field=(Microsoft.UI.Xaml.Controls.PasswordBox)form.Children[1];
+            field.Password="000000";
+            ShowHome();
+            if(signingIn || field.Password.Length!=0) throw new InvalidOperationException("SMS cancel");
+            await Task.Delay(500);
             captures+=await CheckGlassCache();
             captures+=" backdrop="+(transport.View.Background!=null);
             captures+=await CheckMotion();
