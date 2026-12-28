@@ -1,0 +1,196 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MeloX.Services;
+
+public enum Kind { Song=1, Album=10, Artist=100, Playlist=1000, Podcast=1009 }
+public record Item(long Id, string Name, Kind Kind, string Artist="")
+{
+    public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
+}
+public record Account(long Id,string Name);
+public sealed class ServiceError(string message):Exception(message);
+
+public sealed class Netease : IDisposable
+{
+    static readonly Uri Site=new("https://music.163.com/");
+    static readonly Uri Api=new("https://interface.music.163.com/");
+    readonly CookieContainer jar=new();
+    readonly HttpClient client;
+    public Account? User {get;private set;}
+    public static readonly string[] Levels=["standard","exhigh","lossless","hires","jyeffect","sky","jymaster"];
+
+    public Netease()
+    {
+        client=new HttpClient(new HttpClientHandler { CookieContainer=jar,AllowAutoRedirect=false,
+            AutomaticDecompression=DecompressionMethods.All }) { Timeout=TimeSpan.FromSeconds(15), MaxResponseContentBufferSize=8*1024*1024 };
+        client.DefaultRequestHeaders.Referrer=Site;
+        client.DefaultRequestHeaders.Add("x-os","web");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MeloX/1.0 (Windows NT 10.0; Win64; x64)");
+    }
+
+    async Task<JsonNode> Request(Uri uri,Dictionary<string,string>? fields,CancellationToken ct)
+    {
+        using var request=new HttpRequestMessage(fields==null?HttpMethod.Get:HttpMethod.Post,uri);
+        if(fields!=null) request.Content=new FormUrlEncodedContent(fields);
+        using var response=await client.SendAsync(request,ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsByteArrayAsync(ct)) ?? throw new ServiceError("网易云响应为空");
+    }
+
+    public async Task<string> BeginLogin(CancellationToken ct)
+    {
+        var root=await Request(new Uri(Site,"api/login/qrcode/unikey"),new(){{"type","3"}},ct);
+        Check(root);
+        return (root["unikey"]??root["data"]?["unikey"])?.GetValue<string>() is {Length:>0} key
+            ? key : throw new ServiceError("未取得二维码");
+    }
+
+    public async Task<int> Poll(string key,CancellationToken ct)
+    {
+        var reply=await Request(new Uri(Site,"api/login/qrcode/client/login"),new(){{"key",key},{"type","3"}},ct);
+        int code=reply["code"]?.GetValue<int>()??0;
+        if(code==803) await Verify(ct);
+        if(code is <800 or >803) throw new ServiceError("扫码未完成");
+        return code;
+    }
+
+    async Task Verify(CancellationToken ct)
+    {
+        var uri=new Uri(Site,"api/w/nuser/account/get");
+        if(string.IsNullOrEmpty(jar.GetCookies(uri)["MUSIC_U"]?.Value)) throw new ServiceError("会话已过期");
+        var root=await Request(uri,null,ct);
+        Check(root);
+        long id=root["account"]?["id"]?.GetValue<long>()??0;
+        if(id<=0) throw new ServiceError("登录验证失败");
+        User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号");
+    }
+
+    public byte[] Export()
+    {
+        if(User==null) throw new ServiceError("尚未验证账号");
+        return JsonSerializer.SerializeToUtf8Bytes(jar.GetCookies(new Uri(Site,"api/w/nuser/account/get")).Cast<Cookie>()
+            .Where(c=>c.Name is "MUSIC_U" or "__csrf" && !c.Expired)
+            .Select(c=>new SessionCookie(c.Name,c.Value,c.Domain,c.Path,c.Expires)).ToArray());
+    }
+    record SessionCookie(string Name,string Value,string Domain,string Path,DateTime Expires);
+    public async Task Restore(byte[] bytes,CancellationToken ct)
+    {
+        foreach(var c in JsonSerializer.Deserialize<SessionCookie[]>(bytes)??[]) {
+            if(c.Name is not ("MUSIC_U" or "__csrf") || c.Domain.TrimStart('.')!="music.163.com") continue;
+            var cookie=new Cookie(c.Name,c.Value,c.Path) {Secure=true,HttpOnly=true,Expires=c.Expires};
+            if(c.Domain.StartsWith('.')) cookie.Domain=c.Domain;
+            jar.Add(Site,cookie);
+        }
+        await Verify(ct);
+    }
+
+    static void Check(JsonNode root)
+    {
+        int code=root["code"]?.GetValue<int>()??0;
+        if(code!=200) throw new ServiceError(code is 301 or 401 ? "请重新登录" : $"网易云返回错误 {code}");
+    }
+
+    // Same request format as NeteaseDirectClient.eapi. Never forward the jar to a media URL.
+    async Task<JsonNode> Call(string route,JsonObject fields,CancellationToken ct)
+    {
+        var uri=new Uri(Api,"eapi/"+route);
+        var now=DateTimeOffset.UtcNow;
+        var header=new JsonObject {["os"]="pc",["osver"]=Environment.OSVersion.Version.ToString(),
+            ["buildver"]=now.ToUnixTimeSeconds().ToString(),["requestId"]=$"{now.ToUnixTimeMilliseconds()}_{RandomNumberGenerator.GetInt32(1000,10000)}"};
+        if(User!=null) foreach(Cookie cookie in jar.GetCookies(uri))
+            if(cookie.Name is "MUSIC_U" or "__csrf") header[cookie.Name]=cookie.Value;
+        fields["header"]=header;
+        fields["e_r"]=false;
+        string path="/api/"+route,json=fields.ToJsonString();
+        string digest=Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes($"nobody{path}use{json}md5forencrypt"))).ToLowerInvariant();
+        using var aes=Aes.Create();
+        aes.Key=Encoding.ASCII.GetBytes("e82ckenh8dichen8");
+        var body=aes.EncryptEcb(Encoding.UTF8.GetBytes($"{path}-36cd479b6b5-{json}-36cd479b6b5-{digest}"),PaddingMode.PKCS7);
+        var root=await Request(uri,new(){{"params",Convert.ToHexString(body)}},ct);
+        Check(root);
+        return root;
+    }
+
+    public static Item[] Parse(JsonNode? list,Kind kind)
+    {
+        if(list is not JsonArray rows) return [];
+        var result=new List<Item>();
+        foreach(var row in rows) {
+            var item=row?["mainSong"]??row;
+            if(item?["id"]?.GetValue<long>() is not >0 || item["name"]?.ToString() is not {Length:>0} title) continue;
+            var artists=(item["artists"]??item["ar"]) as JsonArray;
+            result.Add(new(item["id"]!.GetValue<long>(),title,kind,artists==null ? "" :
+                string.Join(" / ",artists.Select(a=>a?["name"]?.ToString()))));
+        }
+        return result.ToArray();
+    }
+
+    public async Task<Item[]> Search(string text,Kind kind,CancellationToken ct)
+    {
+        var root=await Call("search/get",new(){["s"]=text,["type"]=(int)kind,["limit"]=30,["offset"]=0},ct);
+        string key=kind switch {Kind.Song=>"songs",Kind.Album=>"albums",Kind.Artist=>"artists",Kind.Playlist=>"playlists",_=>"djRadios"};
+        return Parse(root["result"]?[key],kind);
+    }
+    public async Task<Item[]> Discover(CancellationToken ct) =>
+        Parse((await Call("personalized/playlist",new(){["limit"]=30,["total"]=true,["n"]=1000},ct))["result"],Kind.Playlist);
+
+    public async Task<Item[]> Open(Item item,CancellationToken ct)
+    {
+        var id=item.Id;
+        JsonNode? songs=item.Kind switch {
+            Kind.Playlist => (await Call("v6/playlist/detail",new(){["id"]=id,["n"]=100,["s"]=8},ct))["playlist"]?["tracks"],
+            Kind.Album => (await Call($"v1/album/{id}",new(),ct))["songs"],
+            Kind.Artist => (await Call($"v1/artist/{id}",new(),ct))["hotSongs"],
+            Kind.Podcast => (await Call("dj/program/byradio",new(){["radioId"]=id,["limit"]=50,["offset"]=0,["asc"]=false},ct))["programs"],
+            _ => null
+        };
+        return Parse(songs,Kind.Song);
+    }
+
+    public async Task<HashSet<long>> Favorites(CancellationToken ct)
+    {
+        var id=User?.Id??throw new ServiceError("请先扫码登录");
+        var root=await Call("song/like/get",new(){["uid"]=id},ct);
+        return root["ids"]?.Deserialize<HashSet<long>>()??throw new ServiceError("未取得收藏列表");
+    }
+
+    public async Task<Item[]> Songs(IEnumerable<long> ids,CancellationToken ct)
+    {
+        var batch=ids.Take(100).Select(id=>new {id}).ToArray();
+        if(batch.Length==0) return [];
+        return Parse((await Call("v3/song/detail",new(){["c"]=JsonSerializer.Serialize(batch)},ct))["songs"],Kind.Song);
+    }
+
+    public async Task Like(long id,bool value,CancellationToken ct)
+    {
+        if(User==null) throw new ServiceError("请先扫码登录");
+        await Call("radio/like",new(){["alg"]="itembased",["trackId"]=id,["like"]=value,["time"]="3"},ct);
+    }
+
+    public async Task<Uri> Stream(long id,string level,CancellationToken ct)
+    {
+        if(!Levels.Contains(level) || id<=0) throw new ArgumentException();
+        var fields=new JsonObject {["ids"]=$"[{id}]",["level"]=level,["encodeType"]="flac"};
+        if(level=="sky") fields["immerseType"]="c51";
+        var root=await Call("song/enhance/player/url/v1",fields,ct);
+        return ReadStream(root,id);
+    }
+
+    public static Uri ReadStream(JsonNode root,long id)
+    {
+        var row=(root["data"] as JsonArray)?.FirstOrDefault(r=>r?["id"]?.GetValue<long>()==id);
+        if(row?["code"]?.GetValue<int>()==200 && row["freeTrialInfo"]==null &&
+           Uri.TryCreate(row["url"]?.ToString(),UriKind.Absolute,out var uri) &&
+           uri.Scheme is "https" or "http" && uri.UserInfo=="" && uri.IsDefaultPort &&
+           (uri.Host.EndsWith(".music.126.net",StringComparison.OrdinalIgnoreCase) ||
+            uri.Host.EndsWith(".music.163.com",StringComparison.OrdinalIgnoreCase)))
+            return new UriBuilder(uri){Scheme="https",Port=-1}.Uri;
+        throw new ServiceError("此音质不可播放，请检查版权、会员权限或音质选择");
+    }
+
+    public void Dispose()=>client.Dispose();
+}
