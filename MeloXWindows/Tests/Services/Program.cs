@@ -28,3 +28,5 @@ var parsed=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"合成","ar":[{"name
 if(parsed.Single().DisplayName!="合成 · 测试") throw new Exception("metadata");
 try {await api.Like(1,true,default);throw new Exception("signed out");} catch(ServiceError){}
 Console.WriteLine("Metadata parsing and denial paths passed");
+var album=Netease.Parse(JsonNode.Parse("""[{"id":3,"name":"A","tags":[],"tags":null},null]"""),Kind.Album);
+if(album.Single().Id!=3) throw new Exception("Duplicate metadata field");

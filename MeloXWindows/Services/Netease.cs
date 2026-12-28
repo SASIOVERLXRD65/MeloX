@@ -119,12 +119,22 @@ public sealed class Netease : IDisposable
     {
         if(list is not JsonArray rows) return [];
         var result=new List<Item>();
-        foreach(var row in rows) {
-            var item=row?["mainSong"]??row;
-            if(item?["id"]?.GetValue<long>() is not >0 || item["name"]?.ToString() is not {Length:>0} title) continue;
-            var artists=(item["artists"]??item["ar"]) as JsonArray;
-            result.Add(new(item["id"]!.GetValue<long>(),title,kind,artists==null ? "" :
-                string.Join(" / ",artists.Select(a=>a?["name"]?.ToString()))));
+        // Some album rows repeat metadata keys. JsonElement can read the
+        // fields we need without materializing a duplicate-key dictionary.
+        using var doc=JsonDocument.Parse(rows.ToJsonString());
+        foreach(var row in doc.RootElement.EnumerateArray()) {
+            if(row.ValueKind!=JsonValueKind.Object) continue;
+            var item=row.TryGetProperty("mainSong",out var song)?song:row;
+            if(item.ValueKind!=JsonValueKind.Object || !item.TryGetProperty("id",out var value)
+               || value.ValueKind!=JsonValueKind.Number || !value.TryGetInt64(out var id) || id<=0
+               || !item.TryGetProperty("name",out var name) || name.ValueKind!=JsonValueKind.String
+               || name.GetString() is not {Length:>0} title) continue;
+            string artists="";
+            if((item.TryGetProperty("artists",out var ar) || item.TryGetProperty("ar",out ar))
+                && ar.ValueKind==JsonValueKind.Array)
+                artists=string.Join(" / ",ar.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.Object &&
+                    x.TryGetProperty("name",out _)).Select(x=>x.GetProperty("name").ToString()));
+            result.Add(new(id,title,kind,artists));
         }
         return result.ToArray();
     }
