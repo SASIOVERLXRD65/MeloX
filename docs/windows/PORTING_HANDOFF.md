@@ -113,3 +113,5 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 ### C4 光学切片构建
 基线 7e31692。按 C2 命令发布到 MeloXWindows/out 后从 MeloXWindows 运行 ./Optics/build.ps1（x64 clang++、Windows SDK fxc），再运行 ./Tests/signal.ps1 和 out/MeloX.exe --smoke。编译 D3D11 DLL 与着色器、复制 NOTICE 及 Apache 2.0。缺少组件退回 C3。设置可关闭播放条折射或全部材质。Tests/GlassLab 是单独的 Win2D 1.3.2 实验，发布到 lab，禁止复制至 out。无外部桌面采集。
 参考 MeloX-Third/MeloX-Windows 8305396b023a81bac8d2f6fe6a2bcb36f5b0dab8 的 GLASS_PORT.md、MeloXGlassOptics、MeloXLayerBackdrop、MeloXGlassDecoration、PublicInteractiveHighlight、MeloXMotion；数学来源 Kyant Backdrop 2.0.0，修改与原始声明在 Optics/NOTICE.txt。仅胶囊 SDF，未移植完整 G2 shapes。首页 RenderTargetBitmap 输入及回读仍有 CPU/显存传输。press/drag 以单指追踪，位置使用阻尼 .5 刚度 300 换算，复用 D3D 设备和同尺寸纹理并在关窗释放。
+
+C4 交付提交 3bcec9747c065092d496db1329b63b5e5868d8eb，CI 52302627940 一次通过，实测与限制见 VISUAL_REVIEW.md。MeloX-x64-C4.zip SHA256 4d3ec3507ad9596e7cecd37df4ec5ef97559d2dc4d9034c6f136608463ca47fb。C4-views.zip SHA256 01394cfa3da923ed36a7c99eb05cbe7556d683d5acc5c32166d59dc82c348078。开发包有 x64 DLL、cso、许可证与声明，未合入 Win2D；额外含链接器产出的 .exp 和 .lib，正式打包前排除。下次先解决控制条透字和纹理上传读回成本，测断续滚动与关窗释放；勿将后续页面扩展当作已验收。登录、音频真机范围不变。
