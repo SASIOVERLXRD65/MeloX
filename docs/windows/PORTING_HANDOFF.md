@@ -188,3 +188,10 @@ Audio/LocalReader.cpp 与 LocalReader.cs 使用 Windows MFCreateFile、IMFSource
 启用本地音效后 .flac/.mp3/.m4a/.aac 进入同一 WaveSource，不支持则保留 MediaPlayer 直接播放。仅在 Windows 本地文件路径启用，在线流不改变。Tests/Codecs/generate.py 用自制 330 → 770 Hz WAV 与 FFmpeg 生成三种短样本，未引入 FFmpeg 运行库。Linux sh Tests/domain.sh 的 C8 回归通过，WinUI SDK C# 类型检查通过。Windows 需实测安装程序内的媒体源选择、PCM 规格、旁路/湿声差异、定位、错误处理与 C8 升级，尚未发布。
 
 C9 初测 52361591289：公开 C8 升级成功，MP3 44100Hz 双声道 32 位，90480 帧，定位 771/333Hz 并选择 DSP。随后应用退出，旧测试未留退出码，未发布。将原生解码及独占重开前移至 Tests/domain.ps1，安装验证分开记录每项解码、选择与停止；增加冒烟进程失败日志。分离媒体切换期间的空源状态，保留解码器 MTA 生存期。
+
+### C9 已发布（源码 87df06de31cf73f478fe717fa752954924d7f6fd）
+[未签名 Windows 11 x64 预发行安装包](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c9-test-20261228-87df06d/MeloX-Setup-x64.exe) · [Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52362870682) · [原包转存与公开下载复验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52405104456)。artifact 18078202311，ZIP SHA256 55d25a4db5b71eb0ce8235025cce2e38511a40cef59928b386277b3387341425。EXE SHA256 a14d0215532176303d186aa4c771582d4bc3a0371d41a9376546a6bc0d4d45ba。未重编译，一次性工作流已移除。
+
+合成 MP3 44100 Hz 双声道 90480 帧，M4A/AAC 48000 Hz 双声道和 FLAC 48000 Hz 单声道各 96000 帧，均输出 32 位 PCM，跳转前后频率定位与效果差异通过。20 种 WAV 原声旁路逐位一致。安装版三种压缩样本均完成队列选曲和停止，初测退出未再现，根因未定。C8 升级、启动、卸载保留设置通过。
+
+AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待本人暂停后点「播放两秒合成音并自检」，启用本地音效并重新打开合法本地文件检查听感、暂停、拖动、连续切歌。裸 AAC 未测。在线仍走 MediaPlayer 直放，未接入 DSP。真实网易云扫码、短信 8821 未验，网页登录不会自动授权。后续等真机反馈。
