@@ -8,7 +8,10 @@ public sealed record Effect(Target Target,double Strength);
 
 public sealed class WaveDeck : IDisposable
 {
-    readonly Stream stream;
+    readonly Stream? stream;
+    readonly LocalReader? reader;
+    public int Bits=>bits;
+    public bool Decoded=>reader!=null;
     readonly long data;
     readonly int stride,bits;
     readonly byte[] bytes;
@@ -27,9 +30,25 @@ public sealed class WaveDeck : IDisposable
 
     public static WaveDeck Open(string path)
     {
+        if(Path.GetExtension(path).ToLowerInvariant() is ".flac" or ".mp3" or ".m4a" or ".aac")
+            return new WaveDeck(path);
         var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,64*1024,FileOptions.SequentialScan);
         try { return new WaveDeck(stream); }
         catch { stream.Dispose(); throw; }
+    }
+
+    WaveDeck(string path)
+    {
+        reader=new LocalReader(path,out int rate,out int channels,out bits,out long duration);
+        try {
+            Rate=rate;
+            Channels=channels;
+            Frames=(duration*rate+TimeSpan.TicksPerSecond/2)/TimeSpan.TicksPerSecond;
+            if(Frames<=0) throw new InvalidDataException("Empty media");
+            bytes=[];
+            samples=new float[PacketFrames*Channels];
+            graph=new Graph(Rate,Channels);
+        } catch {reader.Dispose();throw;}
     }
 
     WaveDeck(Stream input)
@@ -70,7 +89,8 @@ public sealed class WaveDeck : IDisposable
     {
         long t=Math.Clamp(ticks,0,Ticks(Frames));
         long frame=Math.Min(Frames,(t*Rate+TimeSpan.TicksPerSecond/2)/TimeSpan.TicksPerSecond);
-        stream.Position=data+frame*stride;
+        if(reader==null) stream!.Position=data+frame*stride;
+        else if(frame<Frames && (frame!=0 || Position!=0)) reader.Seek(Ticks(frame));
         var next=new Graph(Rate,Channels);
         graph.Dispose();
         graph=next;
@@ -87,19 +107,31 @@ public sealed class WaveDeck : IDisposable
             graph.Apply(effect.Target,effect.Strength);
             applied=effect;
         }
-        stream.ReadExactly(bytes.AsSpan(0,frames*stride));
-        for(int i=0,j=0;i<frames*Channels;i++,j+=bits/8) {
-            samples[i]=bits==16?BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(j,2))/32768f:
-                (bytes[j]|bytes[j+1]<<8|(sbyte)bytes[j+2]<<16)/8388608f;
-        }
+        if(reader!=null) {
+            frames=reader.Read(samples,frames);
+            if(frames==0) {
+                if(Position==0) throw new InvalidDataException("Decoder returned no audio");
+                return 0;
+            }
+        } else ReadPcm(frames);
         graph.Render(samples,frames);
         Position+=frames;
         return frames;
     }
 
+    void ReadPcm(int frames)
+    {
+        stream!.ReadExactly(bytes.AsSpan(0,frames*stride));
+        for(int i=0,j=0;i<frames*Channels;i++,j+=bits/8) {
+            samples[i]=bits==16?BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(j,2))/32768f:
+                (bytes[j]|bytes[j+1]<<8|(sbyte)bytes[j+2]<<16)/8388608f;
+        }
+    }
+
     public void Dispose()
     {
         graph.Dispose();
-        stream.Dispose();
+        stream?.Dispose();
+        reader?.Dispose();
     }
 }

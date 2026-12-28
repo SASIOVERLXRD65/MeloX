@@ -180,3 +180,6 @@ CI 52355771046 通过，复核发现安装向导内容区另有旧手绘图标�
 - 最终代码 2dc43a879c4e9751950be548ad9aa8a627dd1651。[Windows x64 独立预发行](https://github.com/SASIOVERLXRD65/MeloX/releases/tag/windows-c8-test-20261228-2dc43a8) 未签名。MeloX-Setup-x64.exe SHA256 861e8cefa68be3959ccbaf584ec3d416f2615723b819207e57dba936ba2a261d。Windows CI 52359592180 通过，发布 52360536428 对原产物、附件和公开下载逐个验哈希，已移除临时工作流。git rev-parse HEAD 取得含记录提交。
 - 从公开 C7 升级，已安装程序操作原生音效控件、MediaPlayer 选择 DSP 源、队列滚动及编辑断言、卸载保留文件通过。20 组格式与 DSP 测试通过。MF 离线对照 96000 帧，干声最大样本误差 0，湿声峰值 1070，差异 RMS / 原声 RMS 0.186；这是效果变化指标，不是音质评分。
 - runner 无输出端点，SourceNotSupported 0xC00D36FA，无时钟推进。下次优先在有端点的 Windows 11 打开「本地音效」运行合成自检，再核验真实停播、拖动、设备切换和稳定性。不重复在无设备 CI 试播。尚需解决非 PCM WAV 音源接入、实时自适应、双 deck、模型和真机登录等差距。详细步骤见 VERIFY_X64。
+
+### C9 解码检查点（起点 5fed82d）
+Audio/LocalReader.cpp 与 LocalReader.cs 使用 Windows MFCreateFile、IMFSourceReader；只打开本地路径，协商浮点或整数 PCM，检查真实格式，保留未读样本，定位丢弃前导帧。WaveDeck 复用 C8 的 20ms 包与原 C DSP。此提交尚未集成安装器或验证 Windows 解码；下一步生成测试文件并接入安装后 --smoke --signal。
