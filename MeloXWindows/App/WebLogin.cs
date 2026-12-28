@@ -37,8 +37,8 @@ sealed partial class Desktop
             Grid.SetRow(view,3);
             catalog.Children.Add(view);
             ct.Register(()=>{
-                catalog.Children.Remove(view);
-                view.Close();
+                try { view.Close(); }
+                finally { catalog.Children.Remove(view); }
             });
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MeloX","LoginWeb");
             var env=await CoreWebView2Environment.CreateWithOptionsAsync(null,path,null);
@@ -55,18 +55,31 @@ sealed partial class Desktop
             core.Settings.AreDevToolsEnabled=false;
             core.Settings.AreDefaultContextMenusEnabled=false;
             core.Settings.IsWebMessageEnabled=false;
-            core.NewWindowRequested+=(_,e)=>e.Handled=true;
-            core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.NavigationStarting+=(_,e)=>{
+            static void BlockWindow(CoreWebView2 sender,CoreWebView2NewWindowRequestedEventArgs e)=>e.Handled=true;
+            static void BlockDownload(CoreWebView2 sender,CoreWebView2DownloadStartingEventArgs e)=>e.Cancel=true;
+            static void BlockPermission(CoreWebView2 sender,CoreWebView2PermissionRequestedEventArgs e)=>e.State=CoreWebView2PermissionState.Deny;
+            void Starting(CoreWebView2 sender,CoreWebView2NavigationStartingEventArgs e) {
                 if(ct.IsCancellationRequested || !Netease.IsLoginOrigin(e.Uri)) {e.Cancel=true;return;}
                 confirm.IsEnabled=false;
-            };
-            core.NavigationCompleted+=(_,e)=>{
+            }
+            void Completed(CoreWebView2 sender,CoreWebView2NavigationCompletedEventArgs e) {
                 if(ct.IsCancellationRequested) return;
-                confirm.IsEnabled=e.IsSuccess && Netease.IsLoginOrigin(core.Source);
-                if(!confirm.IsEnabled) notice.Text="官网未能加载，请取消后重试或改用扫码。";
-            };
+                confirm.IsEnabled=!checking && e.IsSuccess && Netease.IsLoginOrigin(sender.Source);
+                if(!checking && !confirm.IsEnabled) notice.Text="官网未能加载，请取消后重试或改用扫码。";
+            }
+            core.NewWindowRequested+=BlockWindow;
+            core.DownloadStarting+=BlockDownload;
+            core.PermissionRequested+=BlockPermission;
+            core.NavigationStarting+=Starting;
+            core.NavigationCompleted+=Completed;
+            // Registrations unwind in reverse order, before Close detaches the controller.
+            ct.Register(()=>{
+                core.NavigationCompleted-=Completed;
+                core.NavigationStarting-=Starting;
+                core.PermissionRequested-=BlockPermission;
+                core.DownloadStarting-=BlockDownload;
+                core.NewWindowRequested-=BlockWindow;
+            });
 
             if(offline) {
                 var expired=core.CookieManager.CreateCookie("MUSIC_U","expired-fixture","music.163.com","/");

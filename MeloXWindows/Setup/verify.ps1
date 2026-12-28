@@ -61,6 +61,7 @@ $p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList
 if(!$p.WaitForExit(75000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
     if(Test-Path codec.result) {Get-Content codec.result}
     if(Test-Path smoke.error) {Get-Content smoke.error}
+    if(Test-Path smoke.ok) {Get-Content smoke.ok}
     Write-Host "Smoke process exit $($p.ExitCode)"
     Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1026;StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
       Where-Object { $_.Message -like '*MeloX.exe*' } | ForEach-Object {Write-Host $_.Message}
