@@ -69,3 +69,7 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 |Core/Downloads/DownloadStore.swift、DownloadStorage.swift|独立下载授权，单曲或当前页串行请求。按账号、曲目、音质命名，临时文件校验长度、类型及可用的服务端摘要后替换，DPAPI 保护索引。支持取消、删除、重下和本地播放|只测模拟授权和合成 WAV。禁止流地址代替下载、拒绝试听和重定向。单文件上限 1 GiB。不含自动流缓存、断点续传、空间配额、后台跨进程恢复|
 |DesktopNowPlayingLayout.swift、DesktopMiniPlayerWindowConfiguration.swift|App/PlayerViews.cs 左侧封面和标题，右侧歌词或队列；F11、Esc、CompactOverlay，共用播放会话|本地封面依赖系统缩略图，缺在线封面、动态取色、迷你窗口位置与尺寸偏好|
 |NeteaseAPI.swift 的 neteaseLyrics、LyricParser.swift、LyricInterludeTimeline.swift|授权曲目播放时再请求歌词；LRC 缺逐字时间时按字素平均切分，翻译和罗马音取邻近行，提前量 ±3 秒。按媒体位置计算抬升和当前字，Composition 行焦点弹簧|合成时间序列覆盖回跳、字素、长音、倒计时。450 毫秒对齐窗口、弹簧和倒计时为首轮近似，缺错峰、遮罩、辉光、滚动居中、桌面歌词、EVA 和 PV|
+
+### C1 长歌词
+
+依据 MeloXDesktop/Features/Player/DesktopLyricsScrollView.swift 的共享行锚点与 Core/Settings/Application/AppSettings.swift 的默认值和范围。Windows 的 Lyrics/FocusScroll.cs 使用当前滚动偏移和实际行高计算目标，App/LyricScroll.cs 在渲染帧中向目标靠近，可从当前呈现位置反向。侧栏提供 5%–80% 的会话内滑块，默认 25%。长列表预留首尾空间，四行以内保留 B2 的短列表布局。手动保持 2500 毫秒及指数缓动是本轮 Windows 取值。尚缺 Mac 版不同歌词样式的遮罩安全区、动态错峰、焦点比例持久化与高刷实测。

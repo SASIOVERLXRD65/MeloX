@@ -20,3 +20,7 @@
 - [211a293 初测](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52256597700) 的 232×77 紧凑客户区裁切展开按钮。1024×768 沉浸窗口短歌词靠上，浅色字面配透明底对比度不足。
 - [70aad5b 复测画面](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52257191006/artifacts/18033403815) 的 260×75 紧凑视图可见完整四个图标与标题。沉浸视图 1024×768，当前行移至右侧中部，可见高亮字、翻译和罗马音。用户未提供本地封面，因此显示音符占位。
 - 原生截图由 App/Smoke.cs 调用 RenderTargetBitmap 输出，可按 VERIFY_X64.md 复现。CI 工件保留两天。对比 Mac 参考仍缺封面驱动的动态背景、模糊焦点、精细控制器、长歌词持续居中与宽屏响应式细节。未测帧率和音画同步。
+
+## C1 焦点画面
+
+[WinUI 客户区截图](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52258507432/artifacts/18034916826) 中的 focus.png 已查看。右侧双语焦点位于歌词区上部约四分之一处，当前字着色，前后行可见。顶部一行在边界处直接截断，仍需渐隐遮罩。画面由测试代码向歌词组件传入固定时间，底栏保持未播放状态，不代表真机同步。

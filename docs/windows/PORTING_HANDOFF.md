@@ -82,3 +82,13 @@ Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保�
 [开发包](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52257191006/artifacts/18033364775) 私有副本 MeloX-x64-B2.zip，68,271,210 字节，SHA256 2a5bfdfe9abc75986abc1224ee7ed1a74afd982f68d4cf782d779fc4db6acf24。下载复核校验和、ZIP 完整性与 PE32+ x86-64 GUI 通过。未签名，不含测试音频或任何用户账号。命令见 VERIFY_X64.md。与 B1 分开解压，使用相同 Windows 用户时共享本机 MeloX 状态。
 
 下一批先处理下载索引与文件更新的一致性、断点续传和容量策略、会话过期后的显式重试、真实授权歌单结果回读，补齐智能队列及搜索联想。视觉优先完善长列表焦点居中、专辑取色、桌面歌词与转场。再推进双 deck 和实时效果链。无设备时继续使用合成信号和时间轴测试，不将帧率、播放端点或真实账号标记为通过。
+
+## C1 长歌词焦点检查点
+
+基于 056293c，构建提交 9afd5ae167a27daaa21138d99e41b0c3929525b8，独立分支 dev/windows-native。只改 Windows 歌词和视图交互，无新依赖。文档提交可用 git rev-parse HEAD 查询。
+
+[一次 Windows Server 2022 CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52258507432) 通过，0 警告 0 错误。Linux 和 Windows 的 .NET 测试均覆盖行高、边界、手动保持、回跳、反向及减动态。使用 48 行自写歌词，在 1024×768 WinUI 客户区测得 24.4 秒双语行剩余偏差 0.3 DIP，调用浏览保持后 25.1 秒偏差 72.8 DIP，主动恢复并减动态回跳至 9.25 秒后为 0.0 DIP。这是单次程序化定位，未模拟真实鼠标和触控，未测帧率。系统报告 0 个音频端点，合成 WAV 播放仍返回 0xC00D36FA。本人登录、设备播放与音画同步未验收。
+
+[未签名 x64 工件](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52258507432/artifacts/18033394738) 保存为 MeloX-x64-C1.zip，68,275,630 字节。实测 SHA256 5feef7495096cb44d48a4a2e19dc5271d7690af5a2633cf2bcdace3f0eea1735，ZIP 完整性和 PE32+ x86-64 GUI 已确认。复现见 VERIFY_X64.md 的 C1 小节。
+
+下一步仅沿阶段 C 继续。先修复首尾硬裁切，加入边缘渐隐及遮罩安全区。然后验证触控惯性、滚轮、窗口缩放和焦点设置持久化，补齐侧栏与沉浸视图可打断转场。未启动阶段 D 或 E。
