@@ -45,7 +45,7 @@ sealed class Transport
             if (updating || !seek.IsEnabled || !media.IsValueCreated) return;
             var session = media.Value.PlaybackSession;
             if (session.CanSeek && e.NewValue <= session.NaturalDuration.TotalSeconds)
-                session.Position = TimeSpan.FromSeconds(e.NewValue);
+                { lyrics.ResumeFocus(); session.Position = TimeSpan.FromSeconds(e.NewValue); }
         };
         timer.Tick += (_,_) => Refresh();
         View.Loaded += (_,_) => timer.Start();

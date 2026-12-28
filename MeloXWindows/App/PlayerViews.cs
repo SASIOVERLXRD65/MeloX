@@ -89,6 +89,10 @@ sealed partial class Desktop
         var offset=new Slider{Minimum=-3,Maximum=3,StepFrequency=.05,Header="歌词提前量 · 秒"};
         offset.ValueChanged+=(_,e)=>lyrics.Offset=e.NewValue;
         side.Children.Add(offset);
+        var anchor=new Slider{Minimum=5,Maximum=80,Value=25,StepFrequency=1,Header="歌词焦点位置 · %"};
+        anchor.ValueChanged+=(_,e)=>lyrics.Anchor=e.NewValue/100;
+        side.Children.Add(anchor);
+        side.Children.Add(ActionButton("回到当前歌词",(_,_)=>lyrics.ResumeFocus()));
         controls.Children.Add(MediaButton("\uE892","上一首",()=>Next(-1)));
         controls.Children.Add(MediaButton("\uE768","播放或暂停",TogglePlayback));
         controls.Children.Add(MediaButton("\uE893","下一首",()=>Next(1)));
@@ -115,7 +119,9 @@ sealed partial class Desktop
 
     void RenderLyrics(object? sender,object e)
     {
-        if(stopped || !media.IsValueCreated) return;
+        if(stopped) return;
+        if(!mini) lyrics.FollowFrame();
+        if(!media.IsValueCreated) return;
         if(mini) {
             bool playing=active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing;
             if(showingPause!=playing) {
@@ -144,6 +150,7 @@ sealed partial class Desktop
         Grid.SetColumn(browser,full?2:1);
         browser.Visibility=full && showLyrics?Visibility.Collapsed:Visibility.Visible;
         lyrics.View.MaxWidth=full?680:360;
+        if(showLyrics) lyrics.ResumeFocus();
         lyrics.View.VerticalAlignment=VerticalAlignment.Center;
         lyrics.View.MaxHeight=lyrics.View.Items.Count<=4 ? Math.Max(140,lyrics.View.Items.Count*84+68) : double.PositiveInfinity;
         lyrics.View.Visibility=showLyrics?Visibility.Visible:Visibility.Collapsed;

@@ -64,6 +64,32 @@ sealed partial class Desktop
         } catch(Exception e) {return $" {name} HRESULT={e.HResult:X8}";}
     }
 
+    async Task<string> CheckLongLyrics()
+    {
+        string[] lines={"晨光落在窗沿","树梢还留着一滴雨","远处的车铃响起","沿着河岸走一走",
+            "石桥映在水面","风从街角吹过来","纸船慢慢离岸","天边的云渐渐散开"};
+        var yrc=new System.Text.StringBuilder();
+        for(int i=0;i<48;i++) yrc.AppendLine($"[{i*1000},1000]{lines[i%lines.Length]}");
+        lyrics.Display(new Timeline(yrc.ToString(),""),new Timeline("","[00:24.00]Morning light on the windowsill"));
+        lyrics.Update(24.4);
+        await Task.Delay(750);
+        double? forward=lyrics.FocusError();
+        string image=await Snapshot("focus");
+        lyrics.Browse();
+        lyrics.Update(25.1);
+        await Task.Delay(100);
+        double? held=lyrics.FocusError();
+        lyrics.Reduced=true;
+        lyrics.ResumeFocus();
+        lyrics.Update(9.25);
+        await Task.Delay(400);
+        double? reverse=lyrics.FocusError();
+        lyrics.Reduced=false;
+        if(lyrics.Focus!=lines[1]) throw new InvalidOperationException("Backward seek focus lost");
+        static string Format(double? value)=>value?.ToString("F1")??"unmeasured";
+        return $"{image}; focus offsets DIP forward={Format(forward)} held={Format(held)} reverse={Format(reverse)}";
+    }
+
     async Task<string> CheckPlayerViews()
     {
         status.Text=title.Text=miniTitle.Text="合成信号";
@@ -77,6 +103,7 @@ sealed partial class Desktop
         var details=await Snapshot("immersive");
         lyrics.Update(.2);
         if(lyrics.Focus!="窗前") throw new InvalidOperationException("Lyric seek");
+        details+=await CheckLongLyrics();
         Full(false);
         lyrics.Display(null);
         Mini(true);

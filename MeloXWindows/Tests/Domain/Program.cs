@@ -32,3 +32,25 @@ var gap=new Timeline("[5000,500](5000,500)甲\n[12000,500](12000,500)乙","");
 if(Motion.Countdown(gap,2)!=3 || Motion.Countdown(gap,10.5)!=2 || Motion.Countdown(gap,12)!=0 ||
     Motion.Near(gap,5.2)!="甲" || Motion.Near(gap,6)!=null) throw new Exception("Interlude and alignment");
 Console.WriteLine("Grapheme, clock pulse, countdown and alignment passed");
+var follow=new FocusScroll();
+follow.Browse(100);
+follow.Request();
+if(follow.Ready(2599) || !follow.Ready(2600)) throw new Exception("Manual browsing interrupted");
+follow.Browse(3000);
+follow.Seek();
+if(!follow.Ready(3001)) throw new Exception("Explicit seek did not restore focus");
+follow.Reset();
+if(follow.Ready(9000)) throw new Exception("Stale track follow");
+if(FocusScroll.Target(100,300,100,500,2000,.25)!=300 ||
+   FocusScroll.Target(0,0,60,500,2000,.25)!=0 ||
+   FocusScroll.Target(1490,450,60,500,2000,.25)!=1500 ||
+   FocusScroll.Target(0,120,100,500,400,.25)!=0) throw new Exception("Measured anchors");
+foreach(int hz in new[]{60,120,144}) {
+    double x=0;
+    for(int j=0;j<hz;j++) x=FocusScroll.Step(x,600,1d/hz,false);
+    if(x!=600 || FocusScroll.Step(x,100,.01,true)!=100) throw new Exception("Focus convergence");
+    double y=FocusScroll.Step(x,1200,.01,false);
+    double z=FocusScroll.Step(y,0,.01,false);
+    if(y<=x || z>=y || z<=0) throw new Exception("Interrupted reversal");
+}
+Console.WriteLine("Variable-height anchors, manual hold, seek, reversal, reduced motion and frame steps passed");

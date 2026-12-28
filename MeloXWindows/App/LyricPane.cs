@@ -12,7 +12,7 @@ using MeloX.Lyrics;
 
 namespace MeloX;
 
-sealed class LyricPane
+sealed partial class LyricPane
 {
     public ListView View { get; } = new() { Visibility = Visibility.Collapsed, IsItemClickEnabled = true,
         SelectionMode = ListViewSelectionMode.None, MaxWidth = 360 };
@@ -23,7 +23,7 @@ sealed class LyricPane
     Word[] segments=[];
     readonly TextBlock countdown=new(){FontSize=24,HorizontalAlignment=HorizontalAlignment.Center};
     readonly SolidColorBrush highlight=new(Microsoft.UI.Colors.IndianRed);
-    public bool Reduced,Contrast;
+    public bool Contrast;
     public double Offset;
     public string Focus { get; private set; }="";
     int lit=-1;
@@ -34,9 +34,9 @@ sealed class LyricPane
 
     public LyricPane()
     {
-        View.Header=countdown;
+        SetupScroll();
         View.ItemClick += (_,e) => {
-            if (e.ClickedItem is StackPanel { Tag: Line line }) Seek?.Invoke(line.Start);
+            if (e.ClickedItem is StackPanel { Tag: Line line }) {ResumeFocus();Seek?.Invoke(line.Start);}
         };
     }
 
@@ -59,6 +59,9 @@ sealed class LyricPane
     public void Show(StorageFile song)=>Display(tracks.GetValueOrDefault(song));
     public void Display(Timeline? source,Timeline? translation=null,Timeline? roman=null)
     {
+        follow.Reset();
+        previousFrame=0;
+        pressed=false;
         View.Items.Clear();
         words.Clear();
         active=lit=-1;
@@ -74,6 +77,7 @@ sealed class LyricPane
                     row.Children.Add(new TextBlock{Text=extra,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
             View.Items.Add(row);
         }
+        ResizeInsets();
         Changed?.Invoke();
     }
 
@@ -127,7 +131,7 @@ sealed class LyricPane
                 row.Children.RemoveAt(0);
                 row.Children.Insert(0,text);
             }
-            View.ScrollIntoView(row,ScrollIntoViewAlignment.Default);
+            RequestFocus();
         }
         if(active<0 || words.Count==0) return;
         int next=Array.FindIndex(segments,w=>seconds>=w.Start && seconds<w.Start+w.Duration);
