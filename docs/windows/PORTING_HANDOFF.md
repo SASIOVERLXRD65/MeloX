@@ -124,3 +124,5 @@ C5 构建 8678525cb92dee2a7aa7949e7676abf8cf99156d，CI 52304163463 一次通过
 ### C6 沉浸播放恢复点
 从 f185d40 开始，构建步骤沿用 C4。Stage.cs、Scene.cs、LyricDepth.cs、TransportMark.cs 为本次新增文件。DesktopNowPlayingLayout.swift（youshen2/MeloX 3ab37b7）给出 1200×768 参考尺寸、左四分之一中心和右半屏、214–308 封面、320–422 控制列，歌词对齐封面中心。MeloX-Third/MeloX-Windows 8305396 的 MeloXMotion.kt 给出进入 420/.86、退出 500/.90，换算弹簧周期，切换淡显 280 ms。播放图形为独立绘制的 Bézier 路径和圆角矩形，未用 SF Symbols 或预览媒体。
 --smoke 使用原创月夜图案、内存 PNG 取色、自写歌词和临时队列。播放/暂停状态仅为验证图形切换。音量走 Transport，面板选择映射到原队列，故不调用 --signal。默认页、迷你、沉浸三处需逐图核查。
+
+C6 应用 checkpoint 0297c1e，CI 52306293556。ZIP 5a7b4da0359afc137d61bb5494d8150bf63f907bb970c456f61c7200d3988381，C6-views.zip e908db2eb7f6764566dced52d5dd9db82c75ee7ee80a9dbf238287744242bf0b。截图和边界见 VISUAL_REVIEW.md。后续先做安装程序，再平滑邻行与铺满迷你材质。登录和音频真机待验。
