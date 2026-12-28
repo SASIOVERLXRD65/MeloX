@@ -52,3 +52,11 @@ Linux x64 Python 3.12 的独立数值回归，未集成到播放器。按 docs/a
     dotnet run --project Tests/Mood -- "$WORK/model.onnx" "$WORK/patches.bin"
 
 Mood/LocalModel.cs 使用 Microsoft.ML.OnnxRuntime 1.23.2 CPU（MIT，分发保留 LICENSE 和 ThirdPartyNotices.txt）。只接受指定模型 SHA256，按版本和数值歌曲 ID 在会话内保存最多 256 组分数。默认关闭，缺模型或无效文件不开放入口。以信号测试 Linux x64 三窗首次 PredictAsync 单次 27.2 ms，不含预处理与加载，不能外推到 Windows。测试覆盖首窗七分、预先取消、命中与手动清空、默认关闭和模型缺失。尚缺实际切歌竞态、跨启动缓存、按账号生命周期销毁、数据从设备回调传入及决策回传。未打包模型或启用 UI。
+
+## 首个通过启动检查的阶段 A 开发包
+
+代码 SHA 5029f161edfab35672e2672171d22d01268afe3f。[Windows Server 2022 CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52252844448) 通过 C 10 组格式、C++ 六种输入率、.NET LRC/YRC/定位及九种 DSP 参数原生调用、VS MSBuild x64 发布目录生成、MeloX.exe --smoke 加载窗口、三按钮、队列宽度和进程正常退出。使用 CI 实际入口，未触发媒体设备。前序启动失败依次修复画刷资源缺失、桌面高对比事件订阅异常、关闭时失焦访问已销毁的系统材质。高对比在激活或主题变化时更新，前台即时性待测。
+
+[开发工件](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52252844448/artifacts/18032912191) 仅保留两天。MeloX-x64-dev.zip 共 67,895,558 字节，下载复核 SHA256 00aff5bb996681b1a677e31d17d6ae3fbe919f211c5ab5801689b5d317a59655，unzip -tq 无错误，主程序 PE32+ x86-64 GUI。无应用签名步骤，非安装器。实际入口、设备与画面对照见 [验证步骤](VERIFY_X64.md) 和 [视觉审计](VISUAL_REVIEW.md)。
+
+下一门槛是 Windows 11 x64 桌面手动验证交通灯、全屏、DPI、键盘、重启位置、合成 WAV + YRC，完善原版侧栏与窗口行为。当前未获用户机器实测授权。此后再进入完整账号、在线播放、双 deck、效果链集成与安装验收。未合并或创建发行版。
