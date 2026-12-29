@@ -59,6 +59,11 @@ struct ProjectLicensesView: View {
                     document: .beatNet
                 )
                 licenseLink(
+                    title: "Signalsmith Stretch + Linear",
+                    license: "MIT",
+                    document: .stretch
+                )
+                licenseLink(
                     title: "Google YAMNet",
                     license: "Apache License 2.0",
                     document: .yamNet
@@ -163,6 +168,7 @@ enum LegalDocument: String, Identifiable {
     case sourceHanSerif
     case beatNet
     case yamNet
+    case stretch
 
     var id: String { rawValue }
 
@@ -174,6 +180,7 @@ enum LegalDocument: String, Identifiable {
         case .pvTool: L10n.string("ui.legal.document.pv_tool.title")
         case .sourceHanSerif: L10n.string("ui.legal.document.source_han_serif.title")
         case .beatNet: L10n.string("ui.legal.document.beatnet.title")
+        case .stretch: "Signalsmith Stretch + Linear"
         case .yamNet: "Google YAMNet"
         }
     }
@@ -197,6 +204,9 @@ enum LegalDocument: String, Identifiable {
                 extension: "md"
             )
                 ?? L10n.string("ui.legal.document.beatnet.fallback")
+        case .stretch:
+            Self.bundledText(named: "Signalsmith-LICENSE", extension: "txt")
+                ?? "MIT · Geraint Luff / Signalsmith Audio"
         case .yamNet:
             Self.bundledText(named: "MeloXMood-LICENSE", extension: "txt")
                 ?? "Google YAMNet v1 · Apache License 2.0 · https://www.apache.org/licenses/LICENSE-2.0"
@@ -217,6 +227,8 @@ enum LegalDocument: String, Identifiable {
             URL(string: "https://openfontlicense.org/open-font-license-official-text/")
         case .beatNet:
             URL(string: "https://github.com/mjhydri/BeatNet")
+        case .stretch:
+            URL(string: "https://github.com/Signalsmith-Audio/signalsmith-stretch")
         case .yamNet:
             URL(string: "https://www.kaggle.com/models/google/yamnet/tfLite/tflite/1")
         }

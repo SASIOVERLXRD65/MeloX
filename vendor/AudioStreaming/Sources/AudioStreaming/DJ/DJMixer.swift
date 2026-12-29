@@ -1,0 +1,125 @@
+#if canImport(MeloDJ)
+  import Foundation
+  import MeloDJ
+
+  // Filled by one decoder, then handed to a single mixer exactly once.
+  public final class DJBuffer {
+    fileprivate var storage: OpaquePointer?
+    public private(set) var frames = 0
+    public var duration: Double { Double(frames) / 44100 }
+
+    public init?() {
+      storage = dj_pcm()
+      if storage == nil { return nil }
+    }
+    deinit { dj_dispose(storage) }
+    public func append(_ stereo: UnsafeBufferPointer<Int16>) -> Bool {
+      guard let storage, stereo.count % 2 == 0, stereo.count <= 2 * 44100 * 600,
+        dj_append(storage, stereo.baseAddress, Int32(stereo.count / 2)) != 0
+      else { return false }
+      frames += stereo.count / 2
+      return true
+    }
+    public func waveform() -> [Float] {
+      var samples = [Float](repeating: 0, count: (frames * 2 + 440) / 441)
+      let count = Int32(samples.count)
+      guard let storage, dj_envelope(storage, &samples, count) != 0 else { return [] }
+      return samples
+    }
+  }
+
+  public struct DJPosition: Sendable {
+    public let time, rate: Double
+    public let left, right: Float
+    public let playing, ended: Bool
+    fileprivate init(_ c: DJChannel) {
+      time = c.time
+      rate = c.rate
+      left = c.peakL
+      right = c.peakR
+      playing = c.playing != 0
+      ended = c.ended != 0
+    }
+  }
+
+  public struct DJSnapshot: Sendable {
+    public let a, b: DJPosition
+    public let cross, peak: Float
+    public let dominant, handoffs: Int
+    public let armed, blending: Bool
+    public subscript(side: Int) -> DJPosition { side == 0 ? a : b }
+    fileprivate init(_ s: DJReadout) {
+      a = DJPosition(s.a)
+      b = DJPosition(s.b)
+      cross = s.cross
+      peak = s.peak
+      dominant = Int(s.dominant)
+      handoffs = Int(s.handoffs)
+      armed = s.armed != 0
+      blending = s.blending != 0
+    }
+  }
+
+  public struct DJStrip: Sendable {
+    public var gain: Float = 0, low: Float = 0, mid: Float = 0, high: Float = 0, filter: Float = 0,
+      fader: Float = 1
+    public init() {}
+  }
+
+  // Exactly one main-actor producer and one AVAudioSourceNode consumer.
+  // The node captures the mixer so destruction cannot race an in-flight render.
+  public final class DJMixer: @unchecked Sendable {
+    private let handle: OpaquePointer
+    public init?() {
+      guard let h = dj_create() else { return nil }
+      handle = h
+    }
+    deinit { dj_destroy(handle) }
+    public func render(
+      _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, frames: Int32
+    ) {
+      dj_render(handle, left, right, frames)
+    }
+    @MainActor public var snapshot: DJSnapshot { DJSnapshot(dj_read(handle)) }
+    @MainActor public func mount(_ side: Int, _ buffer: DJBuffer, at time: Double = 0) -> Bool {
+      guard let ptr = buffer.storage, dj_mount(handle, Int32(side), ptr, time) != 0 else {
+        return false
+      }
+      buffer.storage = nil
+      return true
+    }
+    public enum Action: Sendable {
+      case play(Bool)
+      case seek(Double)
+      case speed(Double)
+      case scratch(Bool, Double)
+      case loop(Double, Double)
+      case mix(DJStrip)
+      case cross(Float)
+      case pause(Bool)
+      case cancel
+      case align(DJGrid, DJGrid, DJMatch)
+      case schedule(DJTransition)
+    }
+    @MainActor @discardableResult public func set(_ action: Action, on side: Int = 0) -> Bool {
+      let p = handle
+      let s = Int32(side)
+      let result: Int32
+      switch action {
+      case .play(let x): result = dj_play(p, s, x ? 1 : 0)
+      case .seek(let t): result = dj_seek(p, s, t)
+      case .speed(let x): result = dj_speed(p, s, x)
+      case .scratch(let touch, let x): result = dj_scratch(p, s, touch ? 1 : 0, x)
+      case .loop(let a, let b): result = dj_loop(p, s, a, b)
+      case .mix(let m): result = dj_strip(p, s, m.gain, m.low, m.mid, m.high, m.filter, m.fader)
+      case .cross(let x): result = dj_cross(p, x)
+      case .pause(let x): result = dj_pause(p, x ? 1 : 0)
+      case .cancel: result = dj_cancel(p)
+      case .align(let a, let b, let match):
+        result = dj_align(p, s, a.anchor, a.bar, b.anchor, match.effectiveBar)
+      case .schedule(let t): result = dj_plan(p, s, t.start, t.cue, t.rate, t.overlap)
+      }
+      return result != 0
+    }
+  }
+#endif
