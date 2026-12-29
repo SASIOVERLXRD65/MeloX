@@ -20,6 +20,25 @@ static class OverlapChecks
     }
     public static void Run()
     {
+        var clock=new TransitionClock(200);
+        long old=clock.Revision;
+        Check(!clock.Present(old,199,true,true));
+        clock.Pause(true);
+        Check(!clock.Present(old,240,true,true));
+        long stale=clock.BeginSeek();
+        long current=clock.BeginSeek();
+        Check(!clock.EndSeek(stale) && !clock.Present(current,220,true,true));
+        Check(clock.EndSeek(current));
+        clock.Pause(false);
+        Check(!clock.Present(old,300,true,true) && !clock.Present(current,100,true,true));
+        Check(!clock.Present(current,200,false,true));
+        Check(clock.Present(current,200,true,true) && !clock.Present(current,201,true,true));
+        Check(clock.Completed && clock.BeginSeek()==0);
+        var replaced=new TransitionClock(200);
+        Check(!replaced.Present(1,200,true,false) && !replaced.Present(1,201,true,true));
+        var aborted=new TransitionClock(200);
+        aborted.Cancel();
+        Check(!aborted.Present(1,201,true,true) && !aborted.Completed);
         var dry=new Effect(Target.Preset(Mode.Original),1);
         foreach(int rate in new[]{8000,44100,48000,96000})
         foreach(int channels in new[]{1,2}) {
@@ -34,6 +53,7 @@ static class OverlapChecks
             long first=(long)Math.Round(rate*plan.Start),length=rate*5/4;
             long total=first+3*rate-rate/4;
             Check(total==mix.Frames);
+            var presentation=new TransitionClock(mix.Ticks(first+length));
             int n;
             while((n=mix.Read(dry))!=0) {
                 var samples=mix.Samples(n);
@@ -47,6 +67,8 @@ static class OverlapChecks
                     Check(Math.Abs(samples[k]-Math.Clamp(expected/32768,-1,1))<1e-6);
                 }
             }
+            Check(!presentation.Completed && !presentation.Present(1,mix.Ticks(first),true,true));
+            Check(presentation.Present(1,mix.Ticks(first+length),true,true));
             Check(mix.IncomingOnly && !mix.Cancel() && mix.Position==total);
             mix.Seek(mix.Ticks(first+31));
             var copy=mix.Samples(mix.Read(dry)).ToArray();

@@ -113,23 +113,36 @@ static class WaveProbe
         using var player=new MediaPlayer{AutoPlay=false,Volume=.35};
         if(output!=null) player.AudioDevice=output;
         player.CommandManager.IsEnabled=false;
-        player.Source=new MediaPlaybackItem(source);
+        var item=new MediaPlaybackItem(source);
+        player.Source=item;
         token.ThrowIfCancellationRequested();
         player.Play();
         var clock=player.PlaybackSession;
+        var presentation=new TransitionClock(TimeSpan.FromSeconds(2).Ticks);
+
         for(int i=0;i<50 && clock.Position.TotalSeconds<.2;i++) await Task.Delay(100,token);
         if(clock.Position.TotalSeconds<.2 || wav.Delivered==0) return "播放时钟未推进";
+        presentation.Pause(true);
         player.Pause();
         await Task.Delay(150,token);
         double paused=clock.Position.TotalSeconds;
         await Task.Delay(220,token);
         if(Math.Abs(clock.Position.TotalSeconds-paused)>.04 || !clock.CanSeek) return "暂停或定位未验证";
+        long ticket=presentation.BeginSeek();
         clock.Position=TimeSpan.FromSeconds(1.1);
         await Task.Delay(350,token);
         if(Math.Abs(clock.Position.TotalSeconds-1.1)>.09) return "暂停定位未通过";
         token.ThrowIfCancellationRequested();
+        presentation.EndSeek(ticket);
+        presentation.Pause(false);
         player.Play();
-        await Task.Delay(1200,token);
-        return clock.Position.TotalSeconds>2.05?"时钟、暂停、定位与继续通过，请确认低音过渡到高音":"恢复播放未通过";
+        for(int i=0;i<60;i++) {
+            await Task.Delay(50,token);
+            token.ThrowIfCancellationRequested();
+            if(presentation.Present(ticket,clock.Position.Ticks,
+                clock.PlaybackState==MediaPlaybackState.Playing,ReferenceEquals(player.Source,item))) break;
+        }
+        if(presentation.Completed) await Task.Delay(450,token);
+        return presentation.Completed?"时钟、暂停、定位与继续通过，请确认低音过渡到高音":"恢复播放未通过";
     }
 }
