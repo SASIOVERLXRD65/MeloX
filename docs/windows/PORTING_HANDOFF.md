@@ -214,3 +214,9 @@ AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待�
 最新要求覆盖左下角改字。删除侧栏底部登录，点右上角头像进入原 C10 登录页，登录后用核验返回头像，菜单提供歌单与退出。播放栏当前封面为 36 DIP 圆角方形，缺图用自绘月景。[合成截图](c12/)。
 [Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52419654748) 安装版头像调用、私密空会话、封面尺寸、音乐库 F11 反向恢复、队列操作、C11 升级与卸载通过。公开推荐 12 项，检测到两张不同封面完成解码后截图，未将第三方图提交到源码。歌词焦点误差前进 0.9 DIP，反向约 0。759ms 观察到 25 次 Rendering 回调，并非屏幕帧率。高刷、真实曲目听感、真人头像和 8821 未验。系统窗口边界仍由 presenter 切换，自动过渡未接入。
 [下载校验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52420340194) [未签名安装包](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c12-test-20261229-fbb30f9/MeloX-Setup-x64.exe) SHA256 223d93acaf985901ff4268daa9caf442643d2941068f67ed554a0087509b7d82
+
+### C13 · 886312da75ee674e7e5ff3dded2b849ee764e64d
+[Windows 测试](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52421853481) · [公开下载校验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52422689373) · [未签名 x64 安装包](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c13-test-20261229-886312d/MeloX-Setup-x64.exe) SHA256 ed51f3dbf5a8f299e105a9d497a8bcb4830ae0d38f6cb43faf04a6059d0395eb
+
+C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用户设备也有同一故障。C13 保留官网明确赋予音乐子域的会话范围，host-only 不扩权，旧版如已丢失范围无法推断。模拟播放地址、拒绝、试听、超时、会话范围通过。安装版在 127.0.0.1 提供自制 MP3，MediaSource 打开 2.10 秒、两次 GET，队列选择。AudioRender=0，未观察到暂停，播放时钟未验证，0xC00D36FA。不能推断真实在线播放、登录 8821 或设备听感通过，未请求受保护音频。
+歌单封面按视口加载，4 路并发、24 MiB/64 项内存缓存、14 秒期限、临时错误重试一次。实拍公开推荐 12 项、截图前解码 6 张。侧栏行距随高度，头像入口与空私密窗口、C12 升级及卸载已测。私密窗口测试未导航到真实登录页。下一步等待用户真机错误提示或设备自检结果，不收集凭据。
