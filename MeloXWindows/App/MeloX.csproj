@@ -12,7 +12,7 @@
     <Nullable>enable</Nullable>
     <ApplicationIcon>mark.ico</ApplicationIcon>
     <Product>MeloX</Product>
-    <InformationalVersion>Windows C17 preview</InformationalVersion>
+    <InformationalVersion>Windows C18 preview</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

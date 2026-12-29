@@ -105,6 +105,30 @@ sealed partial class Desktop
         var volumeMeter=Meter(stageVolume,levelLine,"应用音量",4);
         volumeThumb.Background=Paint(0xffffff);
         volumeMeter.Children.Add(volumeThumb);
+        // Match pointer coordinates to the painted rail, independent of theme thumb insets.
+        var surface=new Border{Background=Paint(0xffffff,0),ManipulationMode=Microsoft.UI.Xaml.Input.ManipulationModes.None};
+        volumeMeter.Children.Add(surface);
+        uint? pointer=null;
+        void Track(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) {
+            if(pointer!=e.Pointer.PointerId || surface.ActualWidth<=0) return;
+            stageVolume.Value=Math.Round(Math.Clamp(e.GetCurrentPoint(surface).Position.X/surface.ActualWidth,0,1)*100)/100;
+            e.Handled=true;
+        }
+        surface.PointerPressed+=(_,e)=>{
+            if(pointer!=null || !e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed || !surface.CapturePointer(e.Pointer)) return;
+            pointer=e.Pointer.PointerId;
+            stageVolume.Focus(FocusState.Pointer);
+            Track(e);
+        };
+        surface.PointerMoved+=(_,e)=>Track(e);
+        surface.PointerReleased+=(_,e)=>{
+            if(pointer!=e.Pointer.PointerId) return;
+            Track(e);
+            pointer=null;
+            surface.ReleasePointerCapture(e.Pointer);
+        };
+        surface.PointerCaptureLost+=(_,e)=>{if(pointer==e.Pointer.PointerId) pointer=null;};
+        surface.PointerCanceled+=(_,e)=>{if(pointer==e.Pointer.PointerId) pointer=null;};
         stageVolume.SmallChange=.02;
         stageVolume.LargeChange=.1;
         stageVolume.GotFocus+=(_,_)=>volumeThumb.BorderThickness=new Thickness(2);

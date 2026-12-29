@@ -14,6 +14,8 @@ sealed partial class Desktop
     [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr info);
     [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr info);
 
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr handle,ref System.Drawing.Point point);
+
     async Task<string> VolumeCheck()
     {
         if(!Smoke || Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
@@ -29,10 +31,15 @@ sealed partial class Desktop
             if(Math.Abs(player.Volume-.35)>.005) throw new Exception($"Volume mismatch slider={stageVolume.Value:F3} transport={transport.Volume:F3} player={player.Volume:F3}");
             bool Ours()=>GetForegroundWindow()==WinRT.Interop.WindowNative.GetWindowHandle(this);
             if(!Ours()) return " volumeAPI=ok noForeground";
-            var rect=peer.GetBoundingRectangle();
-            if(rect.Width<50 || rect.Height<5) return " volumeAPI=ok noSliderRect";
-            int y=(int)(rect.Y+rect.Height/2);
-            void Cursor(double f)=>SetCursorPos((int)(rect.X+8+(rect.Width-16)*f),y);
+            var origin=new System.Drawing.Point();
+            if(!ClientToScreen(GetForegroundWindow(),ref origin)) return " volumeAPI=ok noOrigin";
+            var scale=stageVolume.XamlRoot.RasterizationScale;
+            var pos=stageVolume.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0,0));
+            int y=origin.Y+(int)((pos.Y+stageVolume.ActualHeight/2)*scale);
+            void Cursor(double f) {
+                SetCursorPos(origin.X+(int)((pos.X+8+(stageVolume.ActualWidth-16)*f)*scale),y);
+                mouse_event(1,0,0,0,0);
+            }
             Cursor(.35);
             await Task.Delay(100);
             if(!Ours()) return " volumeAPI=ok noForeground";
