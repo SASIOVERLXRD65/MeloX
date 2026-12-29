@@ -237,3 +237,6 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 对照 MeloXDesktop/Features/SongRecognition/{NeteaseAudioFingerprintGenerator,SongRecognitionAudioRecorder}.swift 与 MeloX/Core/Networking/NeteaseAPI.swift。右上波形进入 App/Recognition.cs，每次确认之后才启动麦克风，约 6 秒 8 kHz 16 bit 单声道，内存 WAV 转 float。App/Fingerprint.cs 使用独立 InPrivate WebView2 加载本地 MIT 指纹运行时，CSP 限制联网，离页取消，Services/Match.cs 仅将指纹和参数交网易云，不带用户会话、不跟随跳转。未接入系统录音或连续模式。音效仍在侧栏。对照 Features/Player/DesktopSynchronizedLyricText.swift，长音按实际音节全程渐亮，修复减少动画时迷你歌词停止更新。合成扫频指纹本地 JS、候选解析、空与错误、Windows 类型检查、歌词时钟及 DSP 本地测试通过。安装版测试仅调用入口与离线指纹，不开麦、不提交指纹，真机麦克风、实际匹配和高刷待验。
 
 52426597632 安装版生成空指纹，失败退出时另见 CoreUI 0xc0000602（因果未确认）。离线 Chromium 复现原版 afp.js 的 new Function 绑定在 wasm-unsafe-eval 下 UnboundTypeError；仅在本地空文档允许脚本动态绑定，default-src none，禁用外部导航、弹窗及宿主对象，登录页策略不变。同一 48,000 点 16 位扫频在 Chromium 得到 512 字符 Base64。重测安装版，未降低非空指纹断言。
+
+### 已验收的 C15 测试构建 windows-c15-test-20261229-2507e2a
+源码 2507e2aebb3691f9f50cc08c721ebe14115daa46，Windows CI 52427292148，转存 52428022091。公开安装器 https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c15-test-20261229-2507e2a/MeloX-Setup-x64.exe ，SHA256 50a4b86ad38b95f1192549c303e5e118e699548f8526bbda2375f8d04025a41f。已验证 C14 升级、波形自动化点击、offline-fingerprint=ok、卸载，未再见 CoreUI 异常。匿名歌单 12、截图已解码 6；AudioRender=0，合成 MP3 打开 2.10s，未确认暂停或实际出声。真人验证见 VERIFY_X64.md。后续优先授权流与解码输出诊断、在线 DSP 与双 deck 的边界；不要在 CI 使用真实凭据、用户录音或版权音乐。

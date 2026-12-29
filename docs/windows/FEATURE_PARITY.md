@@ -96,3 +96,5 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 #### C15
 - DesktopSongRecognitionView / NeteaseAudioFingerprintGenerator → App/Recognition.cs、Fingerprint.cs、Services/Match.cs。单次麦克风识曲，MIT 运行时及许可随包，真实匹配待验。未移植连续和系统音频源。
 - DesktopSynchronizedLyricText → Lyrics/Motion.cs、App/LyricPane.cs。逐字透明度采用 0.64、0.76 至 1 的媒体时钟曲线。高对比、减少动态保留降级，未声称辉光一致。
+
+C15 Windows CI 52427292148 通过右上入口和原版 WASM 离线合成信号非空指纹。未测试真实录音和网络匹配；真实设备输出与授权仍待验证。
