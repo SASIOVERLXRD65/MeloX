@@ -243,3 +243,5 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 
 ### C16 曲库与播放信息（接续 ac3cf15）
 只对照私密参考，不收录任何用户内容。MeloX/Core/Library/LibraryStore.swift:223,299,792、Core/Networking/NeteaseAPI.swift:681 和 Features/Library/LibrarySongsView.swift 为收藏顺序依据。Services/Collections.cs 优先按喜欢歌单 trackIds，缺失时回退原接口，反序在分页前执行并记忆。LibraryRows.cs 的歌单封面、数量、搜索、整行打开；仅本人非系统歌单可在更多菜单确认删除。DesktopLocalLibraryView / LocalMusicArtworkView 对应 LocalMusic.cs，Windows 文件和文件夹导入、属性与缩略图、搜索排序、DPAPI 路径索引。移除不删除文件。仅移植歌曲列表。Stage.cs 随高度下移进度条；MusicQuality.swift 对应真实返回档位胶囊，详细规格仅在主动打开详情时展示。Linux 类型检查和合成服务测试通过。Windows 验收使用自制月夜图、合成音频及编写的 ID3，关闭公开歌单联网截图。待验真实私密账户、不同本地编解码器、DPI。
+
+C16 首轮 52453926809 在搜索文本变化事件之前断言失败，Windows 截图发现系统缩略图未返回封面。LibrarySmoke 改为等待搜索结果并验第一行实际解码。Audio/EmbeddedArt.cs 按长度边界读取 ID3v2.3/v2.4 APIC、FLAC PICTURE、M4A covr，曲库及当前播放优先使用，缺失时回退系统缩略图。Linux 使用自制色块 JPEG 嵌入原合成 MP3/FLAC/M4A，三种提取均与原图逐字节相同。

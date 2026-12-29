@@ -1,3 +1,4 @@
+using Windows.Storage.Streams;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -28,6 +29,24 @@ sealed partial class Desktop
     bool localReady;
     int localSort;
     const string localIndex="local-library.v1";
+    static async Task<InMemoryRandomAccessStream?> Embedded(StorageFile file)
+    {
+        try {
+            var bytes=await Task.Run(()=>{
+                using var input=new FileStream(file.Path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                return MeloX.Audio.EmbeddedArt.Read(input);
+            });
+            if(bytes==null) return null;
+            var memory=new InMemoryRandomAccessStream();
+            using(var writer=new DataWriter(memory)) {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            memory.Seek(0);
+            return memory;
+        } catch(Exception) {return null;}
+    }
 
     static async Task<LocalTrack> ReadTags(StorageFile file)
     {
@@ -51,6 +70,14 @@ sealed partial class Desktop
             try {
                 await thumbnails.WaitAsync(job.Token);
                 try {
+                    using var embedded=await Embedded(file);
+                    if(job.IsCancellationRequested) return;
+                    if(embedded!=null) {
+                        var art=new BitmapImage{DecodePixelWidth=144};
+                        await art.SetSourceAsync(embedded);
+                        if(!job.IsCancellationRequested) image.Source=art;
+                        return;
+                    }
                     using var thumb=await file.GetThumbnailAsync(ThumbnailMode.MusicView,144,ThumbnailOptions.UseCurrentScale);
                     if(thumb?.Type!=ThumbnailType.Image || job.IsCancellationRequested) return;
                     var bmp=new BitmapImage{DecodePixelWidth=144};

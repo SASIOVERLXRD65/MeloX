@@ -267,6 +267,14 @@ sealed partial class Desktop
     {
         try {
             if(entry.File is {} file) {
+                using var embedded=await Embedded(file);
+                if(ct.IsCancellationRequested) return;
+                if(embedded!=null) {
+                    var art=new BitmapImage{DecodePixelWidth=800};
+                    await art.SetSourceAsync(embedded);
+                    if(!ct.IsCancellationRequested) { artwork.Source=art;transport.SetCover(art);await ReadPalette(embedded,ct); }
+                    return;
+                }
                 using var thumb=await file.GetThumbnailAsync(ThumbnailMode.MusicView,640,ThumbnailOptions.UseCurrentScale);
                 if(thumb!=null && thumb.Type==ThumbnailType.Image && !ct.IsCancellationRequested) {
                     var bitmap=new BitmapImage();

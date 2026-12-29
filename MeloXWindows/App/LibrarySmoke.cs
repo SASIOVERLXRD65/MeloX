@@ -67,7 +67,12 @@ sealed partial class Desktop
             throw new Exception($"Local property mismatch count={localTracks.Count}");
         await Task.Delay(500);
         report+=await Snapshot("local-library");
+        var grid=(Grid)((ListViewItem)results.Items[0]).Content;
+        var face=(Grid)((Button)grid.Children[0]).Content;
+        var art=(Grid)((Border)face.Children[0]).Child;
+        if(((Image)art.Children[1]).Source is not BitmapImage {PixelWidth:>0}) throw new Exception("Missing embedded cover");
         localSearch!.Text="午后";
+        for(int i=0;i<30 && results.Items.Count!=1;i++) await Task.Delay(40);
         if(results.Items.Count!=1) throw new Exception("Local search");
         report+=await Snapshot("local-search");
         localTracks.Clear();
