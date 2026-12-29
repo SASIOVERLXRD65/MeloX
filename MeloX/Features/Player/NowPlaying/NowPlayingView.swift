@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var playbackEffectsPresented: Binding<Bool> = .constant(false)
+}
+
 struct NowPlayingView: View {
     private static let portraitHorizontalPadding: CGFloat = 32
 
@@ -25,6 +29,7 @@ struct NowPlayingView: View {
     @State private var hasDisplayDivision = false
     @State private var viewportSize = CGSize.zero
     @State private var showsFullScreenLyrics = false
+    @State private var showsPlaybackEffects = false
     @Namespace private var pageArtworkNamespace
 
     private var page: NowPlayingPage {
@@ -137,6 +142,22 @@ struct NowPlayingView: View {
                         .accessibilityLabel("ui.text_pv.landscape_recommended")
                 }
             }
+        }
+        // Rotation can replace the song header while the effects sheet is open.
+        .environment(\.playbackEffectsPresented, $showsPlaybackEffects)
+        .sheet(isPresented: $showsPlaybackEffects) {
+            NavigationStack {
+                AudioEffectsSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("ui.common.done") {
+                                showsPlaybackEffects = false
+                            }
+                            .accessibilityIdentifier("playback-effects-done")
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
         }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NowPlayingSongActions: View {
     @Environment(\.openMusicRoute) private var openMusicRoute
+    @Environment(\.playbackEffectsPresented) private var playbackEffectsPresented
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerStore.self) private var player
@@ -78,6 +79,13 @@ struct NowPlayingSongActions: View {
                 Label("ui.output.title", systemImage: "headphones")
             }
             .accessibilityIdentifier("playback-output-open")
+
+            Button {
+                playbackEffectsPresented.wrappedValue = true
+            } label: {
+                Label("音效", systemImage: "slider.horizontal.3")
+            }
+            .accessibilityIdentifier("playback-effects-open")
 
             Divider()
             Button {

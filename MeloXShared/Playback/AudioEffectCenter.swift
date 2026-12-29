@@ -92,16 +92,6 @@ struct AudioEffectCenterView: View {
         let deck = state.deck(songID)
         Text(deck?.status ?? "等待播放").font(.subheadline)
           .task { state.checkMoodModel() }
-        if state.moodAvailable {
-          Toggle(isOn: $state.moodEnabled) {
-            Label("AI 情绪调音", systemImage: "waveform.badge.magnifyingglass")
-          }
-          if state.moodEnabled {
-            Text(deck?.moodStatus ?? "等待播放 · 仅在本机分析")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
-          }
-        }
         if let f = deck?.features {
           if let bpm = deck?.beatBPM ?? f.bpm {
             Text("\(Int(bpm.rounded())) BPM · \(deck?.beatBPM == nil ? "节奏估计" : "BeatNet")")
@@ -111,6 +101,7 @@ struct AudioEffectCenterView: View {
         }
         Slider(value: $state.warmth, in: -1...1) { Text("温暖度") }
         Button("清理歌曲分析缓存") { Task { await AudioAnalysisCache.shared.clear() } }
+          .buttonStyle(.borderless)
       }
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 105))]) {
         ForEach(SoundEffectPreset.allCases, id: \.self) { mode in
@@ -136,6 +127,20 @@ struct AudioEffectCenterView: View {
         state.strength = 0.5
         state.warmth = 0
         state.moodEnabled = false
+      }
+      .buttonStyle(.borderless)
+      if state.mode == .intelligent && state.moodAvailable {
+        DisclosureGroup("实验性功能") {
+          Toggle(isOn: $state.moodEnabled) {
+            Label("AI 情绪调音", systemImage: "waveform.badge.magnifyingglass")
+          }
+          .accessibilityIdentifier("effects-mood-toggle")
+          if state.moodEnabled {
+            Text(state.deck(songID)?.moodStatus ?? "等待播放 · 仅在本机分析")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+        }
       }
     }
     .onChange(of: eq.isEnabled) { _, enabled in

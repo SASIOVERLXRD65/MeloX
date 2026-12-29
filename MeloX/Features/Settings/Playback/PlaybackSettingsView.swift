@@ -46,10 +46,7 @@ struct PlaybackSettingsView: View {
 
             Section {
                 NavigationLink {
-                    Form {
-                        Section { AudioEffectCenterView(songID: player.currentSong?.id, eq: settings.equalizer) }
-                        NavigationLink("高级自定义均衡器") { EqualizerSettingsView() }
-                    }.navigationTitle("音效")
+                    AudioEffectsSettingsView()
                 } label: {
                     LabeledContent(
                         "音效",
@@ -112,5 +109,21 @@ struct PlaybackSettingsView: View {
             get: { isCellular ? settings.cellularQuality : settings.quality },
             set: { player.selectPlaybackQuality($0, forCellularData: isCellular) }
         )
+    }
+}
+
+struct AudioEffectsSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(PlayerStore.self) private var player
+
+    var body: some View {
+        Form {
+            Section {
+                AudioEffectCenterView(songID: player.currentSong?.id, eq: settings.equalizer)
+            }
+            NavigationLink("高级自定义均衡器") { EqualizerSettingsView() }
+        }
+        .navigationTitle("音效")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
