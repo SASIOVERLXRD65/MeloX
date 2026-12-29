@@ -245,10 +245,10 @@ sealed partial class Desktop
         openedList=context;
         if(title.StartsWith("收藏歌曲",StringComparison.Ordinal)) {
             searchBar.Visibility=Visibility.Collapsed;
-            libraryFilter=new TextBox{PlaceholderText="搜索已加载的收藏歌曲",Width=210,CornerRadius=new CornerRadius(18)};
+            libraryFilter=new TextBox{PlaceholderText="在收藏歌曲中搜索",CornerRadius=new CornerRadius(18)};
             libraryFilter.TextChanging+=(_,_)=>{if(!ct.IsCancellationRequested) RenderResults();};
             Highlight("收藏歌曲");
-            actions.Children.Add(libraryFilter);
+            LibraryHeading(libraryFilter);
         }
         actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
         if(previous!=null) actions.Children.Add(ActionButton("上一页",(_,_)=>previous()));
@@ -294,16 +294,16 @@ sealed partial class Desktop
         foreach(var item in matches) {
             var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Margin=new Thickness(0,4,0,4)};
             if(item.Kind==Kind.Song) {
-                var grid=new Grid{ColumnSpacing=9,Padding=new Thickness(0,6,0,6)};
+                var grid=new Grid{ColumnSpacing=9,Padding=new Thickness(0,10,0,10),BorderBrush=Paint(0x888890,52),BorderThickness=new Thickness(0,0,0,1)};
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
                 grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
                 var info=new Grid{ColumnSpacing=10};
-                foreach(int size in new[]{44,0,50,30})
+                foreach(int size in new[]{48,0,50,24})
                     info.ColumnDefinitions.Add(new ColumnDefinition{Width=size==0?new GridLength(1,GridUnitType.Star):new GridLength(size)});
-                info.Children.Add(Thumb(item,44));
+                info.Children.Add(Thumb(item,48));
                 var text=new StackPanel{Spacing=2,VerticalAlignment=VerticalAlignment.Center};
                 text.Children.Add(Label(item.Name,15,true));
-                var by=Label(item.Artist,12);
+                var by=Label(item.Artist,13);
                 by.Opacity=.65;
                 text.Children.Add(by);
                 Grid.SetColumn(text,1);
@@ -314,7 +314,7 @@ sealed partial class Desktop
                 info.Children.Add(duration);
                 bool favorite=liked?.Contains(item.Id)==true;
                 if(favorite) {
-                    var star=Label("★",17);
+                    var star=Label("★",14);
                     star.Foreground=Paint(0x929298);
                     Grid.SetColumn(star,3);
                     info.Children.Add(star);

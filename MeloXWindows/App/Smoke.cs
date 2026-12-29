@@ -237,8 +237,9 @@ sealed partial class Desktop
     {
         try {
             ShowShelf(new[]{
-                new Item(1,"清晨 · 窗前的光",Kind.Playlist),new Item(2,"慢慢走过小城",Kind.Playlist),
+                new Item(1,"清晨 · 窗前的光",Kind.Playlist,Plays:2570000),new Item(2,"慢慢走过小城",Kind.Playlist,Plays:270000,Tracks:151),
                 new Item(3,"雨后的街角",Kind.Playlist),new Item(4,"沿岸夜色",Kind.Playlist),new Item(5,"远山",Kind.Playlist)});
+            AddStrip(trending,"近期云村热播",recommendations);
             ShowHome();
             await Task.Delay(850);
             RefreshGlass();
@@ -311,10 +312,16 @@ sealed partial class Desktop
             DiscoverPage("推荐",recommendations);
             await Task.Delay(400);
             captures+=await Snapshot("discovery");
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
+            captures+=await Snapshot("discovery-small");
+            if(((StackPanel)home.Content).ActualWidth<350) throw new Exception("Discovery layout");
             Load(_=>Task.FromResult(new[]{new Item(9,"晨间练习",Kind.Song,"合成测试",Milliseconds:124000),
                 new Item(10,"风声",Kind.Song,"合成测试",Milliseconds:93000)}),"收藏歌曲");
             liked=new(){9,10};
             RenderResults();
+            captures+=await Snapshot("library-small");
+            if(libraryFilter!.ActualWidth<300) throw new Exception("Pinned search width");
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
             captures+=await Snapshot("library");
             libraryFilter!.Text="晨间";
             captures+=await Snapshot("library-search");

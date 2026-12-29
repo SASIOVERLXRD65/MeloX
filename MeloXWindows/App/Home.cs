@@ -92,7 +92,7 @@ sealed partial class Desktop
         sidebar.BorderBrush=Paint(darkMode?0xFFFFFFu:0x000000u,28);
         sidebar.BorderThickness=new Thickness(1);
         browser.Background=null;
-        root.Background=contrastMode?null:Paint(darkMode?0x070708u:0xFAFAFCu);
+        root.Background=contrastMode?null:Paint(darkMode?0x000000u:0xFAFAFCu);
         query.Foreground=Paint(darkMode?0xffffffu:0x19191Au);
         prompt.Foreground=Paint(darkMode?0xBEBEC4u:0x64646Au);
         query.Resources["TextControlForegroundFocused"]=Paint(darkMode?0xffffffu:0x141414u);
@@ -155,18 +155,14 @@ sealed partial class Desktop
         home.Content=content;
         Grid.SetColumn(home,1);
         body.Children.Add(home);
-        content.Children.Add(greeting);
-        content.Children.Add(Segments(["推荐","音乐","播客","云盘"],"推荐",name=>{
-            if(name=="音乐") DiscoverPage("推荐");
-            else if(name=="云盘" && api.User==null) AccountAction();
-            else if(name!="推荐") Load(ct=>api.Browse(name,ct),name);
-        }));
+        content.Children.Add(Heading(greeting));
+        content.Children.Add(HomeTabs());
         content.Children.Add(heroes);
         for(int i=0;i<2;i++) {
             bool daily=i==0;
             heroes.ColumnDefinitions.Add(new ColumnDefinition());
             var name=daily?"每日推荐":"热歌榜";
-            var b=Bare(Hero(i,name,daily?"为你定制的音乐":"当下热门歌曲",""),name,()=>{
+            var b=Bare(Hero(i,name,daily?"为你定制的歌曲":"大家都在听",""),name,()=>{
                 if(!daily) { OpenDetail(new Item(3778678,"热歌榜",Kind.Playlist)); return; }
                 if(api.User==null) {AccountAction();return;}
                 Load(ct=>api.Daily(ct),"每日推荐");
@@ -270,7 +266,7 @@ sealed partial class Desktop
             var tile=child is Button button?(Grid)button.Content:(Grid)child;
             double unit=heroes.Height/320;
             var art=(Viewbox)tile.Children[0];
-            art.Width=art.Height=Math.Clamp(104*unit,48,140);
+            art.Width=art.Height=Math.Clamp(62*unit,26,46);
             var caption=(StackPanel)tile.Children[2];
             caption.Margin=new Thickness(width<600?9:20,0,4,width<600?11:21);
             ((TextBlock)caption.Children[1]).FontSize=Math.Clamp(25*unit,16,30);
@@ -288,27 +284,28 @@ sealed partial class Desktop
             _=>Wash(0x65DADA,0x6860CD,0xA63898,0x240F32)}};
         var art=new Grid{Width=100,Height=100};
         if(index==0) {
-            var ink=Paint(0xFFFFFF,90);
+            var ink=Paint(0xFFFFFF);
             art.Children.Add(new Border{Margin=new Thickness(3,7,3,7),CornerRadius=new CornerRadius(11),
                 BorderBrush=ink,BorderThickness=new Thickness(7,20,7,7)});
             for(int i=1;i<12;i++) art.Children.Add(new Border{Width=7,Height=7,CornerRadius=new CornerRadius(1.5),
                 Background=ink,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
                 Margin=new Thickness(21+i%4*17,37+i/4*17,0,0)});
         } else if(index==1) {
-            var heart=Symbol("\uE8D6",93);
-            heart.Foreground=Paint(0xFFFFFF,92);
+            var heart=Symbol("\uE945",93);
+            heart.Foreground=Paint(0xFFFFFF);
             art.Children.Add(heart);
         } else {
             art.Children.Add(new Ellipse{Width=80,Height=80,Fill=Wash(0xFDF4DE,0xF395C6,0x8647C0)});
             art.Children.Add(new Ellipse{Width=110,Height=25,Stroke=Paint(0xFFFAFF,180),StrokeThickness=3,
                 RenderTransformOrigin=new Windows.Foundation.Point(.5,.5),RenderTransform=new RotateTransform{Angle=-26}});
         }
-        tile.Children.Add(new Viewbox{Child=art,Margin=new Thickness(0,0,0,42)});
+        tile.Children.Add(new Viewbox{Child=art,Margin=new Thickness(18,16,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top});
         var mark=Label("♫  MeloX",13,true);
         mark.Margin=new Thickness(0,15,15,0);
         mark.VerticalAlignment=VerticalAlignment.Top;
         mark.HorizontalAlignment=HorizontalAlignment.Right;
         mark.Foreground=Paint(0xffffff);
+        mark.Visibility=Visibility.Collapsed;
         tile.Children.Add(mark);
         var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Bottom,Spacing=4};
         foreach(var label in new[]{Label(tag,12),Label(name,25,true),Label(subtitle,13,true)}) {
@@ -355,7 +352,9 @@ sealed partial class Desktop
             title.TextWrapping=TextWrapping.WrapWholeWords;
             title.MaxLines=2;
             panel.Children.Add(title);
-            shelf.Children.Add(Bare(panel,item.Name,()=>OpenDetail(item)));
+            var button=Bare(panel,item.Name,()=>OpenDetail(item));
+            Feedback(button,1.018f,.965f);
+            shelf.Children.Add(button);
         }
     }
 }

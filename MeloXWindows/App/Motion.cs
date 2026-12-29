@@ -53,7 +53,7 @@ sealed partial class Desktop
 
     void MotionBindings()
     {
-        Feedback((FrameworkElement)heroes.Children[0],1.012f,.985f);
+        foreach(FrameworkElement hero in heroes.Children) Feedback(hero,1.012f,.985f);
         foreach(var button in destinations.Values) Feedback(button,1,.965f);
         foreach(var element in transport.View.Children) {
             if(element is Button button) Feedback(button,1.07f,.91f);
@@ -67,12 +67,17 @@ sealed partial class Desktop
 
     void Reveal(FrameworkElement panel)
     {
-        if(reduced || !panel.IsLoaded || panel.Visibility!=Visibility.Visible) return;
+        if(!panel.IsLoaded || panel.Visibility!=Visibility.Visible) return;
         var visual=ElementCompositionPreview.GetElementVisual(panel);
+        if(reduced || Windows.System.Power.PowerManager.EnergySaverStatus==Windows.System.Power.EnergySaverStatus.On) {
+            visual.StopAnimation("Opacity");
+            visual.Opacity=1;
+            return;
+        }
         var c=visual.Compositor;
         var fade=c.CreateScalarKeyFrameAnimation();
-        fade.Duration=TimeSpan.FromMilliseconds(280);
-        fade.InsertKeyFrame(0,.35f);
+        fade.Duration=TimeSpan.FromMilliseconds(215);
+        fade.InsertExpressionKeyFrame(0,"Min(this.StartingValue, 0.72)");
         fade.InsertKeyFrame(1,1,c.CreateCubicBezierEasingFunction(new Vector2(.42f,0),new Vector2(.58f,1)));
         visual.StartAnimation("Opacity",fade);
     }

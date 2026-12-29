@@ -17,7 +17,7 @@ sealed partial class Desktop
         HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollMode=ScrollMode.Disabled,
         VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
 
-    static ScrollViewer Segments(string[] names,string current,Action<string> choose)
+    ScrollViewer Segments(string[] names,string current,Action<string> choose)
     {
         var bar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=7,Margin=new Thickness(0,16,0,18)};
         foreach(var name in names) {
@@ -25,6 +25,7 @@ sealed partial class Desktop
             button.CornerRadius=new CornerRadius(20);
             button.Padding=new Thickness(15,6,15,6);
             if(name==current) { button.Background=Paint(0xE42A40); button.Foreground=Paint(0xffffff); }
+            Feedback(button,1.04f,.92f);
             bar.Children.Add(button);
         }
         return Horizontal(bar);
@@ -45,13 +46,15 @@ sealed partial class Desktop
 
     Button Tile(Item item,double width,bool banner=false)
     {
-        var face=new Grid{Height=banner?230:width,CornerRadius=new CornerRadius(14),Background=Wash(0x813846,0x27232C)};
+        var face=new Grid{Height=banner?230:width,CornerRadius=new CornerRadius(14),Background=Wash(palette[(int)(item.Id%6)],0x27232C)};
         face.Children.Add(Orbit((int)(item.Id%6)));
         face.Children.Add(CoverImage(item,banner?960:400));
         string plays=item.Plays>=10000?$"{item.Plays/10000d:0.#}万":item.Plays.ToString();
         var caption=new StackPanel{Spacing=5,Padding=new Thickness(14),VerticalAlignment=VerticalAlignment.Bottom};
         if(banner) {
             var fade=Wash(0,0);
+            fade.StartPoint=new Windows.Foundation.Point(.5,.1);
+            fade.EndPoint=new Windows.Foundation.Point(.5,1);
             fade.GradientStops[0].Color=Ink(0,0);
             fade.GradientStops[1].Color=Ink(0,225);
             face.Children.Add(new Border{Background=fade});
@@ -60,8 +63,11 @@ sealed partial class Desktop
         }
         if(item.Plays>0) {
             var tag=Label("▶ "+plays,12,true);
-            caption.Children.Add(new Border{Child=tag,Background=Paint(0,140),Padding=new Thickness(7,3,7,3),
-                CornerRadius=new CornerRadius(12),HorizontalAlignment=HorizontalAlignment.Left});
+            var badge=new Border{Child=tag,Background=Paint(0,140),Padding=new Thickness(7,3,7,3),
+                CornerRadius=new CornerRadius(12),HorizontalAlignment=HorizontalAlignment.Right,
+                VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(9)};
+            if(banner) {badge.Margin=new Thickness(0);badge.HorizontalAlignment=HorizontalAlignment.Left;caption.Children.Add(badge);}
+            else face.Children.Add(badge);
             tag.Foreground=Paint(0xffffff);
         }
         foreach(var label in caption.Children.OfType<TextBlock>()) label.Foreground=Paint(0xffffff);
@@ -76,10 +82,12 @@ sealed partial class Desktop
                 card.Children.Add(detail);
             }
         }
-        return Bare(card,item.Name,()=>{
+        var button=Bare(card,item.Name,()=>{
             if(item.Kind!=Kind.Song) OpenDetail(item);
             else PlaySong(item);
         });
+        Feedback(button,1.012f,.97f);
+        return button;
     }
 
     void PlaySong(Item song)
@@ -110,7 +118,8 @@ sealed partial class Desktop
         var page=new StackPanel{Margin=new Thickness(26,22,26,120)};
         home.Content=page;
         home.ChangeView(null,0,null,true);
-        page.Children.Add(Label("发现",40,true));
+        page.Children.Add(Heading(Label("发现",40,true)));
+        Reveal(home);
         page.Children.Add(Segments(["推荐","排行榜","精品","全部","华语","欧美","流行","摇滚"],category,c=>DiscoverPage(c)));
         var info=Label("正在加载…",15);
         page.Children.Add(info);
@@ -120,12 +129,21 @@ sealed partial class Desktop
             if(items.Length==0) {info.Text="暂无歌单";return;}
             page.Children.Remove(info);
             var banner=Tile(items[0],double.NaN,true);
+            var bannerFace=(Grid)((StackPanel)banner.Content).Children[0];
+            page.SizeChanged+=(_,_)=>bannerFace.Height=Math.Clamp(page.ActualWidth*.41,210,340);
             banner.HorizontalAlignment=HorizontalAlignment.Stretch;
             page.Children.Add(banner);
             if(items.Length==1) return;
             var heading=Label("更多推荐",22,true);
             heading.Margin=new Thickness(0,26,0,14);
-            page.Children.Add(heading);
+            var count=Label($"{items.Length} 个歌单",13);
+            count.Opacity=.65;
+            count.HorizontalAlignment=HorizontalAlignment.Right;
+            count.Margin=heading.Margin;
+            var section=new Grid();
+            section.Children.Add(heading);
+            section.Children.Add(count);
+            page.Children.Add(section);
             var rows=new StackPanel{Spacing=18};
             page.Children.Add(rows);
             var cards=items.Skip(1).Select(x=>Tile(x,150)).ToArray();
