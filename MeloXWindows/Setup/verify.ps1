@@ -37,13 +37,13 @@ $profileDir=Join-Path $env:LOCALAPPDATA 'MeloX'
 New-Item -Type Directory -Force $profileDir | Out-Null
 $probe=Join-Path $profileDir "fixture-$([guid]::NewGuid()).txt"
 Set-Content $probe "settings"
-$legacy="$PWD/Setup/obj/C11.exe"
-curl.exe --fail --silent --show-error --location --retry 2 --max-time 90 --output $legacy 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c11-test-20261229-76bf6af/MeloX-Setup-x64.exe'
-if($LASTEXITCODE){throw 'C11 download failed'}
-if((Get-FileHash $legacy).Hash -ne 'e9b4b2d5723d6871fe585f39487a3f2df594626ed039186f1e2c436ae229b999'){throw "C11 digest mismatch"}
+$legacy="$PWD/Setup/obj/C12.exe"
+curl.exe --fail --silent --show-error --location --retry 2 --max-time 90 --output $legacy 'https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c12-test-20261229-fbb30f9/MeloX-Setup-x64.exe'
+if($LASTEXITCODE){throw 'C12 download failed'}
+if((Get-FileHash $legacy).Hash -ne '223d93acaf985901ff4268daa9caf442643d2941068f67ed554a0087509b7d82'){throw "C12 digest mismatch"}
 Invoke-InstallerWindow $legacy
 $first=Get-ItemProperty $key
-if($first.DisplayVersion -notlike 'C11*' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
+if($first.DisplayVersion -notlike 'C12*' -or !(Test-Path "$($first.InstallLocation)/MeloX.exe")) { throw "Missing first install" }
 $data=Join-Path $first.InstallLocation 'keep-user-file.txt'
 Set-Content $data 'untouched'
 Invoke-InstallerWindow "$PWD/Setup/obj/MeloX Setup.exe"
@@ -58,7 +58,7 @@ if($link.TargetPath -ne (Join-Path $current.InstallLocation 'MeloX.exe') -or
    (Get-FileHash $current.DisplayIcon).Hash -ne (Get-FileHash ./App/mark.ico).Hash){throw "Shortcut or icon mismatch"}
 Write-Host "Visible install + upgrade $($first.DisplayVersion) -> $($current.DisplayVersion) passed"
 $p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke','--signal','--public-playlists' -PassThru
-if(!$p.WaitForExit(75000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
+if(!$p.WaitForExit(105000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
     if(Test-Path codec.result) {Get-Content codec.result}
     if(Test-Path smoke.error) {Get-Content smoke.error}
     if(Test-Path smoke.ok) {Get-Content smoke.ok}

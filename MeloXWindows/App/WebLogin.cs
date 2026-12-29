@@ -108,12 +108,14 @@ sealed partial class Desktop
                 var cookies=await core.CookieManager.GetCookiesAsync("https://music.163.com/api/w/nuser/account/get");
                 ct.ThrowIfCancellationRequested();
                 if(offline && cookies.Count!=0) throw new InvalidOperationException();
-                string? Read(string name)=>cookies.Where(c=>c.Name==name && c.Path=="/" &&
+                CoreWebView2Cookie? Read(string name)=>cookies.Where(c=>c.Name==name && c.Path=="/" &&
                     c.Domain is "music.163.com" or ".music.163.com" or ".163.com" &&
-                    (c.IsSession || c.Expires>DateTimeOffset.UtcNow.ToUnixTimeSeconds())).Select(c=>c.Value).Distinct().SingleOrDefault();
+                    (c.IsSession || c.Expires>DateTimeOffset.UtcNow.ToUnixTimeSeconds())).SingleOrDefault();
                 using var pending=new PendingAccount();
                 notice.Text="正在向网易云核验账号…";
-                await pending.Client.ConfirmWeb(Read("MUSIC_U"),Read("__csrf"),ct);
+                var session=Read("MUSIC_U");
+                var csrf=Read("__csrf");
+                await pending.Client.ConfirmWeb(session?.Value,csrf?.Value,ct,session?.Domain,csrf?.Domain);
                 ct.ThrowIfCancellationRequested();
                 CompleteLogin(pending);
             } catch(Exception ex) {

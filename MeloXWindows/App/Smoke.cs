@@ -264,6 +264,7 @@ sealed partial class Desktop
             captures+=await Snapshot("login-options");
             int beforeWeb=catalog.Children.Count;
             await StartWebLogin(offline:true);
+            captures+=await Snapshot("private-login-empty");
             if(!notice.Text.Contains("尚未取得会话") || api.User!=null) throw new Exception("Empty private profile accepted");
             AccountAction();
             if(catalog.Children.Count!=beforeWeb) throw new Exception("Private login cancel");
@@ -404,6 +405,7 @@ sealed partial class Desktop
                 soundDialog.Hide();
                 await Task.Delay(400);
                 result+="; "+await CheckLocalCodecs();
+                result+="; "+await CheckStream();
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 int priorStarts=waveStarts;
@@ -432,7 +434,11 @@ sealed partial class Desktop
                 } catch(Exception e) {result+="; metadata unavailable: "+e.GetType().Name;}
             }
             if(Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--public-playlists") && api.User==null) {
-                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                StopTrack();
+                status.Text="MeloX · 暂未播放";
+                trending.Children.Clear();
+                moreHome.Children.Clear();
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(19));
                 try {
                     var playlists=await api.Discover(timeout.Token);
                     ShowShelf(playlists);
@@ -442,11 +448,11 @@ sealed partial class Desktop
                         foreach(Button button in shelf.Children) {
                             var tile=(Grid)((StackPanel)button.Content).Children[0];
                             if(tile.Children[1] is Image {Source:BitmapImage bmp} && bmp.PixelWidth>0 && bmp.PixelHeight>0)
-                                sources.Add(bmp.UriSource.AbsoluteUri);
+                                sources.Add((string)((Image)tile.Children[1]).Tag);
                         }
                         return sources.Count;
                     }
-                    for(int i=0;i<30 && CountArtwork()<2;i++) await Task.Delay(200,timeout.Token);
+                    for(int i=0;i<74 && CountArtwork()<5;i++) await Task.Delay(200,timeout.Token);
                     result+=$" public playlists={playlists.Length} decoded={CountArtwork()}";
                     if(CountArtwork()>=2) result+=await Snapshot("public-home");
                 } catch(Exception e) {result+=" public unavailable="+e.GetType().Name;}

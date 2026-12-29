@@ -60,9 +60,9 @@ sealed partial class Desktop
 
     void Navigate(string name,string glyph,Button button)
     {
-        var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=9,Margin=new Thickness(10,0,0,0)};
-        row.Children.Add(Symbol(glyph,15));
-        row.Children.Add(Label(name,14));
+        var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=12,Margin=new Thickness(12,0,0,0)};
+        row.Children.Add(Symbol(glyph,17));
+        row.Children.Add(Label(name,15));
         button.Content=row;
         button.Height=33;
         button.Padding=new Thickness(0);
@@ -238,6 +238,11 @@ sealed partial class Desktop
     {
         double w=body.ActualWidth;
         if(!homeReady || full || mini || w<1) return;
+        double room=Math.Clamp((body.ActualHeight-552)/260,0,1);
+        double height=Math.Round(33+17*room);
+        foreach(var link in destinations.Values) if(link.Height!=height) link.Height=height;
+        foreach(var element in navigation.Children)
+            if(element is TextBlock section) section.Margin=new Thickness(12,Math.Round(14+14*room),0,6);
         double left=w<760?154:w<900?181:199;
         body.ColumnDefinitions[0].Width=new GridLength(left);
         double width=home.ActualWidth>0?home.ActualWidth:w-left-12;

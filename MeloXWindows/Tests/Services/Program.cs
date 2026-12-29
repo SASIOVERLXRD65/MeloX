@@ -43,6 +43,26 @@ foreach(string sample in new[]{"{}","{\"data\":[{\"id\":1,\"code\":403}]}",
     """{"data":[{"id":2,"code":200,"url":"https://a.music.126.net/file"}]}"""}) {
     try { Netease.ReadStream(JsonNode.Parse(sample),1); throw new Exception("permission gate"); } catch(ServiceError) {}
 }
+foreach(var (response,expected) in new[]{
+    ("""{"code":200,"data":[{"id":7,"code":200,"url":"https://mock.music.126.net/test.mp3"}]}""","ok"),
+    ("""{"code":200,"data":[{"id":7,"code":401}]}""","登录"),
+    ("""{"code":200,"data":[{"id":7,"code":403}]}""","未授权"),
+    ("""{"code":200,"data":[{"id":7,"code":200,"url":null}]}""","未提供"),
+    ("""{"code":200,"data":[{"id":7,"code":200,"freeTrialInfo":{}}]}""","试听"),("timeout","超时")}) {
+    using var client=new Netease(_=>new StreamReply(response));
+    try {
+        var stream=await client.Stream(7,"standard",default);
+        if(expected!="ok" || stream.uri.Host!="mock.music.126.net") throw new Exception("Stream gate");
+    } catch(ServiceError e) when(e.Message.Contains(expected)) {}
+}
+foreach(var domain in new[]{"music.163.com",".music.163.com",".163.com"}) {
+    var jar=new System.Net.CookieContainer();
+    using var client=new Netease(c=>new LoginFixture(jar=c,"",false,7));
+    await client.ConfirmWeb("fixture",null,default,domain);
+    bool shared=jar.GetCookies(new Uri("https://interface.music.163.com/"))["MUSIC_U"]!=null;
+    if(shared!=domain.StartsWith('.') || jar.GetCookies(new Uri("https://other.163.com/")).Count!=0) throw new Exception("Session scope");
+}
+Console.WriteLine("Stream grant, rejection, trial, timeout and music domain scope passed");
 var selected=JsonNode.Parse("""{"data":[{"id":7,"level":"standard","br":128000}]}""");
 if(Netease.StreamDescription(selected,7,"lossless")!="请求 lossless · 返回 standard · 128 kbps")
     throw new Exception("Quality disclosure");
@@ -226,5 +246,15 @@ sealed class LoginFixture(System.Net.CookieContainer jar,string response,bool co
         } else if(uri.AbsolutePath.EndsWith("/account/get")) reply=$"{{\"code\":200,\"account\":{{\"id\":{id}}}}}";
         else throw new Exception("Unexpected route");
         return Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status){Content=new StringContent(reply)});
+    }
+}
+
+sealed class StreamReply(string body):HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        if(request.RequestUri?.AbsolutePath!="/eapi/song/enhance/player/url/v1") throw new Exception("Wrong route");
+        if(body=="timeout") throw new TaskCanceledException();
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(body)});
     }
 }

@@ -31,26 +31,13 @@ sealed partial class Desktop
         return Horizontal(bar);
     }
 
-    static Image CoverImage(Item item,int pixels)
-    {
-        var image=new Image{Stretch=Stretch.UniformToFill};
-        if(item.Cover!=null && Uri.TryCreate(item.Cover,UriKind.Absolute,out var uri) &&
-           uri.Scheme=="https" && uri.IsDefaultPort && uri.UserInfo=="" &&
-           (uri.Host.EndsWith(".music.126.net") || uri.Host.EndsWith(".music.163.com")))
-            image.Source=new BitmapImage{DecodePixelWidth=pixels,UriSource=uri};
-        return image;
-    }
-
     static void PlaylistArt(Grid host,Item item,int pixels)
     {
-        var hint=Label(item.Cover==null?"暂无封面":"加载中…",pixels<200?10:13);
+        var hint=Label(item.Cover==null?"暂无封面":"封面待载入",pixels<200?10:13);
         hint.HorizontalAlignment=HorizontalAlignment.Center;
         hint.Foreground=Paint(0xffffff,195);
         host.Children.Add(hint);
-        var image=CoverImage(item,pixels);
-        image.ImageOpened+=(_,_)=>hint.Visibility=Visibility.Collapsed;
-        image.ImageFailed+=(_,_)=>hint.Text="封面不可用";
-        host.Children.Add(image);
+        host.Children.Add(CoverImage(item,pixels,hint));
     }
 
     static Border Thumb(Item item,double side)=>new(){Width=side,Height=side,CornerRadius=new CornerRadius(7),

@@ -53,7 +53,13 @@ sealed partial class Desktop
         p.MediaFailed += (sender,failure) => {
             var error=failure.Error;
             int? result=failure.ExtendedErrorCode?.HResult;
-            var reason=$"{error} 0x{result:X8}";
+            var reason=result==unchecked((int)0xC00D36FA) ? "音频输出未初始化，请检查默认输出设备" :
+                error switch {
+                    MediaPlayerError.NetworkError=>"媒体网络错误，请检查连接并重试",
+                    MediaPlayerError.DecodingError=>"媒体解码失败，请检查文件或切换音质",
+                    MediaPlayerError.SourceNotSupported=>"系统不支持此音源或格式",
+                    _=>"系统播放器错误"
+                };
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
                 if(!stopped && active!=null && ReferenceEquals(active,source)) {
@@ -62,9 +68,7 @@ sealed partial class Desktop
                         _=Start(local,resumeAt,true);
                         return;
                     }
-                    ReleaseWave();
-                    status.Text=$"播放失败 · {reason}";
-                    active=null;
+                    FailPlayback($"{reason} · 0x{result:X8}");
                 }
             });
         };
@@ -84,6 +88,25 @@ sealed partial class Desktop
         wave=null;
     }
 
+    void FailPlayback(string message)
+    {
+        StopTrack();
+        status.Text=message;
+        ToolTipService.SetToolTip(status,message);
+        title.Text=miniTitle.Text="播放失败";
+        artist.Text=miniLine.Text=message;
+    }
+
+    async Task CheckOpening(MediaPlaybackItem item,CancellationToken token)
+    {
+        try {
+            await Task.Delay(TimeSpan.FromSeconds(20),token);
+            if(stopped || active!=item || token.IsCancellationRequested) return;
+            if(player.PlaybackSession.PlaybackState is MediaPlaybackState.Opening or MediaPlaybackState.None)
+                FailPlayback("媒体打开超时，请检查网络、音源或输出设备");
+        } catch(OperationCanceledException) {}
+    }
+
     void StopTrack()
     {
         selection.Cancel();
@@ -99,6 +122,8 @@ sealed partial class Desktop
         artwork.Source=null;
         if(full) DefaultScene();
         transport.SetCover(null);
+        transport.ClearProgress();
+        ToolTipService.SetToolTip(status,null);
         title.Text=miniTitle.Text="MeloX";
         miniLine.Text=artist.Text="";
     }
@@ -132,6 +157,8 @@ sealed partial class Desktop
                     if(direct) description=" · 已回退至系统播放";
                     source=MediaSource.CreateFromStorageFile(file);
                 }
+            } else if(Smoke && ReferenceEquals(entry,probeEntry) && probeUri!=null) {
+                source=MediaSource.CreateFromUri(probeUri);
             } else {
                 var stream=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
                 token.ThrowIfCancellationRequested();
@@ -151,14 +178,19 @@ sealed partial class Desktop
             player.Source=item;
             if(wave!=null) waveStarts++;
             player.Play();
-            PresentTrack(entry);
+            _=CheckOpening(item,token);
+            if(!ReferenceEquals(entry,probeEntry)) PresentTrack(entry);
             status.Text=entry.DisplayName+description;
             if(description!="") artist.Text+=description;
         } catch(Exception ex) {
             if(!token.IsCancellationRequested && !stopped) {
-                active=null;
-                ReleaseWave();
-                status.Text=ex is ServiceError ? ex.Message : "无法播放，请检查网络、媒体组件和文件权限";
+                FailPlayback(ex switch {
+                    ServiceError=>ex.Message,
+                    OperationCanceledException=>"播放请求超时，请重试",
+                    System.Net.Http.HttpRequestException=>"无法连接网易云，请检查网络",
+                    FileNotFoundException=>"本地文件已移走，请重新选择",
+                    _=>$"媒体打开失败 · 0x{ex.HResult:X8}"
+                });
             }
         }
     }

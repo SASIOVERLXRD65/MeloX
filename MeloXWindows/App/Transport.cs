@@ -160,6 +160,13 @@ sealed class Transport
     public void Reset()
     {
         media.Value.Volume = volume.Value;
+        ClearProgress();
+    }
+
+    public void ClearProgress()
+    {
+        play.Pause=false;
+        played.Width=0;
         seek.IsEnabled = false;
         seek.Maximum=.01;
         seek.Value = 0;

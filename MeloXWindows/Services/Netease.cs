@@ -152,17 +152,20 @@ public sealed partial class Netease : IDisposable
         Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" && u.IsDefaultPort &&
         u.IdnHost=="music.163.com" && u.UserInfo.Length==0;
 
-    public async Task ConfirmWeb(string? session,string? csrf,CancellationToken ct)
+    public async Task ConfirmWeb(string? session,string? csrf,CancellationToken ct,string? sessionDomain=null,string? csrfDomain=null)
     {
         ct.ThrowIfCancellationRequested();
         if(string.IsNullOrWhiteSpace(session)) throw new ServiceError("尚未取得会话，请先在本页登录网易云");
-        void Add(string name,string value) {
+        void Add(string name,string value,string? domain) {
             if(value.Length>4000 || value.Any(c=>c<'!' || c>'~' || c is ';' or ',' or '"'))
                 throw new ServiceError("网页会话无效，请重新登录");
-            jar.Add(Site,new Cookie(name,value,"/"){Secure=true,HttpOnly=true});
+            var cookie=new Cookie(name,value,"/"){Secure=true,HttpOnly=true};
+            // Keep host-only cookies host-only. Narrow parent cookies to the music subdomain.
+            if(domain is ".music.163.com" or ".163.com") cookie.Domain=".music.163.com";
+            jar.Add(Site,cookie);
         }
-        Add("MUSIC_U",session);
-        if(!string.IsNullOrEmpty(csrf)) Add("__csrf",csrf);
+        Add("MUSIC_U",session,sessionDomain);
+        if(!string.IsNullOrEmpty(csrf)) Add("__csrf",csrf,csrfDomain);
         await Verify(ct);
     }
 
@@ -366,8 +369,19 @@ public sealed partial class Netease : IDisposable
         if(!Levels.Contains(level) || id<=0) throw new ArgumentException();
         var fields=new JsonObject {["ids"]=$"[{id}]",["level"]=level,["encodeType"]="flac"};
         if(level=="sky") fields["immerseType"]="c51";
-        var root=await Call("song/enhance/player/url/v1",fields,ct);
-        var url=ReadStream(root,id);
+        JsonNode root;
+        try { root=await Call("song/enhance/player/url/v1",fields,ct); }
+        catch(HttpRequestException error) when(error.StatusCode!=null) {
+            throw new ServiceError($"网易云播放请求失败（HTTP {(int)error.StatusCode}）");
+        }
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested) {
+            throw new ServiceError("请求播放地址超时，请检查网络后重试");
+        }
+        Uri url;
+        try {url=ReadStream(root,id);}
+        catch(ServiceError error) when(User==null && !error.Message.Contains("试听")) {
+            throw new ServiceError(error.Message+" · 未登录，可点头像登录");
+        }
         return (url,StreamDescription(root,id,level));
     }
 
@@ -383,9 +397,14 @@ public sealed partial class Netease : IDisposable
     public static Uri ReadStream(JsonNode root,long id)
     {
         var row=(root["data"] as JsonArray)?.FirstOrDefault(r=>r?["id"]?.GetValue<long>()==id);
-        if(row?["code"]?.GetValue<int>()==200 && row["freeTrialInfo"]==null)
-            return MediaUri(row["url"]?.ToString());
-        throw new ServiceError("此音质不可播放，请检查版权、会员权限或音质选择");
+        if(row==null) throw new ServiceError("网易云未返回本曲的播放信息");
+        int code=Number(row["code"]);
+        if(code is 301 or 401) throw new ServiceError("请点头像重新登录网易云");
+        if(row["freeTrialInfo"]!=null) throw new ServiceError("仅提供试听，未获得完整播放权限");
+        if(code==404) throw new ServiceError("网易云未找到可用音源（404）");
+        if(code!=200) throw new ServiceError($"网易云未授权播放（{code}），请检查账号、地区或音质");
+        if(string.IsNullOrWhiteSpace(row["url"]?.ToString())) throw new ServiceError("网易云未提供播放地址，请检查权限或音质");
+        return MediaUri(row["url"]?.ToString());
     }
 
     public static Uri CheckedCover(string address)=>MediaUri(address);
