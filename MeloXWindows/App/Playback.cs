@@ -37,7 +37,7 @@ sealed partial class Desktop
 
     MediaPlayer CreatePlayer()
     {
-        var p=new MediaPlayer { AutoPlay=false };
+        var p=new MediaPlayer { AutoPlay=false, Volume=transport.Volume };
         p.PlaybackSession.PlaybackStateChanged+=(_,_)=>DispatcherQueue.TryEnqueue(()=>{
             if(!stopped) ObserveStart();
         });

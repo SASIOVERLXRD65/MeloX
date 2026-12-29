@@ -22,10 +22,11 @@ sealed partial class Desktop
         Full(true);
         try {
             await Task.Delay(750);
+            if(Math.Abs(player.Volume-previous)>.005) throw new Exception($"Initial volume {player.Volume:F3} vs {previous:F3}");
             var peer=FrameworkElementAutomationPeer.CreatePeerForElement(stageVolume);
             ((IRangeValueProvider)peer).SetValue(.35);
             await Task.Delay(120);
-            if(Math.Abs(player.Volume-.35)>.005) throw new Exception("MediaPlayer volume mismatch");
+            if(Math.Abs(player.Volume-.35)>.005) throw new Exception($"Volume mismatch slider={stageVolume.Value:F3} transport={transport.Volume:F3} player={player.Volume:F3}");
             bool Ours()=>GetForegroundWindow()==WinRT.Interop.WindowNative.GetWindowHandle(this);
             if(!Ours()) return " volumeAPI=ok noForeground";
             var rect=peer.GetBoundingRectangle();
