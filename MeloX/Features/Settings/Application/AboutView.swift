@@ -20,7 +20,7 @@ struct AboutView: View {
                         .frame(width: 72, height: 72)
                         .accessibilityHidden(true)
 
-                    Text("MeloX")
+                    Text("Sonora")
                         .font(.title2.bold())
 
                     Text("ui.about.tagline")
@@ -48,7 +48,7 @@ struct AboutView: View {
 
                         Spacer()
 
-                        Text("MeloX \(releaseNotes.currentVersion)")
+                        Text("Sonora \(releaseNotes.currentVersion)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

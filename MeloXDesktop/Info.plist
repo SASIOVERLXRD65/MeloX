@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Sonora</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -16,7 +18,7 @@
 		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Sonora</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,7 +29,7 @@
 			<key>CFBundleURLName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
-			<array><string>melox</string></array>
+			<array><string>lxrd-sonora</string></array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
@@ -37,9 +39,9 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>MeloX uses the microphone to identify nearby music on this Mac.</string>
+	<string>Sonora uses the microphone to identify nearby music on this Mac.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>MeloX captures system audio to identify music playing on this Mac, including through headphones. Only an audio fingerprint is sent for recognition.</string>
+	<string>Sonora captures system audio to identify music playing on this Mac, including through headphones. Only an audio fingerprint is sent for recognition.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

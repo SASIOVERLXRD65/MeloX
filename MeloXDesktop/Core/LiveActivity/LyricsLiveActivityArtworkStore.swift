@@ -30,7 +30,10 @@ final class LyricsLiveActivityArtworkStore {
     private var task: Task<Void, Never>?
 
     init() {
-        removeLegacyDiskCache()
+        // An independent development install never touches MeloX's container.
+        if Bundle.main.bundleIdentifier?.hasPrefix("Lxrd.Sonora") != true {
+            removeLegacyDiskCache()
+        }
     }
 
     deinit {

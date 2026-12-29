@@ -91,7 +91,7 @@ struct WatchMenuView: View {
                 }
             }
         }
-        .navigationTitle("MeloX")
+        .navigationTitle("Sonora")
     }
 
     private var repeatTitle: String {

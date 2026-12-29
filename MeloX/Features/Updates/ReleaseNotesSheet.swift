@@ -53,7 +53,7 @@ struct ReleaseHighlights: View {
                 Text("ui.release_notes.whats_new")
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text("MeloX \(version) (\(Bundle.main.appBuildNumber))")
+                Text("Sonora \(version) (\(Bundle.main.appBuildNumber))")
                     .foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.center)

@@ -78,7 +78,7 @@ for ARCHITECTURE in "${ARCHITECTURES[@]}"; do
   fi
 
   ACTUAL_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Contents/Info.plist")"
-  if [[ "$ACTUAL_BUNDLE_ID" != "azki.moye.MeloX.desktop" ]]; then
+  if [[ "$ACTUAL_BUNDLE_ID" != "Lxrd.Sonora.desktop" ]]; then
     echo "Incorrect MeloX Desktop Bundle ID / Bundle ID 不正确：$ACTUAL_BUNDLE_ID"
     exit 1
   fi
@@ -106,7 +106,7 @@ for ARCHITECTURE in "${ARCHITECTURES[@]}"; do
   echo "========== Create / 生成 macOS $VARIANT_NAME DMG =========="
 
   mkdir -p "$STAGING"
-  STAGED_APP="$STAGING/$APP_NAME.app"
+  STAGED_APP="$STAGING/Sonora.app"
   ditto --norsrc "$APP_PATH" "$STAGED_APP"
   ln -s /Applications "$STAGING/Applications"
 
@@ -119,7 +119,7 @@ for ARCHITECTURE in "${ARCHITECTURES[@]}"; do
   codesign --verify --deep --strict "$STAGED_APP"
 
   hdiutil create \
-    -volname "MeloX" \
+    -volname "Sonora" \
     -srcfolder "$STAGING" \
     -ov \
     -format UDZO \

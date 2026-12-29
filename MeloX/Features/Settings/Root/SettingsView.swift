@@ -37,7 +37,7 @@ struct SettingsView: View {
                 .ignoresSafeArea()
         )
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("MeloX")
+        .navigationTitle("Sonora")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "ui.settings.search.prompt")
         .toolbar(.visible, for: .navigationBar)

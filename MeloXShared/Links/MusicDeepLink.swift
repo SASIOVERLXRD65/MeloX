@@ -9,7 +9,7 @@ struct MusicDeepLink: Equatable {
     let id: Int
 
     init?(_ url: URL) {
-        guard url.scheme?.lowercased() == "melox",
+        guard ["lxrd-sonora", "melox"].contains(url.scheme?.lowercased() ?? ""),
               let resource = Resource(rawValue: url.host?.lowercased() ?? ""),
               url.pathComponents.count == 2,
               let id = Int(url.lastPathComponent), id > 0 else { return nil }

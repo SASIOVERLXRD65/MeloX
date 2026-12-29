@@ -1,11 +1,11 @@
 import Foundation
 
 enum AppStorageLocations {
-    nonisolated static let rootDirectoryName = "MeloX"
+    nonisolated static let rootDirectoryName = "Sonora"
     nonisolated static let downloadTransferDirectoryName =
-        "MeloXDownloadTransfers"
+        "SonoraDownloadTransfers"
     nonisolated static let beatAnalysisDirectoryPrefix =
-        "MeloX-BeatNet-"
+        "Sonora-BeatNet-"
     nonisolated static let lyricsNotificationAttachmentDirectoryName =
         "LyricsNotificationAttachments"
     nonisolated static let legacyLyricsNotificationArtworkDirectoryName =

@@ -64,7 +64,7 @@ actor QQMusicLyricMatchStore {
             in: .userDomainMask
         ).first ?? FileManager.default.temporaryDirectory
         return root
-            .appendingPathComponent("MeloX", isDirectory: true)
+            .appendingPathComponent(AppStorageLocations.rootDirectoryName, isDirectory: true)
             .appendingPathComponent("Lyrics", isDirectory: true)
             .appendingPathComponent("qq-matches.json")
     }

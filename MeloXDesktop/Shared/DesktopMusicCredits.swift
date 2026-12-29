@@ -49,7 +49,7 @@ struct DesktopMusicCredits: View {
     private func link(_ name: String, kind: MusicDeepLink.Resource, id: Int) -> AttributedString {
         var result = AttributedString(name)
         if linksEnabled, id > 0 {
-            result.link = URL(string: "melox://\(kind.rawValue)/\(id)")
+            result.link = URL(string: "lxrd-sonora://\(kind.rawValue)/\(id)")
         }
         return result
     }

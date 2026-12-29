@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="${BUILD_DIR:-$ROOT/build}"
 PROJECT="$ROOT/MeloX.xcodeproj"
-BUILD_VARIANT="${MELOX_BUILD_BUNDLE_VARIANT:-legacy}"
+BUILD_VARIANT="${MELOX_BUILD_BUNDLE_VARIANT:-sonora}"
 SCHEME="MeloX"
 APP_NAME="MeloX"
 DERIVED_DATA="$BUILD/DerivedData-iOS"
@@ -32,9 +32,16 @@ rm -f "$IPA_PATH" "$NO_WATCH_IPA_PATH" "$RELEASE_NOTES_PATH" "$RELEASE_NOTES_MAR
 mkdir -p "$BUILD"
 
 case "$BUILD_VARIANT" in
-  legacy)
-    # GitHub CI、Release 和 Telegram 继续使用原有发布身份。只修改临时
-    # xcodeproj/Info.plist 副本，避免污染当前用于 TestFlight 的项目配置。
+  sonora)
+    EXPECTED_APP_BUNDLE_ID="Lxrd.Sonora"
+    ;;
+  legacy|testflight)
+    # Historical unsigned checks require an explicit opt-in. Only the copy changes.
+    if [[ "$BUILD_VARIANT" == "legacy" ]]; then
+      EXPECTED_APP_BUNDLE_ID="moye.MeloX"
+    else
+      EXPECTED_APP_BUNDLE_ID="azki.moye.MeloX"
+    fi
     TEMPORARY_PROJECT="$ROOT/.MeloX-Legacy-Build-$$.xcodeproj"
     TEMPORARY_WATCH_INFO="$BUILD/MeloXWatch-Legacy-Info-$$.plist"
 
@@ -54,31 +61,23 @@ case "$BUILD_VARIANT" in
         {} +
 
     sed -i '' \
-      -e 's/azki\.moye\.MeloX/moye.MeloX/g' \
-      -e 's/LAW363CUU8/YG7LA7A4T5/g' \
+      -e "s/Lxrd\\.Sonora/$EXPECTED_APP_BUNDLE_ID/g" \
       -e "s#INFOPLIST_FILE = MeloXWatch/Info.plist;#INFOPLIST_FILE = \"$TEMPORARY_WATCH_INFO\";#g" \
       "$TEMPORARY_PROJECT/project.pbxproj"
     /usr/libexec/PlistBuddy \
-      -c "Set :WKCompanionAppBundleIdentifier moye.MeloX" \
+      -c "Set :WKCompanionAppBundleIdentifier $EXPECTED_APP_BUNDLE_ID" \
       "$TEMPORARY_WATCH_INFO"
 
     PROJECT="$TEMPORARY_PROJECT"
-    EXPECTED_APP_BUNDLE_ID="moye.MeloX"
-    EXPECTED_WIDGET_BUNDLE_ID="moye.MeloX.LyricsWidget"
-    EXPECTED_WATCH_BUNDLE_ID="moye.MeloX.watchkitapp"
-    ;;
-  testflight)
-    # TestFlight 使用项目当前的 App Store Connect 身份。
-    EXPECTED_APP_BUNDLE_ID="azki.moye.MeloX"
-    EXPECTED_WIDGET_BUNDLE_ID="azki.moye.MeloX.LyricsWidget"
-    EXPECTED_WATCH_BUNDLE_ID="azki.moye.MeloX.watchkitapp"
     ;;
   *)
     echo "Unknown MELOX_BUILD_BUNDLE_VARIANT / 未知构建变体：${BUILD_VARIANT}"
-    echo "Available values / 可用值：legacy, testflight"
+    echo "Available values / 可用值：sonora, legacy, testflight"
     exit 1
     ;;
 esac
+EXPECTED_WIDGET_BUNDLE_ID="$EXPECTED_APP_BUNDLE_ID.LyricsWidget"
+EXPECTED_WATCH_BUNDLE_ID="$EXPECTED_APP_BUNDLE_ID.watchkitapp"
 
 echo "========== Build iOS Release / 构建 iOS Release（${BUILD_VARIANT}）=========="
 
@@ -137,18 +136,16 @@ assert_bundle_identifier "$APP_PATH" "$EXPECTED_APP_BUNDLE_ID" "MeloX"
 assert_bundle_identifier "$WIDGET_PATH" "$EXPECTED_WIDGET_BUNDLE_ID" "MeloXLyricsWidget"
 assert_bundle_identifier "$WATCH_PATH" "$EXPECTED_WATCH_BUNDLE_ID" "MeloX Watch App"
 
-if [[ "$BUILD_VARIANT" == "legacy" ]]; then
-  WATCH_COMPANION_BUNDLE_ID="$(
-    /usr/libexec/PlistBuddy \
-      -c 'Print :WKCompanionAppBundleIdentifier' \
-      "$WATCH_PATH/Info.plist"
-  )"
-  if [[ "$WATCH_COMPANION_BUNDLE_ID" != "$EXPECTED_APP_BUNDLE_ID" ]]; then
-    echo "Watch Companion Bundle ID does not match legacy requirements / Bundle ID 不符合 legacy 构建要求"
-    echo "Expected / 期望：$EXPECTED_APP_BUNDLE_ID"
-    echo "Actual / 实际：$WATCH_COMPANION_BUNDLE_ID"
-    exit 1
-  fi
+WATCH_COMPANION_BUNDLE_ID="$(
+  /usr/libexec/PlistBuddy \
+    -c 'Print :WKCompanionAppBundleIdentifier' \
+    "$WATCH_PATH/Info.plist"
+)"
+if [[ "$WATCH_COMPANION_BUNDLE_ID" != "$EXPECTED_APP_BUNDLE_ID" ]]; then
+  echo "Watch Companion Bundle ID does not match build requirements / Bundle ID 不符合当前构建要求"
+  echo "Expected / 期望：$EXPECTED_APP_BUNDLE_ID"
+  echo "Actual / 实际：$WATCH_COMPANION_BUNDLE_ID"
+  exit 1
 fi
 
 ditto --norsrc "$APP_PATH/ReleaseNotes.json" "$RELEASE_NOTES_PATH"
