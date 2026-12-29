@@ -71,11 +71,13 @@ sealed partial class Desktop
         var result=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Loaded(CoreWebView2 sender,CoreWebView2NavigationCompletedEventArgs e)=>ready.TrySetResult(e.IsSuccess);
         void Receive(CoreWebView2 sender,CoreWebView2WebMessageReceivedEventArgs e)=>result.TrySetResult(e.TryGetWebMessageAsString());
+        static void Block(CoreWebView2 sender,CoreWebView2NavigationStartingEventArgs e)=>e.Cancel=true;
+        static void BlockPopup(CoreWebView2 sender,CoreWebView2NewWindowRequestedEventArgs e)=>e.Handled=true;
         bool closed=false;
         void CloseView() {
             if(closed) return;
             closed=true;
-            if(core!=null) {core.NavigationCompleted-=Loaded;core.WebMessageReceived-=Receive;}
+            if(core!=null) {core.NavigationStarting-=Block;core.NewWindowRequested-=BlockPopup;core.NavigationCompleted-=Loaded;core.WebMessageReceived-=Receive;}
             view.Close();
             catalog.Children.Remove(view);
         }
@@ -95,8 +97,13 @@ sealed partial class Desktop
             core.Settings.AreHostObjectsAllowed=false;
             core.NavigationCompleted+=Loaded;
             core.WebMessageReceived+=Receive;
-            core.NavigateToString("""<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval'"><body></body>""");
+            // Local Emscripten bindings use new Function for typed wrappers.
+            // No external scripts, inline markup scripts, network resources or remote navigation.
+            core.NavigateToString("""<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-eval'; base-uri 'none'; form-action 'none'"><body></body>""");
             if(!await ready.Task.WaitAsync(TimeSpan.FromSeconds(5),ct)) throw new InvalidOperationException();
+            ct.ThrowIfCancellationRequested();
+            core.NavigationStarting+=Block;
+            core.NewWindowRequested+=BlockPopup;
             var bytes=new byte[samples.Length*4];
             System.Buffer.BlockCopy(samples,0,bytes,0,bytes.Length);
             string js="""
