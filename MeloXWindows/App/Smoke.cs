@@ -144,10 +144,15 @@ sealed partial class Desktop
         lyrics.Display(timeline,new Timeline("","[00:01.50]Rain falls"),new Timeline("","[00:01.50]luò yǔ"));
         lyrics.Update(2.7);
         if(lyrics.Focus!="落雨") throw new InvalidOperationException("Lyric focus");
+        int callbacks=0;
+        void Frame(object? sender,object args)=>callbacks++;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering+=Frame;
+        var elapsedStage=System.Diagnostics.Stopwatch.StartNew();
         Full(true);
         if(!full || now.Visibility!=Visibility.Visible || !lyrics.HasText) throw new InvalidOperationException("Immersive layout");
         await Task.Delay(750);
-        var details=strip+await Snapshot("immersive");
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering-=Frame;
+        var details=strip+$" presenter callbacks={callbacks} elapsedMs={elapsedStage.ElapsedMilliseconds} "+await Snapshot("immersive");
         if(original==null || sky==null) throw new InvalidOperationException("Missing fallback art");
         using(var generated=new InMemoryRandomAccessStream()) {
             var encoder=await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId,generated);
@@ -327,6 +332,14 @@ sealed partial class Desktop
             captures+=await Snapshot("library-search");
             if(FilteredSongs().Length!=1 || results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem {Tag:long id} || id!=9)
                 throw new InvalidOperationException($"Library filter count={results.Items.Count}");
+            var savedFilter=libraryFilter;
+            Full(true);
+            await Task.Delay(110);
+            Full(false);
+            await Task.Delay(400);
+            if(libraryFilter!=savedFilter || libraryFilter.Text!="晨间" || results.Items.Count!=1)
+                throw new InvalidOperationException("Library lost during F11 reversal");
+            captures+=" library-reverse=ok";
             libraryFilter.Text="";
             await Task.Delay(150);
             if(results.Items.Count!=2) throw new InvalidOperationException("Library clear");

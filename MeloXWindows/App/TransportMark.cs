@@ -13,13 +13,24 @@ sealed class TransportMark
     public readonly Grid View;
     readonly SolidColorBrush ink=new(Microsoft.UI.Colors.White);
     readonly Grid triangle=new(),bars=new();
+    public System.Func<bool>? Quiet;
     bool pause;
     public bool Pause {
         get=>pause;
         set {
+            bool animate=value!=pause && View.IsLoaded && Quiet?.Invoke()==false;
             pause=value;
             triangle.Visibility=value?Visibility.Collapsed:Visibility.Visible;
             bars.Visibility=value?Visibility.Visible:Visibility.Collapsed;
+            var visual=Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(View);
+            if(!animate) {visual.StopAnimation("Scale");visual.Scale=System.Numerics.Vector3.One;return;}
+            visual.CenterPoint=new System.Numerics.Vector3((float)View.Width/2,(float)View.Height/2,0);
+            var pop=visual.Compositor.CreateVector3KeyFrameAnimation();
+            pop.InsertKeyFrame(0,new System.Numerics.Vector3(.8f,.8f,1));
+            pop.InsertKeyFrame(.65f,new System.Numerics.Vector3(1.055f,1.055f,1));
+            pop.InsertKeyFrame(1,System.Numerics.Vector3.One);
+            pop.Duration=System.TimeSpan.FromMilliseconds(180);
+            visual.StartAnimation("Scale",pop);
         }
     }
     public void Tone(bool dark)=>ink.Color=dark?Microsoft.UI.Colors.White:Microsoft.UI.Colors.Black;
@@ -38,8 +49,8 @@ sealed class TransportMark
                     HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(x,0,0,0)});
             Pause=false;
         } else {
-            Add(1,19.7,25,direction<0);
-            Add(19.3,19.7,25,direction<0);
+            Add(.6,20,27,direction<0);
+            Add(19.4,20,27,direction<0);
         }
     }
 

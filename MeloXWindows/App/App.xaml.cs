@@ -338,7 +338,8 @@ sealed partial class Desktop : Window
             wasHome=home.Visibility==Visibility.Visible;
             wasCatalog=catalog.Visibility==Visibility.Visible && !signingIn;
             previousAnchor=lyrics.Anchor;
-            Page(false);
+            if(wasHome) home.Visibility=Visibility.Collapsed;
+            else if(!wasCatalog) Page(false);
             immersiveQueue=!lyrics.HasText && queue.Items.Count>0;
         }
         full = value;
@@ -349,11 +350,12 @@ sealed partial class Desktop : Window
         root.RowDefinitions[0].Height = new GridLength(full ? 0 : 44);
         if(!full) {
             lyrics.Anchor=previousAnchor;
-            if(wasHome) ShowHome();
-            else if(wasCatalog) Page(true);
+            if(wasHome) {home.Visibility=Visibility.Visible;Reveal(home);}
+            else if(wasCatalog) Reveal(catalog);
             else Highlight("播放队列");
         }
         LayoutPlayer();
+        PresentMotion();
         Drag();
     }
 

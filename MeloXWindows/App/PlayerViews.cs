@@ -73,6 +73,7 @@ sealed partial class Desktop
     void SetupViews(StackPanel side,Border panel)
     {
         browser=panel;
+        miniPlay.Quiet=stagePlay.Quiet=transport.Glyph.Quiet=QuietMotion;
         Grid.SetRowSpan(backdrop,3);
         root.Children.Insert(0,backdrop);
         var imageBox=new Grid();
@@ -101,9 +102,16 @@ sealed partial class Desktop
         controls.Children.Add(MediaButton(Symbol("\uE8A7",15),"展开",()=>Mini(false)));
         miniTitle.HorizontalAlignment=HorizontalAlignment.Center;
         miniLine.HorizontalAlignment=HorizontalAlignment.Center;
+        var miniArt=new Image{Stretch=Stretch.UniformToFill};
+        miniArt.SetBinding(Image.SourceProperty,new Microsoft.UI.Xaml.Data.Binding{
+            Source=artwork,Path=new PropertyPath("Source"),Mode=Microsoft.UI.Xaml.Data.BindingMode.OneWay});
+        var miniFrame=new Border{Child=miniArt,Width=54,Height=54,CornerRadius=new CornerRadius(11),
+            Margin=new Thickness(0,0,0,6),HorizontalAlignment=HorizontalAlignment.Center};
+        compact.Children.Add(miniFrame);
         compact.Children.Add(miniTitle);
         compact.Children.Add(miniLine);
         root.SizeChanged+=(_,_)=>{
+            miniFrame.Visibility=root.ActualHeight>=172?Visibility.Visible:Visibility.Collapsed;
             miniLine.Visibility=root.ActualHeight>=104?Visibility.Visible:Visibility.Collapsed;
             foreach(Button b in controls.Children) b.Width=Math.Clamp((root.ActualWidth-28)/4,26,50);
         };
@@ -119,7 +127,7 @@ sealed partial class Desktop
     void RenderLyrics(object? sender,object e)
     {
         if(stopped) return;
-        if(!mini) lyrics.FollowFrame();
+        if(!mini && !(full && immersiveQueue)) lyrics.FollowFrame();
         if(!media.IsValueCreated) return;
         if(mini) {
             bool playing=active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing;
@@ -129,6 +137,7 @@ sealed partial class Desktop
             }
         }
         if(active==null || !lyrics.HasText || reduced) return;
+        if(full && immersiveQueue) return;
         if(!mini && lyrics.View.Visibility==Visibility.Collapsed) return;
         if(player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing)
             lyrics.Update(player.PlaybackSession.Position.TotalSeconds);
@@ -191,6 +200,7 @@ sealed partial class Desktop
         bar.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         input.ClearRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption);
         LayoutPlayer();
+        PresentMotion();
         if(!mini) Drag();
     }
 

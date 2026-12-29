@@ -66,7 +66,7 @@ if(FocusScroll.Target(100,300,100,500,2000,.25)!=300 ||
    FocusScroll.Target(0,0,60,500,2000,.25)!=0 ||
    FocusScroll.Target(1490,450,60,500,2000,.25)!=1500 ||
    FocusScroll.Target(0,120,100,500,400,.25)!=0) throw new Exception("Measured anchors");
-foreach(int hz in new[]{60,120,144}) {
+foreach(int hz in new[]{60,120,144,165,240}) {
     double x=0;
     for(int j=0;j<hz;j++) x=FocusScroll.Step(x,600,1d/hz,false);
     if(x!=600 || FocusScroll.Step(x,100,.01,true)!=100) throw new Exception("Focus convergence");

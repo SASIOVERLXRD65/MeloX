@@ -89,17 +89,22 @@ sealed partial class Desktop
             counts[n]++;
         }
         for(int n=0;n<4;n++) for(int k=0;k<3;k++) means[n,k]/=Math.Max(1,counts[n]);
+        double mean=0;
+        for(int channel=0;channel<3;channel++) mean+=(means[0,channel]+means[1,channel]+means[2,channel]+means[3,channel])/12;
         var frame=new byte[4*SceneWidth*SceneHeight];
         for(int j=0;j<SceneHeight;j++) for(int i=0;i<SceneWidth;i++) {
             double x=i/(double)SceneWidth,y=j/(double)SceneHeight;
             double t=Math.Clamp(x+.15*Math.Sin(y*6+x*3),0,1);
             double v=Math.Clamp(y+.13*Math.Cos(x*6),0,1);
-            double shade=.58-.26*x-.11*y+.14*Math.Cos(x*6-y*2);
+            // Soft reflected cover light under the artwork and along the two glass controls.
+            double halo=Math.Exp(-8*(x-.25)*(x-.25)-5*(y-.32)*(y-.32));
+            double shade=.57-.23*x-.13*y+.18*halo+.12*Math.Cos(x*6-y*2);
             int p=(j*SceneWidth+i)*4;
             for(int k=0;k<3;k++) {
                 double high=means[0,k]*(1-t)+means[1,k]*t;
                 double low=means[2,k]*(1-t)+means[3,k]*t;
-                frame[p+k]=(byte)Math.Clamp(9+shade*(high*(1-v)+low*v),9,128);
+                double color=high*(1-v)+low*v;
+                frame[p+k]=(byte)Math.Clamp(7+shade*(color+.36*(color-mean)),6,125);
             }
             frame[p+3]=255;
         }
@@ -107,6 +112,8 @@ sealed partial class Desktop
         usingFallback=fallback;
         skyBrush.ImageSource=Pixels(frame,SceneWidth,SceneHeight);
         backdrop.Background=contrastMode?null:skyBrush;
+        if(!contrastMode && darkMode) compact.Background=skyBrush;
+        if(full && !QuietMotion()) Reveal(backdrop);
         sceneId++;
         RefreshCapsules();
     }

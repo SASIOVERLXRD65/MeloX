@@ -168,6 +168,7 @@ sealed class Transport
     public double Seconds=>seek.Value;
     public double Duration=>seek.Maximum;
     public bool CanSeek=>seek.IsEnabled;
+    internal TransportMark Glyph=>play;
     public bool Playing=>play.Pause;
     public void PreviewMark(bool playing)=>play.Pause=playing;
     public string PositionLabel=>Clock(TimeSpan.FromSeconds(Seconds));

@@ -15,7 +15,7 @@ sealed partial class LyricPane
     ScrollViewer? scroller;
     long previousFrame;
     bool pressed,reduced;
-    int attempts;
+    long started,lastRetry;
     double fraction=FocusScroll.Default;
 
     public bool Reduced {
@@ -85,19 +85,19 @@ sealed partial class LyricPane
         if(!browsing) {browsing=true;DepthNear(active);}
         follow.Browse(Environment.TickCount64);
         previousFrame=0;
-        attempts=0;
+        started=lastRetry=0;
     }
 
     void RequestFocus()
     {
-        attempts=0;
+        started=lastRetry=0;
         follow.Request();
     }
 
     public void ResumeFocus()
     {
         pressed=false;
-        attempts=0;
+        started=lastRetry=0;
         browsing=false;
         DepthNear(active);
         follow.Seek();
@@ -121,15 +121,24 @@ sealed partial class LyricPane
             !View.IsLoaded || View.ActualHeight<=0) return;
         scroller??=FindViewer(View);
         if(scroller==null) return;
-        if(++attempts>100) {follow.Settle();return;}
+        long now=Stopwatch.GetTimestamp();
+        if(started==0) started=now;
+        if(Stopwatch.GetElapsedTime(started,now).TotalSeconds>2) {
+            previousFrame=0;
+            follow.Settle();
+            return;
+        }
         var error=FocusError();
         if(error==null) {
-            if(attempts==1 || attempts%10==0) View.ScrollIntoView(View.Items[active]);
+            if(lastRetry==0 || Stopwatch.GetElapsedTime(lastRetry,now).TotalMilliseconds>=120) {
+                lastRetry=now;
+                View.ScrollIntoView(View.Items[active]);
+            }
             return;
         }
         double actual=scroller.VerticalOffset;
-        long now=Stopwatch.GetTimestamp();
-        double dt=previousFrame==0?1d/60:(now-previousFrame)/(double)Stopwatch.Frequency;
+        if(previousFrame==0 && !reduced) {previousFrame=now;return;}
+        double dt=Stopwatch.GetElapsedTime(previousFrame,now).TotalSeconds;
         previousFrame=now;
         if(Math.Abs(error.Value)<1) {
             follow.Settle();
@@ -137,7 +146,10 @@ sealed partial class LyricPane
             return;
         }
         double next=FocusScroll.Step(actual,actual+error.Value,dt,reduced);
-        if(Math.Abs(next-actual)<1) next=actual+Math.Sign(error.Value);
+        if(!reduced && Math.Abs(next-actual)<.5) {
+            previousFrame=now-(long)(dt*Stopwatch.Frequency);
+            return;
+        }
         scroller.ChangeView(null,next,null,true);
     }
 }

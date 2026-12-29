@@ -172,11 +172,11 @@ sealed partial class Desktop
         double progress=Math.Clamp((h-600)/168,0,1);
         double scale=Math.Max(1,Math.Min(w/1200,h/768));
         now.Width=Math.Max(160,Math.Min(w*.5-46,(320+102*progress)*scale));
-        double size=Math.Min(now.Width,Math.Min((214+94*progress)*scale,Math.Max(90,h-240)));
-        double top=Math.Clamp(48+(54-Math.Clamp(600-h,0,50)+60*progress)*scale,12,Math.Max(12,h-size-190));
+        double size=Math.Min(now.Width,Math.Min((238+112*progress)*scale,Math.Max(90,h-240)));
+        double top=Math.Clamp(38+(42-Math.Clamp(600-h,0,50)+20*progress)*scale,12,Math.Max(12,h-size-190));
         cover.Width=cover.Height=size;
         now.Margin=new Thickness(0,top,0,0);
-        title.Margin=new Thickness(0,Math.Clamp(h-top-size-174,12,(70+10*progress)*scale),0,0);
+        title.Margin=new Thickness(0,Math.Clamp(h-top-size-194,12,42*scale),0,0);
         double right=Math.Max(32,w*.045);
         lyrics.View.Margin=new Thickness(0,88,right,74);
         nextPanel.Margin=new Thickness(22,90,right,82);
@@ -252,7 +252,7 @@ sealed partial class Desktop
             await image.SetSourceAsync(thumb);
             if(!Current()) return;
             line.Children.RemoveAt(0);
-            line.Children.Add(new Border{Width=34,Height=34,CornerRadius=new CornerRadius(5),
+            line.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(5),
                 Child=new Image{Source=image,Stretch=Stretch.UniformToFill}});
         } catch(Exception) { /* Metadata is optional and never blocks playback. */ }
     }
@@ -261,11 +261,13 @@ sealed partial class Desktop
     {
         bool selected=i==queue.SelectedIndex;
         var line=new Grid{ColumnSpacing=11,Padding=new Thickness(15,7,5,7)};
-        line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(34)});
+        line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(40)});
         line.ColumnDefinitions.Add(new ColumnDefinition());
         line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,34));
-        else line.Children.Add(selected?Symbol("\uE8D6",17):Label($"{i+1:00}",14));
+        if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,40));
+        else line.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(8),
+            Background=Paint(0xffffff,selected?(byte)52:(byte)20),
+            Child=selected?Symbol("\uE8D6",18):new TextBlock{Text=$"{i+1:00}",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
         var text=new StackPanel{Spacing=3};
         text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,14,true));
         var by=Label(entry.Song?.Artist??"本地音乐",12);
@@ -283,6 +285,8 @@ sealed partial class Desktop
             else queue.SelectedItem=entry;
         });
         action.HorizontalAlignment=HorizontalAlignment.Stretch;
+        action.CornerRadius=new CornerRadius(12);
+        Feedback(action,1.01f,.975f);
         action.Background=Paint(0xffffff,selected?(byte)38:(byte)0);
         action.Foreground=Paint(0xffffff);
         host.ColumnDefinitions.Clear();
@@ -330,7 +334,7 @@ sealed partial class Desktop
             var v=ElementCompositionPreview.GetElementVisual(view);
             var dest=new Vector3(visible?1:.94f,visible?1:.94f,1);
             v.CenterPoint=new Vector3((float)view.ActualWidth*side,0,0);
-            if(!animate || reduced) {
+            if(!animate || QuietMotion()) {
                 v.StopAnimation("Opacity");v.StopAnimation("Scale");
                 v.Opacity=visible?1:0;v.Scale=dest;
                 return;
@@ -338,11 +342,11 @@ sealed partial class Desktop
             var fade=v.Compositor.CreateScalarKeyFrameAnimation();
             fade.InsertExpressionKeyFrame(0,"this.StartingValue");
             fade.InsertKeyFrame(1,visible?1:0,v.Compositor.CreateCubicBezierEasingFunction(new Vector2(.42f,0),new Vector2(.58f,1)));
-            fade.Duration=TimeSpan.FromMilliseconds(280);
+            fade.Duration=TimeSpan.FromMilliseconds(180);
             v.StartAnimation("Opacity",fade);
             var spring=v.Compositor.CreateSpringVector3Animation();
-            spring.Period=TimeSpan.FromSeconds(2*Math.PI/Math.Sqrt(visible?420:500));
-            spring.DampingRatio=visible?.86f:.90f;
+            spring.Period=TimeSpan.FromSeconds(2*Math.PI/Math.Sqrt(visible?350:500));
+            spring.DampingRatio=visible?1f:.90f;
             spring.FinalValue=dest;
             v.StartAnimation("Scale",spring);
         }
