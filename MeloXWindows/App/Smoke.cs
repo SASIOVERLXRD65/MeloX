@@ -206,6 +206,7 @@ sealed partial class Desktop
         if(lyrics.Focus!="窗前") throw new InvalidOperationException("Lyric seek");
         details+=await CheckLongLyrics();
         details+=await StageChecks();
+        details+=await VolumeCheck();
         if(paintedPills<1 || usingFallback) throw new InvalidOperationException("Scene palette or shader missing");
         Full(false);
         if(home.Visibility!=Visibility.Visible || queue.SelectedIndex!=1) throw new InvalidOperationException("Restore home and queue");
