@@ -1,4 +1,4 @@
-# Manual only. Choose validation OR validation + IPA. Both test the selected checkout.
+# Manual only. The two-device simulator check is independent of the IPA build.
 definitions:
   scripts:
     - &preflight
@@ -45,6 +45,19 @@ definitions:
         cp reports/revision.txt reports/validated-revision.txt
 
 workflows:
+  audio-quick-effects-ui:
+    name: MeloX Quick Effects - iPhone and iPad rotation
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *preflight
+      - name: Open effects from Now Playing and rotate on both simulators
+        script: bash .github/scripts/check_quick_effects_ui.sh
+    artifacts:
+      - reports/*
+
   audio-quick-effects:
     name: MeloX Quick Effects - Apple validation
     instance_type: mac_mini_m2

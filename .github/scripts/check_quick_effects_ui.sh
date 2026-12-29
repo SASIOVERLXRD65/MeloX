@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run only the synthetic Now Playing fixture, once on each device family.
+set -euo pipefail
+mkdir -p reports
+xcrun simctl list devices available -j | python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+for family in ("iPhone", "iPad"):
+    udid = next((d["udid"] for key, items in sorted(devices.items(), reverse=True)
+                 if ".iOS-27" in key for d in items if d["name"].startswith(family)), None)
+    if not udid:
+        sys.exit("Missing iOS 27 simulator for " + family)
+    print(udid)
+' > reports/quick-effects-devices.txt
+
+# The UI target is injected only for simulator tests. Leave the checkout intact.
+project=MeloX.xcodeproj/project.pbxproj
+scheme=MeloX.xcodeproj/xcshareddata/xcschemes/MeloX.xcscheme
+scratch=$(mktemp -d)
+cp "$project" "$scheme" "$scratch/"
+trap 'cp "$scratch/project.pbxproj" "$project"; cp "$scratch/MeloX.xcscheme" "$scheme"' EXIT
+python3 .github/scripts/prepare_ipad_ui_tests.py
+xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
+  -destination "platform=iOS Simulator,id=$(head -1 reports/quick-effects-devices.txt)" \
+  -destination "platform=iOS Simulator,id=$(tail -1 reports/quick-effects-devices.txt)" \
+  -maximum-concurrent-test-simulator-destinations 1 -parallel-testing-enabled NO \
+  -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQuickEffectsRotation \
+  -resultBundlePath "$scratch/QuickEffects.xcresult" CODE_SIGNING_ALLOWED=NO
+xcrun xcresulttool get test-results summary --path "$scratch/QuickEffects.xcresult" \
+  | tee reports/quick-effects-summary.json
+python3 - <<'PY'
+import json
+from pathlib import Path
+summary = json.loads(Path("reports/quick-effects-summary.json").read_text())
+devices = {item["device"]["deviceId"] for item in summary["devicesAndConfigurations"]}
+expected = set(Path("reports/quick-effects-devices.txt").read_text().splitlines())
+assert devices == expected and len(devices) == 2, devices
+assert summary["passedTests"] == 2 and summary["failedTests"] == summary["skippedTests"] == 0, summary
+PY

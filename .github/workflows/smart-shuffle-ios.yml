@@ -20,29 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Open effects from Now Playing and rotate on iPhone and iPad
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/prepare_ipad_ui_tests.py
-          xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          for family in ("iPhone", "iPad"):
-              print(next(d["udid"] for key, items in sorted(devices.items(), reverse=True)
-                         if ".iOS-27" in key for d in items if d["name"].startswith(family)))
-          ' > "$RUNNER_TEMP/devices.txt"
-          xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
-            -destination "platform=iOS Simulator,id=$(head -1 "$RUNNER_TEMP/devices.txt")" \
-            -destination "platform=iOS Simulator,id=$(tail -1 "$RUNNER_TEMP/devices.txt")" \
-            -maximum-concurrent-test-simulator-destinations 1 -parallel-testing-enabled NO \
-            -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQuickEffectsRotation \
-            -resultBundlePath QuickEffects.xcresult CODE_SIGNING_ALLOWED=NO
-          xcrun xcresulttool get test-results summary --path QuickEffects.xcresult | tee summary.json
-          python3 -c '
-          import json
-          summary = json.load(open("summary.json"))
-          assert len(summary["devicesAndConfigurations"]) == 2
-          assert summary["passedTests"] == 2 and summary["failedTests"] == summary["skippedTests"] == 0
-          '
+        run: bash .github/scripts/check_quick_effects_ui.sh
 
   audio:
     if: github.ref == 'refs/heads/dev/audio-phase1-2'
