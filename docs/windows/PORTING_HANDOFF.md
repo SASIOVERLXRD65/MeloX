@@ -325,3 +325,6 @@ c0632c9 Windows CI 52560254922 通过。截图 18160703043，1028×760 与 824×
 1b3c345 Windows 52561552610：安装版已跑完 sleeve-midpoint/skip/reduced 并写出 smoke.ok，但退出发生 WinUI 参数错误（0xc000027b），不能标为通过。去掉动画批次完成事件/后续 DispatcherQueue，改用已有渲染帧回收旧层，退出工作台主动清理封面，保留原退出与安装断言。原始日志无完整堆栈，不宣称已确诊。
 
 83388a8 Windows 52562625935 全通过（含退出、卸载、sleeve-midpoint/skip/reduced）。保留普通退出路径，未规避退出码。最后按反馈使用纯深炭底与微透中性层、灰阶唱片，红紫只作识别色。独立保调试验见 dj-stretch-probe/；HOW 2 DJ 及收藏/推荐双来源待办见 DJ_RECOMMENDATIONS.md。均未接入发布版。
+
+### DJ 本轮暂停 · dev/windows-dj
+功能冻结 564854e479ab7a0717e0225684259a83e074209d，Windows https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52563594545 全通过，Windows-native-views 18161393704 的 dj-aligned.png、dj-fallback.png 已查看。1028×760、824×612 实际安装版，合成 WAV，深炭灰双黑胶、中央封面及标题，覆盖本地选曲、取消、恢复准备、装载、回退、切换动效状态、音量和返回。AudioRender endpoints=0，图中红字 0xC00D36FA 是真实无端点；未证实听感、硬件时钟、持续轮转、真机高刷与 150%。未发版或合并。等用户后续指令再继续，唯一视觉方向为纯黑双黑胶中央封面与两种推荐来源；两种推荐仍是计划，详见 DJ_RECOMMENDATIONS.md。保留 C18 及本机独立改动。
