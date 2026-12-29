@@ -297,3 +297,6 @@ Tests/domain.sh 回环 WAV 双路对照 240000 帧，前后跳转、暂停读取
 
 ### 云分支验证完成 dec3044d837ed6db4052c87f44addfe4d5d81336
 Windows CI https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52504321428 通过。MP3 90480、M4A 96000、FLAC 96000 帧均与单曲输出一致。FLAC+回环 WAV 经 MF 输出 144000 帧，16 位最大误差 2。安装版队列 UIA 操作、拒绝、取消和释放通过，AudioRender endpoints=0。测试沿用 C17→C18 安装标识，未验 C18→C19。Linux Tests/domain.sh 与 Tests/Services 通过。独立分支未合并或发布，原分支 d7426d2 保持不变。下一步先比较 Skydive 的音源、队列和时钟改动，再按 VERIFY_X64.md 有声复测。远端压缩流仍需可取消的受限解码、保调和节拍对齐，不能把本次固定淡化称为完整 AutoMix。
+
+### 云端续接 dev/windows-skydive-continuation（来自 ac50617，未读取本机改动）
+对照 MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift:3491–3508、MeloXDesktop/Features/Player/DesktopLyricLineView.swift:131，歌词点击输入是当前曲时间。原 Transport 直接写入合并进度，A 长 6 秒、交叉 1 秒、B 第 2 秒会回到 A 第 2 秒。Audio/TransitionClock.cs PairTimeline.LyricTarget 做反向映射，B 的早期行最早定位到交接时刻，A 越界行保持在交接前。App/Transport.cs 直接按媒体 ticks 定位，避免 Slider 量化，手动拖动仍使用合并时间。Tests/domain.sh 一万次往返；LyricTapSmoke.cs 在托管安装版用自写 TTML 测合成双曲上下文的点击目标，不代表设备出声。仅独立云分支，不合并或发布。

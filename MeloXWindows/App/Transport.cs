@@ -87,7 +87,11 @@ sealed class Transport
     {
         this.media=media;
         this.lyrics=lyrics;
-        lyrics.Seek+=seconds=>{if(seek.IsEnabled) seek.Value=Math.Min(seconds,seek.Maximum);};
+        lyrics.Seek+=seconds=>{
+            if(!double.IsFinite(seconds) || seconds<0) return;
+            double target=LyricTarget(seconds);
+            if(CanSeek && media.IsValueCreated) RequestPosition(Math.Min(target,Duration));
+        };
         AutomationProperties.SetName(seek,"播放进度");
         AutomationProperties.SetName(volume,"应用音量");
         foreach(var width in new[]{GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})
@@ -148,13 +152,22 @@ sealed class Transport
         volume.ValueChanged += (_,e) => { if (media.IsValueCreated) media.Value.Volume = e.NewValue; };
         seek.ValueChanged += (_,e) => {
             if (updating || !seek.IsEnabled || !media.IsValueCreated) return;
-            var session = media.Value.PlaybackSession;
-            if (session.CanSeek && e.NewValue <= session.NaturalDuration.TotalSeconds)
-                { SeekRequested?.Invoke(); lyrics.ResumeFocus(); session.Position = TimeSpan.FromSeconds(e.NewValue); }
+            RequestPosition(e.NewValue);
         };
         timer.Tick += (_,_) => Refresh();
         View.Loaded += (_,_) => timer.Start();
         View.Unloaded += (_,_) => timer.Stop();
+    }
+
+    // Keep lyric targets at media-clock precision. The visual slider has
+    // its own step size and may round an exact boundary into track A.
+    void RequestPosition(double seconds)
+    {
+        var session=media.Value.PlaybackSession;
+        if(!session.CanSeek || seconds>session.NaturalDuration.TotalSeconds) return;
+        SeekRequested?.Invoke();
+        lyrics.ResumeFocus();
+        session.Position=TimeSpan.FromTicks((long)Math.Round(seconds*TimeSpan.TicksPerSecond));
     }
 
     public void Reset()
@@ -174,6 +187,7 @@ sealed class Transport
         Changed?.Invoke();
     }
 
+    public Func<double,double> LyricTarget {get;set;}=value=>value;
     public Func<double,double> TrackTime {get;set;}=value=>value;
     public event Action? Changed;
     public event Action? SeekRequested;

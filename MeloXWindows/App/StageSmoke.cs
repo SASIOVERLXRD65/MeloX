@@ -64,6 +64,7 @@ sealed partial class Desktop
         lyrics.Update(2.86);
         if(lyrics.Focus!="一束光越过山坡") throw new Exception("TTML reverse");
         report+=await Snapshot("duet");
+        report+=await CheckSecondSongTap();
         if(centeringError>4) throw new Exception($"Cover center delta={centeringError:F1} body={body.ActualWidth:F0} actual={center:F0}");
         return report+$" liveFrames={count} sweepSamples={lyrics.SweepSamples-initial}";
     }

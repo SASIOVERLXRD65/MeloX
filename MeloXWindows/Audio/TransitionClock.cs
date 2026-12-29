@@ -59,6 +59,15 @@ public sealed class TransitionClock
 public readonly record struct PairTimeline(long Boundary,long Offset)
 {
     public int Slot(long ticks)=>ticks>=Boundary?1:0;
+    // Lyric timestamps belong to the displayed track. In the overlap the
+    // outgoing track owns the lyrics until Boundary. A tap must not switch
+    // back to it, even if B's first lyric started during the fade.
+    public double LyricTarget(double local,bool second)
+    {
+        double handoff=Boundary/(double)TimeSpan.TicksPerSecond;
+        return second ? Math.Max(handoff,local+Offset/(double)TimeSpan.TicksPerSecond)
+                      : Math.Clamp(local,0,Math.Max(0,handoff-.001));
+    }
     public double LocalSeconds(double seconds,bool second)=>
         Math.Max(0,seconds-(second?Offset/(double)TimeSpan.TicksPerSecond:0));
 }

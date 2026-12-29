@@ -20,6 +20,17 @@ static class OverlapChecks
     }
     public static void Run()
     {
+        var twoSongs=new PairTimeline(60000000,50000000);
+        Check(twoSongs.LyricTarget(2,true)==7 && twoSongs.LyricTarget(2,false)==2);
+        Check(twoSongs.LyricTarget(0,true)==6 && twoSongs.LyricTarget(.95,true)==6);
+        Check(twoSongs.LyricTarget(12,false)<6);
+        foreach(var second in new[]{true,false})
+        for(int i=0;i<5000;i++) {
+            double position=(second?6:0)+i*.001;
+            double local=twoSongs.LocalSeconds(position,second);
+            Check(Math.Abs(twoSongs.LyricTarget(local,second)-position)<1e-8);
+        }
+        Console.WriteLine("Lyric taps: B 2s -> 7s, overlap -> 6s, 10000 round trips");
         var timeline=new PairTimeline(20000000,10000000);
         int slot=0,changes=0;
         foreach(long ticks in new long[]{0,19999999,20000000,20000000,21500000,5000000,21000000,30000000}) {
