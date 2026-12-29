@@ -210,7 +210,7 @@ sealed partial class Desktop
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 var art=new Grid{Width=48,Height=48,CornerRadius=new CornerRadius(10),
                     Background=Wash(palette[i%6],palette[(i+2)%6],0x181522)};
-                art.Children.Add(Orbit(i%6));
+                PlaylistArt(art,item,120);
                 row.Children.Add(art);
                 var title=Label(item.Name,15,true);
                 Grid.SetColumn(title,1);
@@ -408,7 +408,7 @@ sealed partial class Desktop
             api.Dispose();
             api=new();
             liked=null;
-            profileText.Text="登录网易云音乐";
+            profileText.Text="登录";
             _=RefreshHome();
             Store.Delete("queue.v1");
             notice.Text="已从此设备退出并清空队列";

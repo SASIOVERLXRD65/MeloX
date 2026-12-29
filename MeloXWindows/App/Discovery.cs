@@ -41,14 +41,25 @@ sealed partial class Desktop
         return image;
     }
 
+    static void PlaylistArt(Grid host,Item item,int pixels)
+    {
+        var hint=Label(item.Cover==null?"暂无封面":"加载中…",pixels<200?10:13);
+        hint.HorizontalAlignment=HorizontalAlignment.Center;
+        hint.Foreground=Paint(0xffffff,195);
+        host.Children.Add(hint);
+        var image=CoverImage(item,pixels);
+        image.ImageOpened+=(_,_)=>hint.Visibility=Visibility.Collapsed;
+        image.ImageFailed+=(_,_)=>hint.Text="封面不可用";
+        host.Children.Add(image);
+    }
+
     static Border Thumb(Item item,double side)=>new(){Width=side,Height=side,CornerRadius=new CornerRadius(7),
         Background=Paint(0x888890,45),Child=CoverImage(item,120)};
 
     Button Tile(Item item,double width,bool banner=false)
     {
         var face=new Grid{Height=banner?230:width,CornerRadius=new CornerRadius(14),Background=Wash(palette[(int)(item.Id%6)],0x27232C)};
-        face.Children.Add(Orbit((int)(item.Id%6)));
-        face.Children.Add(CoverImage(item,banner?960:400));
+        PlaylistArt(face,item,banner?960:400);
         string plays=item.Plays>=10000?$"{item.Plays/10000d:0.#}万":item.Plays.ToString();
         var caption=new StackPanel{Spacing=5,Padding=new Thickness(14),VerticalAlignment=VerticalAlignment.Bottom};
         if(banner) {

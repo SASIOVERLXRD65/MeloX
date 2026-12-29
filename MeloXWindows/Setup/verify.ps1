@@ -57,7 +57,7 @@ $link=(New-Object -ComObject WScript.Shell).CreateShortcut($entry)
 if($link.TargetPath -ne (Join-Path $current.InstallLocation 'MeloX.exe') -or
    (Get-FileHash $current.DisplayIcon).Hash -ne (Get-FileHash ./App/mark.ico).Hash){throw "Shortcut or icon mismatch"}
 Write-Host "Visible install + upgrade $($first.DisplayVersion) -> $($current.DisplayVersion) passed"
-$p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke','--signal' -PassThru
+$p=Start-Process -FilePath "$($current.InstallLocation)/MeloX.exe" -ArgumentList '--smoke','--signal','--public-playlists' -PassThru
 if(!$p.WaitForExit(75000) -or $p.ExitCode -ne 0 -or !(Test-Path smoke.ok)) {
     if(Test-Path codec.result) {Get-Content codec.result}
     if(Test-Path smoke.error) {Get-Content smoke.error}

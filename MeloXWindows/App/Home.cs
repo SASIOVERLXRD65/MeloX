@@ -20,7 +20,7 @@ sealed partial class Desktop
     readonly Dictionary<string,Button> destinations=new();
     readonly StackPanel content=new(){Spacing=0};
     readonly Grid heroes=new(){ColumnSpacing=20};
-    readonly TextBlock profileText=Label("登录网易云音乐",13);
+    readonly TextBlock profileText=Label("登录",13);
     readonly TextBlock greeting=Label("首页",42,true);
 
     bool homeReady,glassOn=true,contrastMode,darkMode=true;
@@ -313,20 +313,8 @@ sealed partial class Desktop
             labels.Children.Add(label);
         }
         tile.Children.Add(labels);
-        if(index==2) tile.Children.Add(Orbit(2));
-        return tile;
-    }
 
-    static Viewbox Orbit(int seed)
-    {
-        var canvas=new Canvas{Width=230,Height=230,RenderTransformOrigin=new Windows.Foundation.Point(.5,.5),RenderTransform=new RotateTransform{Angle=seed*53}};
-        for(int j=0;j<8;j++){
-            var ring=new Ellipse{Width=260-j*24,Height=260-j*24,Stroke=Paint(0xffffff,65),StrokeThickness=1.6};
-            Canvas.SetLeft(ring,-75+j*17+seed*6);
-            Canvas.SetTop(ring,-50+j*11);
-            canvas.Children.Add(ring);
-        }
-        return new Viewbox{Child=canvas,IsHitTestVisible=false,Stretch=Stretch.Uniform};
+        return tile;
     }
 
     Item[] recommendations=[];
@@ -341,11 +329,7 @@ sealed partial class Desktop
             int i=index++;
             var square=new Grid{Height=148,Width=148,CornerRadius=new CornerRadius(12),
                 Background=Wash(palette[i%6],palette[(i+2)%6],0x151322)};
-            square.Children.Add(Orbit(i%6));
-            var note=Symbol(i%2==0?"\uE8D6":"\uE8FD",40);
-            note.Foreground=Paint(0xffffff,188);
-            square.Children.Add(note);
-            if(item.Cover!=null) square.Children.Add(CoverImage(item,320));
+            PlaylistArt(square,item,320);
             var panel=new StackPanel{Spacing=7,Width=148};
             panel.Children.Add(square);
             var title=Label(item.Name,13,true);

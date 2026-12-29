@@ -206,3 +206,6 @@ AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待�
 ### C11 · 76bf6af77a6f37d4e8f2351f8207bf79fd903655
 [六张安装版截图](c11/) 对照 iOS 首页、发现和音乐库。保留桌面侧栏、浮动播放器及 C10 登录。新分段条、渐变卡、推荐计数、搜索和标题菜单、按钮弹簧反馈、节能时关闭页面淡入。私信跳官网，账号用通用头像。合成样本无远程专辑图，收藏仍最多 100 首。动画交给系统合成器，不设固定帧率。宽窄窗口 100% 缩放已看图，多 DPI、高刷帧时间、长列表滚动、真实账号数据和登录仍待真机。未改播放器展开及歌词动画。
 [Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52417303553) 搜索过滤、动效、C10 升级、卸载通过。[公开下载校验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52417965199) · [未签名 EXE](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c11-test-20261229-76bf6af/MeloX-Setup-x64.exe) SHA256 e9b4b2d5723d6871fe585f39487a3f2df594626ed039186f1e2c436ae229b999
+
+### C12 转场与公开歌单检查点（播放器 3be100b）
+参考 DesktopNowPlayingReverseMotion.swift 的 480ms 封面缩放、180ms 淡入和队列切换弹簧。窗口 presenter 尺寸由系统设置，动画只作用于内容。保留首页/发现及音乐库搜索状态。歌词滚动使用 Stopwatch，超时不按帧数。左下角「登录」。匿名推荐与排行榜改读 music.163.com 的公开 JSON，首页、搜索、发现共用受限封面地址与失败提示。服务项目 dotnet run --project Tests/Services -- --public-playlists 实测匿名推荐 12、榜单 66 个不同封面 URL。抽查公网 CDN 有 503，未打包第三方图片。安装版 --smoke --signal --public-playlists 另记 Windows 实际解码数，至少两张才截 public-home。无音乐请求。

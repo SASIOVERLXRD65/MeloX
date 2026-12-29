@@ -266,12 +266,23 @@ public sealed partial class Netease : IDisposable
         string key=kind switch {Kind.Song=>"songs",Kind.Album=>"albums",Kind.Artist=>"artists",Kind.Playlist=>"playlists",_=>"djRadios"};
         return Parse(root["result"]?[key],kind);
     }
-    public async Task<Item[]> Discover(CancellationToken ct) =>
-        Parse((await Call("personalized/playlist",new(){["limit"]=30,["total"]=true,["n"]=1000},ct))["result"],Kind.Playlist);
+    async Task<Item[]> PublicPlaylists(string path,string key,CancellationToken ct)
+    {
+        var data=await Request(new Uri(Site,path),null,ct);
+        Check(data);
+        return Parse(data[key],Kind.Playlist);
+    }
+
+    public async Task<Item[]> Discover(CancellationToken ct)
+    {
+        if(User==null) return await PublicPlaylists("api/personalized/playlist?limit=12","result",ct);
+        return Parse((await Call("personalized/playlist",new(){["limit"]=30,["total"]=true,["n"]=1000},ct))["result"],Kind.Playlist);
+    }
 
     public async Task<Item[]> Browse(string category,CancellationToken ct)
     {
         if(category=="推荐") return await Discover(ct);
+        if(category=="排行榜" && User==null) return await PublicPlaylists("api/toplist","list",ct);
         if(category=="排行榜") return Parse((await Call("toplist",new(),ct))["list"],Kind.Playlist);
         if(category=="播客") return Parse((await Call("djradio/hot",new(){["limit"]=30,["offset"]=0},ct))["djRadios"],Kind.Podcast);
         if(category=="云盘") {

@@ -424,6 +424,26 @@ sealed partial class Desktop
                     result+=$"; online album rows={results.Items.Count}";
                 } catch(Exception e) {result+="; metadata unavailable: "+e.GetType().Name;}
             }
+            if(Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--public-playlists") && api.User==null) {
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try {
+                    var playlists=await api.Discover(timeout.Token);
+                    ShowShelf(playlists);
+                    ShowHome();
+                    int CountArtwork() {
+                        var sources=new System.Collections.Generic.HashSet<string>();
+                        foreach(Button button in shelf.Children) {
+                            var tile=(Grid)((StackPanel)button.Content).Children[0];
+                            if(tile.Children[1] is Image {Source:BitmapImage bmp} && bmp.PixelWidth>0 && bmp.PixelHeight>0)
+                                sources.Add(bmp.UriSource.AbsoluteUri);
+                        }
+                        return sources.Count;
+                    }
+                    for(int i=0;i<30 && CountArtwork()<2;i++) await Task.Delay(200,timeout.Token);
+                    result+=$" public playlists={playlists.Length} decoded={CountArtwork()}";
+                    if(CountArtwork()>=2) result+=await Snapshot("public-home");
+                } catch(Exception e) {result+=" public unavailable="+e.GetType().Name;}
+            }
             File.WriteAllText("smoke.ok",result);
         } catch(Exception error) {
             File.WriteAllText("smoke.error",error.ToString());

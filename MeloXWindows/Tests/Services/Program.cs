@@ -5,6 +5,15 @@ var metadata=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"fixture","dt":1240
 if(metadata[0].Duration!="2:04" || metadata[0].Cover!="https://p1.music.126.net/a.jpg" ||
     metadata[1] is not {Cover:null,Tracks:50,Plays:12345}) throw new Exception("Catalog metadata");
 using var api=new Netease();
+if(args.Contains("--public-playlists")) {
+    foreach(string category in new[]{"推荐","排行榜"}) {
+        var playlists=await api.Browse(category,default);
+        int covers=playlists.Where(p=>p.Cover!=null && p.Name.Trim()!="").Select(p=>p.Cover).Distinct().Count();
+        Console.WriteLine($"{category} public playlists {playlists.Length}, distinct cover URLs {covers}");
+        if(covers<2 || api.User!=null) throw new Exception("Anonymous metadata");
+    }
+    return;
+}
 if(args.Contains("--qr-probe")){
     var key=await api.BeginLogin(default);
     Console.WriteLine("QR created");
