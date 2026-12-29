@@ -273,3 +273,5 @@ Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=
 对照 MeloX/Core/Playback/AutoMix/AutoMixDeckTransitionController.swift 的 cancel、pauseAll 和 finish，在 Audio/OverlapDeck.cs 将两条同格式本地 PCM 经独立 WaveDeck 和原 DSP 图合成同一时间轴。App/WaveSource.cs 同一 MF 生产者处理读和 seek，暂停由 MF 控制；App/Effects.cs → 双路合成音试听与自检 → WaveProbe.cs。只在此入口应用固定交叉淡化。Tests/domain.sh 检查 8 组采样率/声道、非整包进出点、反向定位、取消和混合段分配；安装版 Smoke 走按钮核对 144000 帧。尚未接入普通队列：预读位置不能代替听到的播放时钟。下一步按呈现时钟和队列版本提交唯一一次切换，取消时清 MF 缓冲，补 BeatNet 和保调变速及三段 EQ 后再开放智能开关。无端点不可判断听感。禁止将此检查点作为完整智能过渡发布。
 
 01dfe2c 在 Windows 52460207803 安装版通过真实音效按钮，MF 离线交叉淡化 144000 帧，16 位最大绝对误差 1；AudioRender endpoints=0，未测实际听感。后续 Audio/TransitionClock.cs 按每次过渡创建，暂停/seek 期间不接受完成事件，取消、队列变动或换源失效，过期定位不提交。WaveProbe.Listen 用真实 MediaPlaybackSession 时钟判断进入第二段。Tests/Domain/OverlapChecks.cs 覆盖预读完成但呈现未到、重复提交、取消、两次反向定位及过期事件。未把播放队列绑定到交叉淡化测试，不能视作普通播放已支持 AutoMix。
+
+最终检查点 9de5f96ea10bb21d95e7708d1b4968053cfd1ca4，Windows 52460891110 完整通过（安装、界面按钮、MF 144000 帧误差 1、卸载）。测试包仍为 C18 开发版本标识，未做 C18 → C19 正式升级验收，不发布。无音频端点。复现：MeloXWindows 下 bash Tests/domain.sh，Windows 按 VERIFY_X64.md 操作。
