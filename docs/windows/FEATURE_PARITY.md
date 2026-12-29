@@ -125,3 +125,5 @@ C19 普通队列增加一次性双曲 WAV 命令，合并时间轴。不支持�
 云端 ac50617 后续：修复双曲 B 歌词点击误跳 A。进度条和锁屏仍为合并时间，点击歌词按当前曲，需设备核对真实定位。
 
 云端第一阶段：歌单、收藏、每日推荐源上下文，侧栏队列与沉浸行复用，官网会话与相似续播。对照 MeloX/Core/Playback/Session/PlayerStore.swift play、playAll、appendAutoplayRecommendationsIfNeeded。
+
+* 1957e68 · Stage.cs + ShufflePad.cs → QueueOrder.Randomize → SmartShuffle.Order。对应 iOS ShufflePreferencesSheet.swift（8b75caf0）。二维偏好、前缀保留、共享模式存储已接，安装版面板回归 52553106889。实体输入、音频端点与高刷未验，详见 PORTING_HANDOFF。

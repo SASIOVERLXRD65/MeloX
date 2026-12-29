@@ -310,3 +310,5 @@ PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSect
 
 ### 阶段二起点 · 随机偏好
 对照 feature/smart-shuffle 8b75caf0 的 MeloX/Features/Player/NowPlaying/ShufflePreferencesSheet.swift 及 SmartShuffle.swift。Stage 随机键单击开关，长按、右键或系统上下文键打开。自定义平面从左至右少听到常听，从上至下跳跃到相似，方向键 5%。应用才提交至 QueueOrder 既有偏好、历史和持久化。Smoke.CheckLongLyrics 由实际模式键打开上下文弹层，UIA 选自定义、共用坐标处理、UIA 应用并检查前缀与后续集合。物理长按和键盘、实际高刷仍需真机。未发布。
+
+76ee4c4 + 1957e68，Windows CI 52553106889 全通过（含安装、覆盖升级、运行、卸载）。Windows-native-views 18156904939 的 sidebar-queue.png 可见 101–109，105 在中间高亮；sidebar-small.png 824×612；sidebar-art.png 自制嵌入封面；shuffle-pad.png 75%/25%。检查 1366 虚拟化末尾、上下文保留、应用偏好后前缀与后续集合。弹层通过实际按钮的 ContextFlyout.ShowAt 打开，未注入长按、右键或物理拖动。模拟登录，不含真实账号数据；FLAC + 本机 HTTP Range WAV 进入 MediaPlayer，AudioRender endpoints=0，未验声音、设备时钟、150% 或高刷。保留本机补丁与 waveStarts 复查，未发布。下一批：授权音质切换与失败回滚、独立桌面歌词，再处理设置和迷你播放器等。
