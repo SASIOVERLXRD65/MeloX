@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace MeloX.Services;
 
 public enum Kind { Song=1, Album=10, Artist=100, Playlist=1000, Podcast=1009 }
-public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0,string? Cover=null,long Milliseconds=0,long Plays=0,long Tracks=0,bool SystemList=false)
+public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0,string? Cover=null,long Milliseconds=0,long Plays=0,long Tracks=0,bool SystemList=false,long ArtistId=0,long AlbumId=0)
 {
     public string Duration=>Milliseconds>0?$"{Milliseconds/60000}:{Milliseconds/1000%60:00}":"";
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
@@ -265,7 +265,9 @@ public sealed partial class Netease : IDisposable
                 try { cover=MediaUri(pic.ToString()).AbsoluteUri; } catch(ServiceError) {}
             }
             result.Add(new(id,title,kind,artists,owner,cover,Math.Max(Count(item,"dt"),Count(item,"duration")),
-                Math.Max(Count(item,"playCount"),Count(item,"playcount")),Count(item,"trackCount"),Count(item,"specialType")==5));
+                Math.Max(Count(item,"playCount"),Count(item,"playcount")),Count(item,"trackCount"),Count(item,"specialType")==5,
+                ar.ValueKind==JsonValueKind.Array && ar.GetArrayLength()>0 && ar[0].ValueKind==JsonValueKind.Object?Count(ar[0],"id"):0,
+                al.ValueKind==JsonValueKind.Object?Count(al,"id"):0));
         }
         return result.ToArray();
     }

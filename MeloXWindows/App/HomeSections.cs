@@ -132,12 +132,13 @@ sealed partial class Desktop
     void ReplaceQueue(Item[] songs,bool shuffle)
     {
         if(songs.Length==0) return;
-        var order=SongCollection.PlayOrder(songs,shuffle);
+        var order=songs;
         editing=true;
         try {
             queue.Items.Clear();
             foreach(var song in order) queue.Items.Add(new Entry(song,null));
         } finally {editing=false;}
-        queue.SelectedIndex=0;
+        Randomize(shuffle || shuffled!=null,false);
+        queue.SelectedIndex=Order()[0];
     }
 }

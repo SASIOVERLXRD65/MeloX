@@ -1,3 +1,4 @@
+using MeloX.Audio;
 using System.Linq;
 using System;
 using System.IO;
@@ -88,6 +89,31 @@ sealed partial class Desktop
             throw new InvalidOperationException("Queue panel");
         if(queueRows.TryGetElement(1) is not Grid {Children.Count:2}) throw new InvalidOperationException("Queue row missing");
         image+=await Snapshot("stage-queue");
+        if(displayedUpcoming.Length!=4 || displayedUpcoming[0]!=2 || displayedUpcoming.Contains(queue.SelectedIndex))
+            throw new Exception("Upcoming includes history");
+        static void InvokeMode(Button button) =>
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(button)).Invoke();
+        InvokeMode(shuffleButton!);
+        await Task.Delay(260);
+        if(shuffled==null || Order()[0]!=0 || Order()[1]!=1 || Upcoming().Length!=4)
+            throw new Exception("Shuffle lost prefix");
+        var toMove=(Entry)queue.Items[Upcoming()[^1]];
+        MoveUpcoming(toMove,0);
+        if(!ReferenceEquals(queue.Items[Upcoming()[0]],toMove)) throw new Exception("Play next");
+        await Task.Delay(220);
+        InvokeMode(loopButton!);
+        await Task.Delay(220);
+        if(repeat!=Repeat.All || Upcoming().Length!=5) throw new Exception("Loop all");
+        InvokeMode(loopButton!);
+        await Task.Delay(220);
+        if(repeat!=Repeat.One) throw new Exception("Loop one");
+        InvokeMode(continuationButton!);
+        await Task.Delay(240);
+        if(!autoplay) throw new Exception("Autoplay toggle");
+        image+=await Snapshot("queue-modes");
+        repeat=Repeat.Off;
+        autoplay=false;
+        Randomize(false);
         var playing=queue.SelectedItem;
         var moved=(Entry)queue.Items[3];
         ChangeQueueRow(moved,-1,false);
@@ -96,13 +122,13 @@ sealed partial class Desktop
         ChangeQueueRow(moved,0,true);
         if(queue.Items.Contains(moved) || !ReferenceEquals(queue.SelectedItem,playing) || media.IsValueCreated)
             throw new InvalidOperationException("Queue removal changed track");
-        for(int i=0;i<70;i++) queue.Items.Add(new Entry(new Item(300+i,$"窗前练习 {i+1:00}",Kind.Song,"原创测试"),null));
+        for(int i=0;i<1361;i++) queue.Items.Add(new Entry(new Item(300+i,$"窗前练习 {i+1:00}",Kind.Song,"原创测试"),null));
         DrawQueue();
         await Task.Delay(350);
         nextPanel.ChangeView(null,nextPanel.ScrollableHeight,null,true);
         await Task.Delay(450);
-        if(nextPanel.VerticalOffset<1000 || queueRows.TryGetElement(queue.Items.Count-1)==null ||
-           !ReferenceEquals(queue.SelectedItem,playing)) throw new InvalidOperationException("Queue scroll beyond 40");
+        if(nextPanel.VerticalOffset<1000 || queueRows.TryGetElement(displayedUpcoming.Length-1)==null || queueRows.TryGetElement(0)!=null ||
+           !ReferenceEquals(queue.SelectedItem,playing)) throw new InvalidOperationException("Queue virtualization 1366");
         image+=await Snapshot("queue-end");
         SwitchPanel(false);
         await Task.Delay(550);
@@ -428,6 +454,9 @@ sealed partial class Desktop
             EditQueue(1);
             if(queue.SelectedIndex!=1) throw new InvalidOperationException("Queue move");
             transport.Volume=.25;
+            preferences=new(Strategy.Custom,.21,.84);
+            repeat=Repeat.All;
+            Randomize(true);
             verifyingState=true;
             SaveState();
             verifyingState=false;
@@ -435,9 +464,15 @@ sealed partial class Desktop
             if(System.Text.Encoding.UTF8.GetString(encrypted).Contains("signal.wav")) throw new InvalidDataException("Plain queue");
             queue.Items.Clear();
             transport.Volume=.5;
+            preferences=new();
+            repeat=Repeat.Off;
+            shuffled=null;
             await RestoreState();
             if(queue.Items.Count!=2 || queue.SelectedIndex!=1 || transport.Volume!=.25 || media.IsValueCreated)
                 throw new InvalidOperationException("Queue restore");
+            if(shuffled?.Count!=2 || repeat!=Repeat.All || preferences!=new Preferences(Strategy.Custom,.21,.84))
+                throw new Exception("Queue coordinates restore");
+            repeat=Repeat.Off;shuffled=null;preferences=new();
             EditQueue(0,true);
             if(queue.Items.Count!=1) throw new InvalidOperationException("Queue delete");
             string result=captures+" loaded; catalog; DPAPI queue restore, reorder, removal and volume passed";

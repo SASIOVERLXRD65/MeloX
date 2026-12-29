@@ -265,11 +265,7 @@ sealed partial class Desktop : Window
     void Animate() => queue.ItemContainerTransitions = reduced ? new TransitionCollection() :
         new TransitionCollection { new EntranceThemeTransition(), new ReorderThemeTransition() };
 
-    void Next(int delta)
-    {
-        int index = queue.SelectedIndex + delta;
-        if (index >= 0 && index < queue.Items.Count) queue.SelectedIndex = index;
-    }
+    void Next(int delta)=>Advance(delta);
 
     static Button ActionButton(object content, RoutedEventHandler handler)
     {

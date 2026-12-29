@@ -24,10 +24,10 @@ sealed partial class Desktop
         public string DisplayName => Song?.DisplayName ?? Metadata?.Name ?? File?.DisplayName ?? "";
     }
     record Saved(Item? Song,string? Path);
-    record State(int Version,Saved[] Entries,int Current,double Seconds,double Volume,string Quality);
+    record State(int Version,Saved[] Entries,int Current,double Seconds,double Volume,string Quality,Modes? Modes=null);
     CancellationTokenSource selection=new();
     MediaPlaybackItem? active;
-    bool editing,restoring,stopped,advanceQueue=true;
+    bool editing,restoring,stopped;
     int waveStarts;
     double resumeAt;
     readonly ComboBox quality=new() { ItemsSource=Netease.Levels,SelectedIndex=0 };
@@ -38,6 +38,9 @@ sealed partial class Desktop
     MediaPlayer CreatePlayer()
     {
         var p=new MediaPlayer { AutoPlay=false };
+        p.PlaybackSession.PlaybackStateChanged+=(_,_)=>DispatcherQueue.TryEnqueue(()=>{
+            if(!stopped) ObserveStart();
+        });
         p.MediaOpened += (_,_) => {
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
@@ -49,7 +52,7 @@ sealed partial class Desktop
         };
         p.MediaEnded += (_,_) => {
             var source=p.Source;
-            DispatcherQueue.TryEnqueue(()=>{if(!stopped && advanceQueue && active!=null && ReferenceEquals(active,source)) Next(1);});
+            DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) Advance(1,true);});
         };
         p.MediaFailed += (sender,failure) => {
             var error=failure.Error;
@@ -113,7 +116,7 @@ sealed partial class Desktop
         selection.Cancel();
         selection.Dispose();
         selection=new();
-        active=null;
+        active=null;currentTrack=null;recorded=null;
         if(media.IsValueCreated) {
             try { player.Pause(); player.Source=null; }
             catch(System.Runtime.InteropServices.COMException) { status.Text="系统媒体设备不可用"; }
@@ -177,7 +180,7 @@ sealed partial class Desktop
             item.ApplyDisplayProperties(props);
             transport.Reset();
             resumeAt=position;
-            active=item;
+            active=item;currentTrack=entry;
             player.Source=item;
             if(wave!=null) waveStarts++;
             player.Play();
@@ -240,7 +243,7 @@ sealed partial class Desktop
         try {
             var entries=queue.Items.Cast<Entry>().Select(e=>new Saved(e.Song,e.File?.Path)).ToArray();
             double time=active==null ? resumeAt : player.PlaybackSession.Position.TotalSeconds;
-            var state=new State(1,entries,queue.SelectedIndex,time,transport.Volume,(string)quality.SelectedItem);
+            var state=new State(1,entries,queue.SelectedIndex,time,transport.Volume,(string)quality.SelectedItem,SnapshotModes());
             Store.Save("queue.v1",JsonSerializer.SerializeToUtf8Bytes(state));
         } catch(Exception) { status.Text="无法保存播放状态"; }
     }
@@ -255,6 +258,7 @@ sealed partial class Desktop
             var state=JsonSerializer.Deserialize<State>(data);
             if(state is not {Version:1} || state.Entries.Length>50000) throw new InvalidDataException();
             var recovered=new System.Collections.Generic.List<Entry>();
+            var available=new System.Collections.Generic.Dictionary<int,Entry>();
             int selected=-1;
             for(int i=0;i<state.Entries.Length;i++) {
                 if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
@@ -268,10 +272,12 @@ sealed partial class Desktop
                 if(i==state.Current) selected=recovered.Count;
                 LocalTrack? tags=null;
                 if(file!=null && saved.Song==null) {try {tags=await ReadTags(file);} catch(Exception) {}}
-                recovered.Add(new Entry(saved.Song,file){Metadata=tags});
+                available[i]=new Entry(saved.Song,file){Metadata=tags};
+                recovered.Add(available[i]);
             }
             if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
             foreach(var entry in recovered) queue.Items.Add(entry);
+            RestoreModes(state.Modes,available);
             if(Netease.Levels.Contains(state.Quality)) quality.SelectedItem=state.Quality;
             transport.Volume=Math.Clamp(state.Volume,0,1);
             editing=true;

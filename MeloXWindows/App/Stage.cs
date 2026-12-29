@@ -1,3 +1,5 @@
+using MeloX.Audio;
+using Windows.ApplicationModel.DataTransfer;
 using System;
 using System.Numerics;
 using System.Linq;
@@ -150,8 +152,10 @@ sealed partial class Desktop
         queueRows.ElementPrepared+=(_,args)=>{
             var host=(Grid)args.Element;
             host.Children.Clear();
-            if(args.Index>=0 && args.Index<queue.Items.Count && queue.Items[args.Index] is Entry entry)
-                BuildQueueRow(host,args.Index,entry);
+            if(args.Index>=0 && args.Index<displayedUpcoming.Length) {
+                int index=displayedUpcoming[args.Index];
+                if(index<queue.Items.Count && queue.Items[index] is Entry entry) BuildQueueRow(host,index,entry);
+            }
         };
         queueRows.ElementClearing+=(_,args)=>{
             var host=(Grid)args.Element;
@@ -191,9 +195,8 @@ sealed partial class Desktop
         double w=body.ActualWidth,h=body.ActualHeight;
         double progress=Math.Clamp((h-600)/168,0,1);
         double scale=Math.Max(1,Math.Min(w/1200,h/768));
-        Grid.SetColumnSpan(now,2);
-        now.TranslationTransition=QuietMotion()?null:new Vector3Transition{Duration=TimeSpan.FromMilliseconds(365)};
-        now.Translation=new Vector3(centered?0:(float)(-w*.25),0,0);
+        Grid.SetColumnSpan(now,centered?2:1);
+        cover.HorizontalAlignment=HorizontalAlignment.Center;
         now.Width=Math.Max(160,Math.Min(w*(centered?.85:.5)-46,(320+102*progress)*scale*(centered?1.12:1)));
         double size=Math.Min(now.Width,Math.Min((238+112*progress)*scale*(centered?1.18:1),Math.Max(78,h-(centered?280:303))));
         double top=Math.Clamp(38+(42-Math.Clamp(600-h,0,50)+20*progress)*scale,12,Math.Max(12,h-size-256));
@@ -212,55 +215,112 @@ sealed partial class Desktop
         RefreshCapsules();
     }
 
+    int[] displayedUpcoming=[];
+    Entry? draggedEntry;
+    Button? shuffleButton,loopButton,continuationButton;
     void DrawQueue(bool reveal=false)
     {
+        double offset=reveal?0:nextPanel.VerticalOffset;
         upNext.Children.Clear();
-        int count=queue.Items.Count;
-        double offset=nextPanel.VerticalOffset;
-        var heading=Label($"播放队列   ·   {count}",22,true);
-        heading.Margin=new Thickness(8,0,0,16);
-        upNext.Children.Add(heading);
-        var modes=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8,Margin=new Thickness(8,0,0,12)};
-        var advance=ActionButton("",(_,_)=>{});
-        void RefreshMode() {
-            advance.Content=advanceQueue?"自动连播 · 开":"自动连播 · 关";
-            advance.Background=Paint(0xffffff,advanceQueue?(byte)60:(byte)22);
-        }
-        advance.Click+=(_,_)=>{advanceQueue=!advanceQueue;RefreshMode();};
-        advance.CornerRadius=new CornerRadius(20);
-        RefreshMode();
-        modes.Children.Add(advance);
-        var mix=ActionButton("自动过渡 · 未接入",(_,_)=>{});
-        mix.CornerRadius=new CornerRadius(20);
-        mix.IsEnabled=false;
-        modes.Children.Add(mix);
-        upNext.Children.Add(modes);
-        upNext.Children.Add(queueRows);
-        queueRows.ItemsSource=new System.Collections.ObjectModel.ObservableCollection<object>(Enumerable.Range(0,count).Cast<object>());
-        if(count==0) upNext.Children.Add(Label("队列为空",14));
         int current=queue.SelectedIndex;
-        DispatcherQueue.TryEnqueue(()=>{
-            if(!full || !immersiveQueue || current!=queue.SelectedIndex) return;
-            if(reveal && current>=0 && current<queue.Items.Count && queueRows.IsLoaded && queueRows.ItemsSourceView.Count>current) {
-                var row=queueRows.GetOrCreateElement(current);
-                row.StartBringIntoView(new BringIntoViewOptions{AnimationDesired=!reduced,VerticalAlignmentRatio=.35});
-            } else if(offset>0) nextPanel.ChangeView(null,offset,null,true);
+        if(queue.SelectedItem is Entry playing) {
+            var heading=new Grid{Height=68,Margin=new Thickness(0,0,0,10)};
+            BuildQueueRow(heading,current,playing);
+            upNext.Children.Add(heading);
+        }
+        var modes=new Grid{ColumnSpacing=9,Margin=new Thickness(4,0,4,14)};
+        Button ModeButton(FrameworkElement icon,string name,bool enabled,Action run) {
+            var b=Bare(icon,name,run);
+            b.HorizontalAlignment=HorizontalAlignment.Stretch;
+            b.HorizontalContentAlignment=HorizontalAlignment.Center;
+            b.CornerRadius=new CornerRadius(19);
+            b.Height=36;
+            b.Background=Paint(0xffffff,enabled?(byte)224:(byte)29);
+            b.Foreground=Paint(enabled?0x17171cu:0xffffffu);
+            ToolTipService.SetToolTip(b,name);
+            Feedback(b,1.04f,.92f);
+            Grid.SetColumn(b,modes.ColumnDefinitions.Count);
+            modes.ColumnDefinitions.Add(new ColumnDefinition());
+            modes.Children.Add(b);
+            return b;
+        }
+        shuffleButton=ModeButton(Symbol("\uE8B1",17),"随机播放 · 右键设置策略",shuffled!=null,()=>Randomize(shuffled==null));
+        var strategy=new MenuFlyout();
+        var settings=new MenuFlyoutItem{Text="智能随机设置…"};
+        settings.Click+=(_,_)=>ShuffleOptions();
+        strategy.Items.Add(settings);
+        shuffleButton.ContextFlyout=strategy;
+        loopButton=ModeButton(Symbol(repeat==Repeat.One?"\uE8ED":"\uE8EE",17),
+            repeat==Repeat.One?"单曲循环":repeat==Repeat.All?"列表循环":"循环关闭",repeat!=Repeat.Off,()=>{
+                repeat=(Repeat)(((int)repeat+1)%3);
+                ModesChanged();
+            });
+        continuationButton=ModeButton(Label("∞",23,true),"队尾自动续播 · 需要网易云登录",autoplay,()=>{
+            if(!autoplay && api.User==null && !Smoke) {
+                outputReport.Text="请先通过头像登录，再开启自动续播";
+                return;
+            }
+            autoplay=!autoplay;outputReport.Text="";
+            ModesChanged();
         });
+        var mix=ModeButton(Label("◎",19,true),"智能过渡 · 暂不可用",false,()=>{});
+        mix.IsEnabled=false;
+        upNext.Children.Add(modes);
+        displayedUpcoming=Upcoming();
+        var headingText=Label($"接下来   ·   {displayedUpcoming.Length}",19,true);
+        headingText.Margin=new Thickness(7,0,0,9);
+        upNext.Children.Add(headingText);
+        queueRows.ItemsSource=displayedUpcoming.Cast<object>().ToArray();
+        upNext.Children.Add(queueRows);
+        if(displayedUpcoming.Length==0) upNext.Children.Add(Label(current<0?"队列为空":"已是最后一首",14));
+        DispatcherQueue.TryEnqueue(()=>{
+            if(full && immersiveQueue && current==queue.SelectedIndex) nextPanel.ChangeView(null,offset,null,true);
+        });
+    }
+
+    void MoveUpcoming(Entry entry,int destination)
+    {
+        var items=Upcoming();
+        int from=Array.IndexOf(items,queue.Items.IndexOf(entry));
+        if(from<0 || destination<0 || destination>=items.Length || destination==from) return;
+        var slot=items[destination];
+        int current=queue.SelectedIndex;
+        var playing=queue.SelectedItem;
+        var desired=items.Select(i=>(Entry)queue.Items[i]).ToList();
+        desired.RemoveAt(from);
+        desired.Insert(destination,entry);
+        if(shuffled!=null) {
+            var order=Order();
+            var positions=order.Select((value,i)=>(value,i)).ToDictionary(x=>x.value,x=>x.i);
+            for(int i=0;i<items.Length;i++) shuffled[positions[items[i]]]=desired[i];
+        } else {
+            editing=true;
+            try {
+                if(repeat==Repeat.All && (items[from]<current)!=(slot<current)) {
+                    for(int i=0;i<items.Length;i++) queue.Items[items[i]]=desired[i];
+                } else {
+                    queue.Items.RemoveAt(items[from]);
+                    queue.Items.Insert(slot,entry);
+                }
+                queue.SelectedItem=playing;
+            } finally {editing=false;}
+        }
+        ModesChanged();
     }
 
     void ChangeQueueRow(Entry entry,int delta,bool remove)
     {
         int from=queue.Items.IndexOf(entry);
+        if(from<0 || ReferenceEquals(entry,queue.SelectedItem)) return;
+        if(!remove) {MoveUpcoming(entry,Array.IndexOf(Upcoming(),from)+delta);return;}
         var current=queue.SelectedItem;
-        if(from<0 || (remove && ReferenceEquals(entry,current)) ||
-           (!remove && (from+delta<0 || from+delta>=queue.Items.Count))) return;
         editing=true;
         try {
             queue.Items.RemoveAt(from);
-            if(!remove) queue.Items.Insert(from+delta,entry);
+            shuffled?.Remove(entry);
             queue.SelectedItem=current;
-        } finally { editing=false; }
-        if(full && immersiveQueue) DrawQueue();
+        } finally {editing=false;}
+        ModesChanged();
     }
 
     async void LocalRow(Grid host,Entry entry,TextBlock by,TextBlock duration,Grid line)
@@ -302,7 +362,7 @@ sealed partial class Desktop
         text.Children.Add(by);
         Grid.SetColumn(text,1);
         line.Children.Add(text);
-        var duration=Label(entry.Song?.Duration??entry.Metadata?.Duration??"",13);
+        var duration=Label((entry.Song!=null && liked?.Contains(entry.Song.Id)==true?"★   ":"")+(entry.Song?.Duration??entry.Metadata?.Duration??""),13);
         duration.Opacity=.68;
         Grid.SetColumn(duration,2);
         line.Children.Add(duration);
@@ -330,8 +390,27 @@ sealed partial class Desktop
             if(!queue.Items.Contains(entry)) return;
             if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback(); else queue.SelectedItem=entry;
         });
-        if(i>0) Add("上移",()=>ChangeQueueRow(entry,-1,false));
-        if(i+1<queue.Items.Count) Add("下移",()=>ChangeQueueRow(entry,1,false));
+        if(!selected) {
+            Add("下一首播放",()=>MoveUpcoming(entry,0));
+            Add("上移",()=>ChangeQueueRow(entry,-1,false));
+            Add("下移",()=>ChangeQueueRow(entry,1,false));
+            action.CanDrag=true;
+            action.AllowDrop=true;
+            action.DragStarting+=(_,e)=>{
+                draggedEntry=entry;
+                e.Data.RequestedOperation=DataPackageOperation.Move;
+                e.Data.SetData("MeloX.Queue.Position","move");
+            };
+            action.DragOver+=(_,e)=>{
+                if(draggedEntry!=null) {e.AcceptedOperation=DataPackageOperation.Move;e.Handled=true;}
+            };
+            action.Drop+=(_,e)=>{
+                if(draggedEntry is {} source) MoveUpcoming(source,Array.IndexOf(Upcoming(),queue.Items.IndexOf(entry)));
+                draggedEntry=null;
+                e.Handled=true;
+            };
+            action.DropCompleted+=(_,_)=>draggedEntry=null;
+        }
         if(!selected) Add("从队列移除",()=>ChangeQueueRow(entry,0,true));
         var more=Bare(Symbol("\uE712",15),"队列操作 · "+entry.DisplayName,()=>{});
         more.Width=more.Height=28;
@@ -356,6 +435,13 @@ sealed partial class Desktop
         if(changed) {
             SizeStage();
             if(previous>0 && !QuietMotion()) {
+                ElementCompositionPreview.SetIsTranslationEnabled(now,true);
+                var host=ElementCompositionPreview.GetElementVisual(now);
+                var slide=host.Compositor.CreateVector3KeyFrameAnimation();
+                slide.Duration=TimeSpan.FromMilliseconds(365);
+                slide.InsertKeyFrame(0,new Vector3((float)(body.ActualWidth*(centered?-.25:.25)),0,0));
+                slide.InsertKeyFrame(1,Vector3.Zero,host.Compositor.CreateCubicBezierEasingFunction(new Vector2(.2f,.8f),new Vector2(.28f,1)));
+                host.StartAnimation("Translation",slide);
                 var v=ElementCompositionPreview.GetElementVisual(cover);
                 v.CenterPoint=new Vector3((float)cover.Width/2,(float)cover.Height/2,0);
                 var spring=v.Compositor.CreateSpringVector3Animation();

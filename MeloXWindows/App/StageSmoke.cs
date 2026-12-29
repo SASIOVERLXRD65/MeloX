@@ -19,9 +19,10 @@ sealed partial class Desktop
         await Task.Delay(620);
         if(!centered || nextPanel.IsHitTestVisible || lyrics.View.IsHitTestVisible || Math.Abs(cover.ActualWidth-cover.ActualHeight)>.5)
             throw new Exception("Centered controls");
-        var center=cover.TransformToVisual(body).TransformPoint(default).X+cover.ActualWidth/2;
-        if(Math.Abs(center-body.ActualWidth/2)>4) throw new Exception("Cover not centered");
         var report=await Snapshot("centered");
+        var center=cover.TransformToVisual(body).TransformPoint(new Windows.Foundation.Point(cover.ActualWidth/2,cover.ActualHeight/2)).X;
+        var centeringError=Math.Abs(center-body.ActualWidth/2);
+        report+=$" centerError={centeringError:F2}";
         Press(selectQueue);
         await Task.Delay(510);
         if(centered || !immersiveQueue) throw new Exception("Queue after centered");
@@ -62,6 +63,8 @@ sealed partial class Desktop
         await Task.Delay(650);
         lyrics.Update(2.86);
         if(lyrics.Focus!="一束光越过山坡") throw new Exception("TTML reverse");
-        return report+await Snapshot("duet")+$" liveFrames={count} sweepSamples={lyrics.SweepSamples-initial}";
+        report+=await Snapshot("duet");
+        if(centeringError>4) throw new Exception($"Cover center delta={centeringError:F1} body={body.ActualWidth:F0} actual={center:F0}");
+        return report+$" liveFrames={count} sweepSamples={lyrics.SweepSamples-initial}";
     }
 }

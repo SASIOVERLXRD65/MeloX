@@ -41,6 +41,18 @@ public sealed partial class Netease
         return reply;
     }
 
+    public async Task<Item[]> Similar(long seed,CancellationToken ct)
+    {
+        var data=await WebCall("v1/discovery/simiSong",new(){["songid"]=seed,["offset"]=0,["limit"]=50},ct);
+        return Parse(data["songs"],Kind.Song);
+    }
+
+    public static Item[] NewRecommendations(Item[] candidates,IEnumerable<long> played)
+    {
+        var ids=played.ToHashSet();
+        return candidates.Where(s=>s.Kind==Kind.Song && s.Id>0 && ids.Add(s.Id)).Take(25).ToArray();
+    }
+
     public async Task<long> CreatePlaylist(string name,bool hidden,CancellationToken ct)
     {
         if(name.Trim().Length is 0 or >40) throw new ServiceError("歌单名应为 1 到 40 个字符");

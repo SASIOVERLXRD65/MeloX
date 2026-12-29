@@ -1,6 +1,10 @@
 using MeloX.Services;
 using System.Text.Json.Nodes;
 
+var candidatesForQueue=Enumerable.Range(1,50).Select(n=>new Item(n,"自写",Kind.Song)).ToArray();
+var recommended=Netease.NewRecommendations(candidatesForQueue.Concat(candidatesForQueue).ToArray(),new long[]{1,3,5});
+if(recommended.Length!=25 || recommended[0].Id!=2 || recommended[2].Id!=6 || recommended.Select(i=>i.Id).Distinct().Count()!=25)
+    throw new Exception("Autoplay repeat");
 var candidates=Netease.Candidates(JsonNode.Parse("""{"code":200,"data":{"result":[{"song":{"id":6,"name":"合成"}},{"song":{"id":6,"name":"合成"}},{}]}}""")!);
 if(candidates.Length!=1 || candidates[0].Id!=6 || Netease.Candidates(JsonNode.Parse("""{"code":200,"data":{}}""")!).Length!=0) throw new Exception("Candidates");
 try {await Netease.Match("",6,default);throw new Exception("Invalid fingerprint accepted");} catch(ServiceError) {}

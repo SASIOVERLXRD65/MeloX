@@ -107,3 +107,5 @@ C15 Windows CI 52427292148 通过右上入口和原版 WASM 离线合成信号�
 #### C17
 - NowPlayingLyricsPage → LyricSweep.cs、LyricDepth、LyricScroll，独立原生字符位置和遮罩。时钟来自 MediaPlaybackSession，保留减弱动画、手动浏览、翻译及罗马音。TTML 支持局部子集，未复制 AGPL 实现。上游视觉参考 https://github.com/kmgcc/melismakit-ios 和 https://github.com/kmgcc/melismakit 。
 - Stage / AudioRoute：收起右面板后居中、下置音量滑杆与系统输出选择；队列算法单独推进。
+
+C17 队列：播放前缀与重复位置、三策略、两维偏好、历史与顺序恢复、循环、相似续播、当前与接下来、拖动和下一首。原版 SmartShuffle.swift 评分已移植，未接 BPM 生产数据。续播要求已登录，未以真实账户测试。AutoMix 仍不可选。

@@ -396,6 +396,7 @@ sealed partial class Desktop
             Store.Delete("last-owner.v1");
             StopTrack();
             queue.Items.Clear();
+            starts.Clear();shuffled=null;autoplay=false;repeat=MeloX.Audio.Repeat.Off;
             api.Dispose();
             api=new();
             ResetSections();
