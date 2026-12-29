@@ -44,6 +44,61 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(visibleFeatured.map(\.maxX).max()), gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
+    func testQuickEffectsRotation() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        // The queue has a distinct, accessible control in both phone and tablet layouts.
+        let app = launch(page: "queue")
+        let queue = app.buttons["queue-shuffle"].firstMatch
+        let more = app.buttons["now-playing-more"].firstMatch
+        let done = app.buttons["playback-effects-done"].firstMatch
+        let vocal = app.buttons["悦耳人声"].firstMatch
+
+        func openEffects() {
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            more.tap()
+            let menu = app.descendants(matching: .any)
+            let effects = menu["playback-effects-open"].firstMatch
+            XCTAssertTrue(effects.waitForExistence(timeout: 5))
+            XCTAssertTrue(menu["playback-output-open"].firstMatch.exists)
+            effects.tap()
+            XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        }
+
+        func returnToQueue() {
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(queue.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        }
+
+        XCTAssertTrue(queue.waitForExistence(timeout: 20))
+        XCTAssertLessThan(app.frame.width, app.frame.height)
+        openEffects()
+        let intelligent = app.buttons["智能音效"].firstMatch
+        XCTAssertTrue(intelligent.waitForExistence(timeout: 5))
+        intelligent.tap()
+        XCTAssertTrue(intelligent.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.switches["effects-mood-toggle"].firstMatch.exists)
+        XCTAssertTrue(vocal.waitForExistence(timeout: 5))
+        XCTAssertFalse(vocal.isSelected)
+        vocal.tap()
+        XCTAssertTrue(vocal.wait(for: \.isSelected, toEqual: true, timeout: 5))
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(vocal.isSelected)
+        returnToQueue()
+
+        openEffects()
+        XCTAssertTrue(vocal.isSelected)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertLessThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(vocal.isSelected)
+        returnToQueue()
+    }
+
     func testPlaybackOutputPanel() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = launch(page: "queue")

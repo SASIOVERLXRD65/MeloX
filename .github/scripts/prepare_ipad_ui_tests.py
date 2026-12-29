@@ -43,7 +43,7 @@ settings = {
     "SDKROOT": "iphoneos",
     "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
     "SWIFT_VERSION": "5.0",
-    "TARGETED_DEVICE_FAMILY": "2",
+    "TARGETED_DEVICE_FAMILY": "1,2",
     "TEST_TARGET_NAME": "MeloX",
 }
 for name in ["debug", "release"]:

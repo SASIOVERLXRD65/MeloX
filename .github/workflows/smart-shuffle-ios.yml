@@ -11,16 +11,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  quick-effects:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev/audio-quick-effects'
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Open effects from Now Playing and rotate on iPhone and iPad
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/prepare_ipad_ui_tests.py
+          xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for family in ("iPhone", "iPad"):
+              print(next(d["udid"] for key, items in sorted(devices.items(), reverse=True)
+                         if ".iOS-27" in key for d in items if d["name"].startswith(family)))
+          ' > "$RUNNER_TEMP/devices.txt"
+          xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
+            -destination "platform=iOS Simulator,id=$(head -1 "$RUNNER_TEMP/devices.txt")" \
+            -destination "platform=iOS Simulator,id=$(tail -1 "$RUNNER_TEMP/devices.txt")" \
+            -maximum-concurrent-test-simulator-destinations 1 -parallel-testing-enabled NO \
+            -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQuickEffectsRotation \
+            -resultBundlePath QuickEffects.xcresult CODE_SIGNING_ALLOWED=NO
+          xcrun xcresulttool get test-results summary --path QuickEffects.xcresult | tee summary.json
+          python3 -c '
+          import json
+          summary = json.load(open("summary.json"))
+          assert len(summary["devicesAndConfigurations"]) == 2
+          assert summary["passedTests"] == 2 and summary["failedTests"] == summary["skippedTests"] == 0
+          '
+
   audio:
     if: github.ref == 'refs/heads/dev/audio-phase1-2'
     uses: ./.github/workflows/audio-validation.yml
 
   simulator:
-    if: github.ref != 'refs/heads/dev/audio-phase1-2'
+    if: github.ref != 'refs/heads/dev/audio-phase1-2' && github.ref != 'refs/heads/dev/audio-quick-effects'
     uses: ./.github/workflows/smart-shuffle-ipad.yml
 
   regression:
-    if: github.ref != 'refs/heads/dev/audio-phase1-2'
+    if: github.ref != 'refs/heads/dev/audio-phase1-2' && github.ref != 'refs/heads/dev/audio-quick-effects'
     # Standalone host tests need Swift 6.2 but do not use the iOS 27 SDK.
     runs-on: macos-26-intel
     timeout-minutes: 35
@@ -44,7 +77,7 @@ jobs:
           retention-days: 14
 
   ipa:
-    if: github.ref != 'refs/heads/dev/audio-phase1-2'
+    if: github.ref != 'refs/heads/dev/audio-phase1-2' && github.ref != 'refs/heads/dev/audio-quick-effects'
     needs: [simulator, regression]
     runs-on: xcode-27
     timeout-minutes: 45

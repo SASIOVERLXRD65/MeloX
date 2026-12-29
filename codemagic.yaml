@@ -5,7 +5,7 @@ definitions:
       name: Verify development checkout and Xcode
       script: |
         set -euo pipefail
-        test "$CM_BRANCH" = dev/audio-phase3
+        test "$CM_BRANCH" = dev/audio-quick-effects
         head=$(git rev-parse HEAD)
         test "$head" = "${CM_COMMIT:-$head}"
         mkdir reports
@@ -23,7 +23,7 @@ definitions:
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
         bash Tests/Audio/run.sh 2>&1 | tee reports/signals.log
-        derived="$PWD/build/Phase3Validation"
+        derived="$PWD/build/QuickEffectsValidation"
         for scheme in "MeloX Desktop" "MeloX"; do
           destination="platform=macOS"
           if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
@@ -45,8 +45,8 @@ definitions:
         cp reports/revision.txt reports/validated-revision.txt
 
 workflows:
-  audio-phase3:
-    name: MeloX Phase 3 - Apple validation
+  audio-quick-effects:
+    name: MeloX Quick Effects - Apple validation
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -57,8 +57,8 @@ workflows:
     artifacts:
       - reports/*
 
-  audio-phase3-watch-ipa:
-    name: MeloX Phase 3 - Apple validation + unsigned Watch test IPA
+  audio-quick-effects-watch-ipa:
+    name: MeloX Quick Effects - Apple validation + unsigned Watch test IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -118,12 +118,14 @@ workflows:
           PY
           (cd build && shasum -a 256 MeloX-iOS{,-no-watch}-unsigned.ipa > ../reports/both.sha256 \
             && shasum -a 256 -c ../reports/both.sha256)
-          mkdir verified
-          cp build/MeloX-iOS-unsigned.ipa verified/
-          cd verified
-          grep '  MeloX-iOS-unsigned.ipa$' ../reports/both.sha256 > MeloX-iOS-unsigned.ipa.sha256
-          shasum -a 256 -c MeloX-iOS-unsigned.ipa.sha256
+          artifact=MeloX-QuickEffects-Watch-unsigned.ipa
+          mkdir staging
+          cp build/MeloX-iOS-unsigned.ipa "staging/$artifact"
+          awk -v name="$artifact" '$2 == "MeloX-iOS-unsigned.ipa" { print $1 "  " name }' \
+            reports/both.sha256 > "staging/$artifact.sha256"
+          (cd staging && shasum -a 256 -c "$artifact.sha256")
+          mv staging verified
     artifacts:
-      - verified/MeloX-iOS-unsigned.ipa
-      - verified/MeloX-iOS-unsigned.ipa.sha256
+      - verified/MeloX-QuickEffects-Watch-unsigned.ipa
+      - verified/MeloX-QuickEffects-Watch-unsigned.ipa.sha256
       - reports/*
