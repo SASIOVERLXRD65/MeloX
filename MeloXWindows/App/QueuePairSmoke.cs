@@ -23,6 +23,13 @@ sealed partial class Desktop
         var first=await Tone(220);
         var second=await Tone(440);
         var third=await Tone(660);
+        var broken=Path.Combine(smokeFolder,"pair-truncated.wav");
+        await File.WriteAllBytesAsync(broken,WaveProbe.Tone(330)[..60]);
+        try {
+            using var unexpected=OpenPair(first.File!.Path,broken).deck;
+            throw new Exception("Truncated successor accepted");
+        } catch(InvalidDataException) { }
+        using(var released=File.Open(first.File!.Path,FileMode.Open,FileAccess.Read,FileShare.None)) { }
         var prepared=OpenPair(first.File!.Path,second.File!.Path);
         using(var input=prepared.deck) {
             if(input.Frames!=144000 || prepared.boundary!=20000000 || prepared.offset!=10000000)
@@ -41,6 +48,16 @@ sealed partial class Desktop
             queue.SelectedIndex=0;
         } finally {editing=false;}
         try {
+            var invalid=new Entry(null,await StorageFile.GetFileFromPathAsync(broken));
+            queue.Items.Insert(1,invalid);
+            var prior=active;
+            int count=waveStarts;
+            await PlayPair(first,invalid);
+            if(queue.SelectedIndex!=0 || !ReferenceEquals(active,prior) || waveStarts!=count ||
+                pair!=null || !outputReport.Text.StartsWith("无法交叉播放"))
+                throw new Exception("Invalid pair changed selection or started playback");
+            queue.Items.RemoveAt(1);
+            outputReport.Text="";
             Full(true);
             SwitchPanel(true,false);
             await Task.Delay(450);
@@ -51,11 +68,19 @@ sealed partial class Desktop
             var selected=await pairStarted.Task.WaitAsync(TimeSpan.FromSeconds(8));
             if(waveStarts!=startsBefore+1) throw new Exception("Pair source count");
             string state="no verified device clock";
-            if(pair!=null && player.PlaybackSession.PlaybackState==MediaPlaybackState.Playing) {
+            if((await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
+                Windows.Devices.Enumeration.DeviceClass.AudioRender)).Count>0) {
+                for(int i=0;i<80 && pair!=null && player.PlaybackSession.Position.TotalSeconds<.1;i++)
+                    await Task.Delay(40);
+                if(pair==null || player.PlaybackSession.PlaybackState!=MediaPlaybackState.Playing ||
+                   player.PlaybackSession.Position.TotalSeconds<.1) throw new Exception("Pair clock unavailable");
                 TogglePlayback();
                 await Task.Delay(160);
                 var clock=player.PlaybackSession;
                 if(pair!=null && clock.PlaybackState==MediaPlaybackState.Paused && clock.CanSeek) {
+                    var paused=clock.Position;
+                    await Task.Delay(200);
+                    if((clock.Position-paused).Duration().TotalMilliseconds>40) throw new Exception("Pair paused drift");
                     clock.Position=TimeSpan.FromSeconds(2.2);
                     await Task.Delay(350);
                     if(queue.SelectedIndex!=1 || Math.Abs(TrackSeconds(clock.Position.TotalSeconds)-1.2)>.1)
@@ -64,8 +89,14 @@ sealed partial class Desktop
                     await Task.Delay(350);
                     if(queue.SelectedIndex!=0 || waveStarts!=startsBefore+1) throw new Exception("Pair backward seek");
                     TogglePlayback();
-                    state="device seek verified";
-                }
+                    for(int i=0;i<120 && queue.SelectedIndex==0;i++) await Task.Delay(40);
+                    if(queue.SelectedIndex!=1 || waveStarts!=startsBefore+1 || !ReferenceEquals(currentTrack,second))
+                        throw new Exception("Pair resume or A/B handoff");
+                    for(int i=0;i<120 && waveStarts==startsBefore+1;i++) await Task.Delay(40);
+                    if(queue.SelectedIndex!=2 || waveStarts!=startsBefore+2 || !ReferenceEquals(currentTrack,third))
+                        throw new Exception("Pair natural advance to C");
+                    state="device pause, resume, seek and A/B/C advance verified";
+                } else throw new Exception("Pair did not pause or cannot seek");
             }
             StopTrack();
             await selected.Finished.WaitAsync(TimeSpan.FromSeconds(4));

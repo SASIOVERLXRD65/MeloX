@@ -280,3 +280,11 @@ Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=
 App/QueuePair.cs 在沉浸队列显示一次性 1s 操作，选择与下一首同为 PCM WAV、各至少 2 秒、同采样率/声道时从头播放。单曲循环不显示。对照 Apple AutoMixDeckTransitionController 交接，采用同一 MF 连续时间轴，Audio/TransitionClock.cs PairTimeline 按实际位置切换曲目及歌词时间，反向定位允许返回前曲。播放中改变相邻关系应停止双曲并保留当前曲内位置。普通点击播放仍单曲，固定交叉淡化不等于节拍匹配。App/QueuePairSmoke.cs 用三首自制 WAV 通过 UIA 调用实际按钮并检查释放。Tests/domain.sh 通过。待 Windows 检查，保留 C18。
 
 1e807d019de0cc6ba8d03110b8f47c0c8556e9da → Windows 52461967676 成功。实际安装版 UIA 队列命令 → MediaPlayer，144000 帧时间轴、生产任务停止释放通过。独立 MF 转码 144000 帧误差 1。日志 no verified device clock; AudioRender endpoints=0。无法证明队列真实出声、实机暂停/跨曲 seek/自然推进 C、编辑竞态。见 VERIFY_X64.md。保持 C18，未发布 C19，不将此次开发包用作升级发行。
+
+### 3e5a263 后的小步回归
+QueuePairSmoke.cs 加入截断 WAV 的准备失败、文件锁释放、保留原选择和不启动错误源；有 AudioRender 设备时检查暂停漂移 ≤40 ms、向前/反向 seek、恢复、A→B 不重建源、B→C 只新增一个源。无设备时跳过有声分支，不把安装成功当作自然切歌已验。系统解码失败仅 WaveSource 未送帧且 SourceNotSupported 且非设备错误时允许一次直播放回退，见 Playback.cs MediaFailed；尚未注入真实设备故障。
+
+下一步源码映射（只读 Apple）：
+- MeloX/Core/Networking/NeteaseAPI.swift:368–518、911 playbackSource / securePlaybackURL → Windows App/Playback.cs api.Stream。先做仅本机合成流的双源缓冲、Range/超时/过期、换源取消与授权拒绝，不能复用过期 URL 或将 DRM 流交给裸 PCM 解码。
+- MeloX/Core/Playback/AutoMix/{BeatNetFeatureExtractor,AutoMixAudioAnalyzer}.swift，后者 391–402、620 起做解码、特征、Core ML 推理与 BeatNetTemporalDecoder。桌面同名目录 MeloXDesktop/Core/Playback/AutoMix。核对 Tools/BeatNet/convert_beatnet.py 与 BeatNet-NOTICE.md 的 CC BY 4.0 权重和代码许可，先验证 Windows CPU 后端、32 秒输入及 50 Hz 激活/拍点/低置信回退，再传给 Audio/MixPlan.cs。
+- vendor/AudioStreaming/Sources/AudioStreaming/Streaming/AudioPlayer/AudioPlayer.swift:39、162 AVAudioUnitTimePitch，AutoMixTempoEnvelope.swift 和 AutoMixDeckTransitionController.swift:293–373、459、528。需独立每路保调时间拉伸、延迟补偿、EQ、缓冲和源时间映射；先验证合成正弦恒定音高与拍点对齐。现有 OverlapDeck 拒绝非 1 倍速，不能用直接重采样冒充。
