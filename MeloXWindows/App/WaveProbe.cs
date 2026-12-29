@@ -40,9 +40,12 @@ static class WaveProbe
         } catch {a.Dispose();b?.Dispose();throw;}
     }
 
-    static async Task<byte[]> Encode(byte[] tone,Mode mode,byte[]? next=null)
+    static Task<byte[]> Encode(byte[] tone,Mode mode,byte[]? next=null)=>
+        EncodeDeck(next==null?WaveDeck.OpenSynthetic(tone):Pair(tone,next),mode,next==null?Frames:Rate*3);
+
+    static async Task<byte[]> EncodeDeck(IPcmDeck input,Mode mode,long expected)
     {
-        using var wav=new WaveSource(next==null?WaveDeck.OpenSynthetic(tone):Pair(tone,next),new(Target.Preset(mode),1));
+        using var wav=new WaveSource(input,new(Target.Preset(mode),1));
         using var output=new InMemoryRandomAccessStream();
         var profile=MediaEncodingProfile.CreateWav(AudioEncodingQuality.High);
         profile.Audio=AudioEncodingProperties.CreatePcm(Rate,1,16);
@@ -50,13 +53,30 @@ static class WaveProbe
         var plan=await engine.PrepareMediaStreamSourceTranscodeAsync(wav.Source,output,profile);
         if(!plan.CanTranscode) throw new InvalidOperationException("DSP transcode: "+plan.FailureReason);
         await plan.TranscodeAsync();
-        if(wav.Delivered!=(next==null?Frames:Rate*3) || output.Size>1000000) throw new InvalidDataException($"DSP frames {wav.Delivered}");
+        if(wav.Delivered!=expected || output.Size>1000000) throw new InvalidDataException($"DSP frames {wav.Delivered}");
         output.Seek(0);
         using var reader=new DataReader(output);
         var result=new byte[(int)output.Size];
         if(await reader.LoadAsync((uint)result.Length)!=result.Length) throw new EndOfStreamException();
         reader.ReadBytes(result);
         return result;
+    }
+
+    internal static async Task<int> CheckFixturePair(OverlapDeck deck,byte[] second)
+    {
+        // Tests/Codecs/generate.py defines the mono FLAC as 330 Hz then 770 Hz.
+        var result=await EncodeDeck(deck,Mode.Original,3*Rate);
+        int start=DataOffset(result),max=0;
+        for(int i=0;i<3*Rate;i++) {
+            double t=Math.Clamp((i-Rate)/(Rate-1d),0,1);
+            double angle=t*t*(3-2*t)*Math.PI/2;
+            double left=i<Frames?(short)(1000*Math.Sin(Math.Tau*(i<Rate?330:770)*i/Rate)):0;
+            double right=i>=Rate?BitConverter.ToInt16(second,44+2*(i-Rate)):0;
+            double expected=left*Math.Cos(angle)+right*Math.Sin(angle);
+            max=Math.Max(max,(int)Math.Ceiling(Math.Abs(BitConverter.ToInt16(result,start+i*2)-expected)));
+        }
+        if(max>5) throw new InvalidDataException($"FLAC range pair error {max}");
+        return max;
     }
 
     static int DataOffset(byte[] bytes)

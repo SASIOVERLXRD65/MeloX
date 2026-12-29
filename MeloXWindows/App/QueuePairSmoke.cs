@@ -24,7 +24,8 @@ sealed partial class Desktop
         var first=await Tone(220);
         var second=await Tone(440);
         var third=await Tone(660);
-        await using var server=new PairFixture(WaveProbe.Tone(440));
+        byte[] networkTone=WaveProbe.Tone(440);
+        await using var server=new PairFixture(networkTone);
         var broken=Path.Combine(smokeFolder,"pair-truncated.wav");
         await File.WriteAllBytesAsync(broken,WaveProbe.Tone(330)[..60]);
         try {
@@ -71,7 +72,6 @@ sealed partial class Desktop
             if(waveStarts!=count || active!=prior || queue.SelectedIndex!=0)
                 throw new Exception("Obsolete preparation committed");
             pairFixtures[second]=server.Address("good");
-            int requests=server.Requests;
             var flac=await StorageFile.GetFileFromPathAsync(MeloX.Audio.CodecProbe.Fixture("flac"));
             editing=true;
             try {
@@ -79,6 +79,11 @@ sealed partial class Desktop
                 queue.Items[0]=first;
                 queue.SelectedIndex=0;
             } finally {editing=false;}
+            var left=await ResolvePair(first,"standard",default);
+            var right=await ResolvePair(second,"standard",default);
+            var decoded=await Task.Run(()=>OpenPair(left,right,default));
+            var maxError=await WaveProbe.CheckFixturePair(decoded.deck,networkTone).WaitAsync(TimeSpan.FromSeconds(15));
+            int requests=server.Requests;
             outputReport.Text="";
             Full(true);
             SwitchPanel(true,false);
@@ -123,7 +128,7 @@ sealed partial class Desktop
             StopTrack();
             await selected.Finished.WaitAsync(TimeSpan.FromSeconds(4));
             if(pair!=null || wave!=null || active!=null) throw new Exception("Pair release");
-            return "Queue FLAC + HTTP Range WAV -> MediaPlayer, denial and cancellation checked, seekable 144000 frames, released; "+state;
+            return $"MF FLAC/HTTP maxError={maxError}; Queue FLAC + HTTP Range WAV -> MediaPlayer, denial and cancellation checked, seekable 144000 frames, released; "+state;
         } finally {
             pairFixtures.Clear();
             pairStarted=null;

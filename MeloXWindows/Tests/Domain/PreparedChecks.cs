@@ -22,7 +22,7 @@ static class PreparedChecks
             for(int i=0;i<actual.Length;i++) Check(Math.Abs(actual[i]-expected[i])<.00001);
             compared+=n;
         }
-        Check(compared>=a.Rate*1.8);
+        Check(compared>=a.Rate*1.8 && compared==a.Frames);
         a.Seek(0);
         double seconds=a.Frames/(double)a.Rate;
         using var pair=new OverlapDeck(a,b,new(MixKind.Fixed,seconds-1,1,0,1,1,Fade.EqualPower,null));

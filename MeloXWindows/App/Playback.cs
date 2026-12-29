@@ -18,6 +18,8 @@ sealed partial class Desktop
 {
     sealed class Entry(Item? song,StorageFile? file)
     {
+        // Format hint only. Never keep a signed URL on a queue entry.
+        public string? WavLevel {get;set;}
         public LocalTrack? Metadata {get;init;}
         public Item? Song {get;}=song;
         public StorageFile? File {get;}=file;
@@ -187,8 +189,11 @@ sealed partial class Desktop
             } else if(Smoke && ReferenceEquals(entry,probeEntry) && probeUri!=null) {
                 source=MediaSource.CreateFromUri(probeUri);
             } else {
-                var stream=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
+                string level=(string)quality.SelectedItem;
+                var stream=await api.Stream(entry.Song!.Id,level,token);
                 token.ThrowIfCancellationRequested();
+                entry.WavLevel=stream.uri.AbsolutePath.EndsWith(".wav",StringComparison.OrdinalIgnoreCase)?level:null;
+                if(full && immersiveQueue) DrawQueue();
                 description=stream.description;
                 badge=stream.badge;
                 source=MediaSource.CreateFromUri(stream.uri);

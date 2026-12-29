@@ -28,9 +28,9 @@ sealed partial class Desktop
         pendingPair=null;
     }
 
-    static bool PairCandidate(Entry entry)=>entry.File!=null
+    bool PairCandidate(Entry entry)=>entry.File!=null
         ?entry.File.FileType.ToLowerInvariant() is ".wav" or ".mp3" or ".flac" or ".m4a" or ".aac"
-        :entry.Song is {Kind:Kind.Song,Id:>0};
+        :entry.Song is {Kind:Kind.Song,Id:>0} && entry.WavLevel!=null && entry.WavLevel==(string)quality.SelectedItem;
 
     Entry? PairNext(Entry first)
     {
@@ -53,8 +53,11 @@ sealed partial class Desktop
         if(entry.File!=null) return new(entry.File.Path,null);
         if(Smoke) throw new NotSupportedException();
         var grant=await api.Stream(entry.Song!.Id,level,token);
-        if(!grant.uri.AbsolutePath.EndsWith(".wav",StringComparison.OrdinalIgnoreCase))
+        if(!grant.uri.AbsolutePath.EndsWith(".wav",StringComparison.OrdinalIgnoreCase)) {
+            entry.WavLevel=null;
+            if(full && immersiveQueue) DrawQueue();
             throw new NotSupportedException();
+        }
         return new(null,grant.uri,grant.badge);
     }
 
@@ -96,7 +99,7 @@ sealed partial class Desktop
             var ready=await Task.Run(()=>OpenPair(x,y,ct),ct);
             deck=ready.deck;
             ct.ThrowIfCancellationRequested();
-            if(stopped || ticket!=preparingPair || service!=api ||
+            if(stopped || ticket!=preparingPair || service!=api || level!=(string)quality.SelectedItem ||
                !ReferenceEquals(PairNext(first),second)) return;
             var prepared=new Pair(first,second,new(ready.boundary,ready.offset),x.Badge,y.Badge);
             var input=deck;

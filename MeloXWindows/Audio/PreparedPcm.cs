@@ -2,8 +2,8 @@ namespace MeloX.Audio;
 
 public sealed partial class WaveDeck
 {
-    // Only for explicitly selected local pairs. Read to real EOF, not the container's
-    // estimated duration. Cache raw floats so DSP can still change during playback.
+    // Only for explicitly selected local pairs. Stop at EOF or the declared
+    // presentation duration (AAC can contain trailing padding). Cache raw floats so DSP can still change during playback.
     const int BlockSamples=16384, MaxBlocks=2048; // 128 MiB per deck
     readonly List<float[]>? cache;
 
@@ -14,21 +14,22 @@ public sealed partial class WaveDeck
         if(Path.GetExtension(path).ToLowerInvariant() is not (".flac" or ".mp3" or ".aac" or ".m4a"))
             throw new NotSupportedException();
         using var decoder=new LocalReader(path,out int rate,out int channels,out _,out long duration);
-        if(duration/(double)TimeSpan.TicksPerSecond*rate*channels>BlockSamples*MaxBlocks)
+        long limit=(duration*rate+TimeSpan.TicksPerSecond/2)/TimeSpan.TicksPerSecond;
+        if(limit*channels>BlockSamples*MaxBlocks)
             throw new NotSupportedException("PCM budget");
-        return new WaveDeck(rate,channels,decoder,token);
+        return new WaveDeck(rate,channels,decoder,limit,token);
     }
 
-    WaveDeck(int rate,int channels,LocalReader decoder,CancellationToken token)
+    WaveDeck(int rate,int channels,LocalReader decoder,long limit,CancellationToken token)
     {
         Rate=rate;Channels=channels;bits=32;
         cache=[];
         long total=0;
         int capacity=BlockSamples/channels;
-        while(true) {
+        while(total<limit) {
             token.ThrowIfCancellationRequested();
             var block=new float[BlockSamples];
-            int n=decoder.Read(block,capacity);
+            int n=decoder.Read(block,(int)Math.Min(capacity,limit-total));
             if(n==0) break;
             if(cache.Count>=MaxBlocks) throw new NotSupportedException("PCM budget");
             cache.Add(block);
