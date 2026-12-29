@@ -20,7 +20,7 @@ sealed partial class Desktop
     readonly Dictionary<string,Button> destinations=new();
     readonly StackPanel content=new(){Spacing=0};
     readonly Grid heroes=new(){ColumnSpacing=20};
-    readonly TextBlock profileText=Label("登录",13);
+
     readonly TextBlock greeting=Label("首页",42,true);
 
     bool homeReady,glassOn=true,contrastMode,darkMode=true;
@@ -130,28 +130,13 @@ sealed partial class Desktop
         Navigate("迷你播放器","\uE8A7",Take("迷你播放器"));
         var prefs=new StackPanel{Spacing=9,Width=220};
         foreach(var child in rows) {
-            if(child==account || child is TextBlock && child!=downloadStatus || child is Button b && destinations.ContainsValue(b)) continue;
+            if(child is TextBlock && child!=downloadStatus || child is Button b && destinations.ContainsValue(b)) continue;
             if(child is Button btn) {btn.HorizontalAlignment=HorizontalAlignment.Stretch;btn.BorderThickness=new Thickness(0);}
             prefs.Children.Add(child);
         }
         var settings=ActionButton("",(_,_)=>{});
         settings.Flyout=new Flyout{Content=new ScrollViewer{Content=prefs,MaxHeight=420}};
         Navigate("设置与工具","\uE713",settings);
-        var profile=new Grid{ColumnSpacing=9,Height=50,Padding=new Thickness(10,9,8,9),BorderThickness=new Thickness(0,1,0,0),BorderBrush=Paint(0x888890,50)};
-        profile.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        profile.ColumnDefinitions.Add(new ColumnDefinition());
-        profile.Children.Add(new Border{Width=30,Height=30,CornerRadius=new CornerRadius(16),Background=Wash(0xF86553,0x8D205E),Child=new FontIcon{Glyph="\uE77B",FontSize=16,Foreground=Paint(0xffffff)}});
-        Grid.SetColumn(profileText,1);
-        profile.Children.Add(profileText);
-        account.Content=profile;
-        account.Background=Paint(0,0);
-        account.BorderThickness=account.Padding=new Thickness(0);
-        account.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        account.HorizontalAlignment=HorizontalAlignment.Stretch;
-        AutomationProperties.SetName(account,"网易云账号");
-        Grid.SetRow(account,1);
-        stack.Children.Add(account);
-
         home.Content=content;
         Grid.SetColumn(home,1);
         body.Children.Add(home);

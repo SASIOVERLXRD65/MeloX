@@ -12,7 +12,7 @@ public record Item(long Id, string Name, Kind Kind, string Artist="",long Creato
     public string Duration=>Milliseconds>0?$"{Milliseconds/60000}:{Milliseconds/1000%60:00}":"";
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
 }
-public record Account(long Id,string Name);
+public record Account(long Id,string Name,string? Avatar=null);
 public sealed class ServiceError(string message):Exception(message)
 {
     public bool SecurityCheck { get; internal init; }
@@ -175,7 +175,11 @@ public sealed partial class Netease : IDisposable
         ct.ThrowIfCancellationRequested();
         if(Number(root["code"])!=200 || !long.TryParse(root["account"]?["id"]?.ToString(),out long id) || id<=0)
             throw new ServiceError("账号核验未通过，请重新登录");
-        User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号");
+        string? avatar=null;
+        if(root["profile"]?["avatarUrl"]?.ToString() is {Length:>0} address) {
+            try { avatar=CheckedCover(address).AbsoluteUri; } catch(ServiceError) {}
+        }
+        User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号",avatar);
     }
 
     public byte[] Export()

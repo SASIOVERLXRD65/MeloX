@@ -186,7 +186,7 @@ if(args.Length==2 && args[0] is "--save" or "--restore") {
 #endif
 using(var again=new Netease(jar=>new SequenceFixture(jar,true))) {
     await again.Restore(session,default);
-    if(again.User!=new Account(7,"测试")) throw new Exception("Restored profile");
+    if(again.User!=new Account(7,"测试","https://p1.music.126.net/avatar.jpg")) throw new Exception("Restored profile");
 }
 Console.WriteLine("QR expiry, refresh, confirmation, transient profile failure and restored profile passed");
 
@@ -206,7 +206,7 @@ sealed class SequenceFixture(System.Net.CookieContainer jar,bool restore=false):
             reply=$"{{\"code\":{state}}}";
         } else if(uri.AbsolutePath=="/api/w/nuser/account/get" && jar.GetCookies(uri)["MUSIC_U"]?.Value=="fixture") {
             if(!restore && profiles++==0) throw new HttpRequestException();
-            reply="""{"code":200,"account":{"id":7},"profile":{"nickname":"测试"}}""";
+            reply="""{"code":200,"account":{"id":7},"profile":{"nickname":"测试","avatarUrl":"http://p1.music.126.net/avatar.jpg"}}""";
         } else throw new Exception("Unexpected QR request");
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new StringContent(reply)};
     }

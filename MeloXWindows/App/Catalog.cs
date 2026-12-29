@@ -38,7 +38,7 @@ sealed partial class Desktop
         prompt.Text="搜索"+categories[selected];
     }
     readonly Image qr=new(){Width=190,Height=190,Visibility=Visibility.Collapsed};
-    Button account=null!;
+
     HashSet<long>? liked;
     Item[] visible=[];
     TextBox? libraryFilter;
@@ -111,9 +111,9 @@ sealed partial class Desktop
         catalog.Children.Add(qr);
         Grid.SetRow(results,3);
         catalog.Children.Add(results);
-        account=ActionButton("网易云登录",(_,_)=>AccountAction());
+
         var links=new UIElement[]{
-            account,
+
             ActionButton("搜索",(_,_)=>{SearchLanding();}),
             ActionButton("发现歌单",(_,_)=>DiscoverPage("推荐")),
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
@@ -380,7 +380,7 @@ sealed partial class Desktop
         liked=null;
         try { Store.Save("last-owner.v1",BitConverter.GetBytes(api.User!.Id)); }
         catch(Exception) {status.Text="离线记录无法保存";}
-        profileText.Text=api.User!.Name;
+        RefreshAvatar();
         _=RefreshHome();
         notice.Text="已验证网易云账号";
     }
@@ -408,7 +408,7 @@ sealed partial class Desktop
             api.Dispose();
             api=new();
             liked=null;
-            profileText.Text="登录";
+            RefreshAvatar();
             _=RefreshHome();
             Store.Delete("queue.v1");
             notice.Text="已从此设备退出并清空队列";

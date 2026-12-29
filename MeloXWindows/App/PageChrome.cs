@@ -8,6 +8,30 @@ namespace MeloX;
 
 sealed partial class Desktop
 {
+    readonly Image avatarSource=new();
+    Button homeAvatar=null!;
+
+    void RefreshAvatar()
+    {
+        avatarSource.Source=null;
+        if(api.User?.Avatar is string url)
+            avatarSource.Source=new Microsoft.UI.Xaml.Media.Imaging.BitmapImage{DecodePixelWidth=96,UriSource=new Uri(url)};
+    }
+
+    void OpenProfile(Button anchor)
+    {
+        if(api.User is not {} user) {AccountAction();return;}
+        var menu=new MenuFlyout();
+        menu.Items.Add(new MenuFlyoutItem{Text=user.Name,IsEnabled=false});
+        var lists=new MenuFlyoutItem{Text="我的歌单"};
+        lists.Click+=(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单");
+        menu.Items.Add(lists);
+        var logout=new MenuFlyoutItem{Text="退出登录并清空队列…"};
+        logout.Click+=(_,_)=>ForgetLogin();
+        menu.Items.Add(logout);
+        menu.ShowAt(anchor);
+    }
+
     Grid Heading(FrameworkElement title)
     {
         var header=new Grid();
@@ -23,7 +47,18 @@ sealed partial class Desktop
             b.VerticalContentAlignment=VerticalAlignment.Center;
             b.Width=b.Height=32;
             b.CornerRadius=new CornerRadius(16);
-            if(profile) b.Background=Wash(0x707684,0x363947);
+            if(profile) {
+                b.Content=null;
+                var face=new Grid{Width=32,Height=32,CornerRadius=new CornerRadius(16),Background=Wash(0x707684,0x363947)};
+                face.Children.Add(symbol);
+                var picture=new Image{Stretch=Microsoft.UI.Xaml.Media.Stretch.UniformToFill};
+                picture.SetBinding(Image.SourceProperty,new Microsoft.UI.Xaml.Data.Binding{
+                    Source=avatarSource,Path=new PropertyPath("Source"),Mode=Microsoft.UI.Xaml.Data.BindingMode.OneWay});
+                face.Children.Add(picture);
+                b.Content=face;
+                b.Click+=(_,_)=>OpenProfile(b);
+                if(title==greeting) homeAvatar=b;
+            }
             ToolTipService.SetToolTip(b,name);
             Feedback(b,1.06f,.9f);
             tools.Children.Add(b);
@@ -34,7 +69,7 @@ sealed partial class Desktop
             status.Text="无法打开网易云官网私信";
         });
         Tool("\uE9D9","本地音效",()=>SoundDialog());
-        Tool("\uE77B","网易云账号",()=>AccountAction(),true);
+        Tool("\uE77B","登录或查看网易云账号",()=>{},true);
         var pill=new Border{Child=tools,Padding=new Thickness(5,4,5,4),CornerRadius=new CornerRadius(24),
             VerticalAlignment=VerticalAlignment.Center,Background=Paint(0x85858a,47),
             BorderBrush=Paint(0x999999,76),BorderThickness=new Thickness(1)};
@@ -79,7 +114,7 @@ sealed partial class Desktop
         }
         Option("我的歌单",()=>Load(ct=>api.MyPlaylists(ct),"我的歌单"));
         Option("播放队列",()=>{Page(false);Reveal(queue);});
-        Option("网易云账号",()=>AccountAction());
+
         title.Flyout=menu;
         field.HorizontalAlignment=HorizontalAlignment.Stretch;
         field.Background=Paint(0x888890,50);

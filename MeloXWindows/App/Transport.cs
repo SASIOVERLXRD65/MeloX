@@ -42,7 +42,9 @@ sealed class Transport
             (_,_)=>{down=false;update(over,false);}),true);
         seek.PointerCaptureLost+=(_,_)=>{down=false;update(over,false);};
     }
-    public void SetCover(ImageSource? source)=>thumbnail.Source=source;
+    internal Image Artwork=>thumbnail;
+    ImageSource? placeholder;
+    public void SetCover(ImageSource? source)=>thumbnail.Source=source??placeholder;
     public void Inset(double left)=>View.Margin=new Thickness(left,0,26,10);
     readonly Border frost=new(){Margin=new Thickness(-9,0,-9,0),IsHitTestVisible=false};
     bool translucent;
@@ -100,10 +102,11 @@ sealed class Transport
         View.Children.Add(buttons);
         var art=new Grid{Width=36,Height=36,CornerRadius=new CornerRadius(7),
             Background=new SolidColorBrush(Color.FromArgb(180,77,85,122))};
-        art.Children.Add(new FontIcon{Glyph="\uE8D6",FontSize=16,Foreground=new SolidColorBrush(Colors.White)});
+        placeholder=Desktop.PlaceholderCover();
+        SetCover(null);
         art.Children.Add(thumbnail);
-        var cover=ControlIcon(new FontIcon(),"沉浸播放",expand);
-        cover.Content=art;
+        var cover=ControlIcon(art,"沉浸播放",expand);
+        cover.CornerRadius=new CornerRadius(7);
         cover.Width=cover.Height=36;
         Grid.SetColumn(cover,1);
         View.Children.Add(cover);

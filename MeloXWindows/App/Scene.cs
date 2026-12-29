@@ -55,6 +55,8 @@ sealed partial class Desktop
         return bytes;
     }
 
+    internal static ImageSource PlaceholderCover()=>Pixels(Moon(96),96,96);
+
     void DefaultScene()
     {
         if(original==null) {

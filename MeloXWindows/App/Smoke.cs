@@ -135,6 +135,11 @@ sealed partial class Desktop
         queue.SelectedIndex=1;
         editing=false;
         ShowHome();
+        DefaultScene();
+        transport.SetCover(artwork.Source);
+        await Task.Delay(150);
+        if(transport.Artwork.Source!=artwork.Source || transport.Artwork.ActualWidth<30 ||
+           Math.Abs(transport.Artwork.ActualWidth-transport.Artwork.ActualHeight)>1) throw new Exception("Square cover binding");
         transport.PreviewMark(true);
         await Task.Delay(450);
         string strip=await Snapshot("strip-pause");
@@ -252,7 +257,9 @@ sealed partial class Desktop
             if(heroes.ActualWidth<400 || transport.View.ActualWidth<400) throw new InvalidOperationException("Missing home layout");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("home-small");
-            AccountAction();
+            var avatarPeer=Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(homeAvatar);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)avatarPeer).Invoke();
+            await Task.Delay(180);
             if(actions.Children.Count!=3) throw new InvalidOperationException("Login choices");
             captures+=await Snapshot("login-options");
             int beforeWeb=catalog.Children.Count;
