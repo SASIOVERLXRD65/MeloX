@@ -1,4 +1,5 @@
 import AudioStreaming
+import Foundation
 import SwiftUI
 
 struct DJWave: View {
@@ -109,6 +110,7 @@ struct DJDeckPanel: View {
               Image(systemName: playing ? "pause.fill" : "play.fill")
                 .frame(maxWidth: .infinity, minHeight: 42)
             }.padSurface(tint, active: true).guide(s.tutorial == 0)
+              .disabled(s.paused)
               .accessibilityIdentifier("dj-play-\(index)")
             Button(side.record.cue == nil ? "＋CUE" : "CUE") { s.cue(index) }
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(

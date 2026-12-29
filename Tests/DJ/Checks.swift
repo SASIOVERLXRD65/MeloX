@@ -35,7 +35,73 @@ import Foundation
     precondition(r.allSatisfy { $0.isFinite && abs($0) < 0.971 })
     return l
   }
-  static func main() {
+  static func checkStrip(_ hz: Double, _ change: (inout DJStrip) -> Void) {
+    let m = DJMixer()!
+    precondition(m.mount(0, tone(hz, 0.3)))
+    m.set(.play(true))
+    func energy() -> Double {
+      let wave = render(m, 16000).suffix(12000)
+      return wave.reduce(0.0) { $0 + Double($1) * Double($1) }
+    }
+    let dry = energy()
+    var state = DJStrip()
+    change(&state)
+    m.set(.mix(state))
+    let cut = energy()
+    m.set(.mix(DJStrip()))
+    let restored = energy()
+    precondition(dry > 100 && cut < dry * 0.28 && abs(restored / dry - 1) < 0.03)
+  }
+  // The same RIFF/PCM bytes exported for the Files → Local Music import check.
+  static func checkFixtures(_ folder: String) throws {
+    let filenames = ["01-Pulse-120.wav", "02-Pulse-125.wav", "03-Pulse-118.wav", "04-NoGrid.wav"]
+    let tempos = [120.0, 125.0, 118.0, 0.0]
+    let offsets = [0.215, 0.45, 0.13, 0.0]
+    var heads = [DJGrid?]()
+    var tails = [DJGrid?]()
+    for (index, name) in filenames.enumerated() {
+      let data = try Data(contentsOf: URL(fileURLWithPath: folder).appendingPathComponent(name))
+      precondition(data.starts(with: "RIFF".utf8) && data.count > 44)
+      let buffer = DJBuffer(reserving: (data.count - 44) / 4)!
+      var samples = [Int16](repeating: 0, count: (data.count - 44) / 2)
+      _ = samples.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 44..<data.count) }
+      precondition(samples.withUnsafeBufferPointer { buffer.append($0) })
+      let envelope = buffer.waveform()
+      let head = DJGrid.measure(envelope, tail: false, model: nil)
+      let tail = DJGrid.measure(envelope, tail: true, model: nil)
+      heads.append(head)
+      tails.append(tail)
+      if index == 3 {
+        precondition(head == nil && tail == nil)
+      } else {
+        for grid in [head, tail] {
+          guard let grid, grid.reliable else { fatalError("Missing pulse grid") }
+          precondition(abs(grid.bpm - tempos[index]) < 0.1)
+          precondition(abs((grid.anchor - offsets[index]).remainder(dividingBy: grid.bar)) < 0.01)
+        }
+      }
+    }
+    var rate = 1.0
+    for i in 0..<3 {
+      let plan = DJTransition(
+        out: tails[i], rate: rate, time: 9, duration: 36, incoming: heads[i + 1],
+        nextDuration: i == 2 ? 8 : 36)
+      precondition(plan.matched == (i < 2))
+      rate = plan.rate
+    }
+    print(
+      "PASS: import fixtures, three independent head/tail grids, two matched plans, final unmetered fallback"
+    )
+  }
+  static func main() throws {
+    if CommandLine.arguments.count > 1 { try checkFixtures(CommandLine.arguments[1]) }
+    checkStrip(55) { $0.low = -36 }
+    checkStrip(900) { $0.mid = -36 }
+    checkStrip(13500) { $0.high = -36 }
+    checkStrip(55) { $0.filter = 1 }
+    checkStrip(13500) { $0.filter = -1 }
+    checkStrip(900) { $0.gain = -12 }
+    print("PASS: three-band cuts, high/low pass filters, gain and neutral restoration")
     let a = pulses(120, 0.215)
     let b = pulses(125, 0.45)
     let c = pulses(118, 0.13)

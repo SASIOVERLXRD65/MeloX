@@ -1,6 +1,7 @@
 import AVFAudio
 import AudioStreaming
 import Combine
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -58,7 +59,10 @@ struct DJStage: View {
     ) { _ in
       Task { await DJLocalCache.shared.clear() }
     }
-    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) {
+    .onReceive(
+      NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(
+        on: RunLoop.main)
+    ) {
       n in
       if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
         == AVAudioSession.InterruptionType.began.rawValue
@@ -66,7 +70,10 @@ struct DJStage: View {
         session?.interrupt()
       }
     }
-    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) {
+    .onReceive(
+      NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(
+        on: RunLoop.main)
+    ) {
       n in
       if n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
         == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
@@ -106,8 +113,13 @@ private struct DJConsole: View {
         header
         if let step = s.tutorial {
           HStack {
-            Text(["① 轻点任一轨的播放键", "② 按住黑胶前后转动，再松手", "③ 轻点 Hot Cue 设置或跳转", "④ 左右拖动中央混音推子"][step])
-              .font(.callout.weight(.medium))
+            Text(
+              [
+                s.paused ? "① 请先恢复总控，再点轨道播放键" : "① 轻点任一轨的播放键", "② 按住黑胶前后转动，再松手",
+                "③ 轻点 Hot Cue 设置或跳转", "④ 左右拖动中央混音推子",
+              ][step]
+            )
+            .font(.callout.weight(.medium))
             Spacer()
             Button("结束") { s.tutorial = nil }
           }.padding(10).background(.thinMaterial, in: .rect(cornerRadius: 14))
@@ -184,6 +196,7 @@ private struct DJConsole: View {
               Text(song?.artistText ?? "").font(.caption).foregroundStyle(.secondary)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Button {
+              s.mode(false)
               editing = DJEditor(id: i)
             } label: {
               VStack(alignment: .trailing) {
@@ -236,8 +249,10 @@ private struct DJConsole: View {
           ForEach(DJSession.Source.allCases, id: \.self) { type in Text(type.rawValue).tag(type) }
         }.pickerStyle(.segmented).frame(maxWidth: 215)
       }
+      if !s.queueNote.isEmpty && (queueOpen || s.queue.isEmpty) {
+        Text(s.queueNote).font(.caption).foregroundStyle(.secondary)
+      }
       if queueOpen {
-        if !s.queueNote.isEmpty { Text(s.queueNote).font(.caption).foregroundStyle(.secondary) }
         ScrollView(.horizontal) {
           LazyHStack(spacing: 12) {
             ForEach(s.queue) { song in
@@ -283,6 +298,19 @@ private struct DJCorrection: View {
     NavigationStack {
       Form {
         Section {
+          if let grid = s.grid(index) {
+            LabeledContent(
+              "节拍依据",
+              value: grid.evidence == .manual
+                ? "手动校正" : grid.evidence == .beatNet ? "BeatNet 与瞬态" : "瞬态")
+            if grid.evidence != .manual {
+              LabeledContent(
+                "节拍拟合度", value: grid.confidence.formatted(.percent.precision(.fractionLength(0))))
+              LabeledContent("小节首拍", value: grid.hasDownbeat ? "已定位" : "待校正")
+            }
+          } else {
+            Text("当前片段无法可靠定位节拍。").foregroundStyle(.secondary)
+          }
           TextField("BPM", text: $tempo).keyboardType(.decimalPad)
           HStack {
             ForEach([0.5, 2.0], id: \.self) { x in

@@ -30,6 +30,7 @@ import AudioStreaming
     try engine.start()
   }
 
+  var running: Bool { engine.isRunning }
   func suspend() { engine.pause() }
   func stop() { engine.stop() }
 }

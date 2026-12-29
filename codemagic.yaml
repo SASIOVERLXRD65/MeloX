@@ -39,7 +39,7 @@ definitions:
         set -euo pipefail
         test "$(uname -m)" = arm64
         test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
-        bash Tests/DJ/run.sh 2>&1 | tee reports/dj-signals.log
+        bash Tests/DJ/run.sh reports/Sonora-DJ-signals.zip 2>&1 | tee reports/dj-signals.log
     - &validate
       name: Signal and mood tests, Apple builds and playback regressions
       script: |

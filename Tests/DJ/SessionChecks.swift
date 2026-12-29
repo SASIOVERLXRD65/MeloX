@@ -76,8 +76,12 @@ actor DJLoader {
   static var current: DJOutput?
   let mixer = DJMixer()!
   init() throws {}
-  func start(volume: Double) throws { Self.current = self }
-  func suspend() {}
+  var running = false
+  func start(volume: Double) throws {
+    Self.current = self
+    running = true
+  }
+  func suspend() { running = false }
   func stop() { Self.current = nil }
   static func advance(_ session: DJSession, _ seconds: Double = 0.01) {
     var left = [Float](repeating: 0, count: Int(44100 * seconds))
@@ -196,6 +200,9 @@ actor DJLoader {
     interruption.pause()
     DJOutput.advance(interruption, 0.12)
     precondition(abs(interruption.meters!.a.time - 3.12) < 0.001)
+    DJOutput.current?.running = false
+    interruption.tick()
+    precondition(interruption.paused && interruption.interrupted)
     player.seekRevision += 1
     interruption.tick()
     precondition(!interruption.active && !player.isPlaying && player.toggles == 3)

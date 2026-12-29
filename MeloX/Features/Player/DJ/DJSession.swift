@@ -68,6 +68,12 @@ struct DJSide {
   var tutorial: Int?
   var dominant: Int { meters?.dominant ?? 0 }
   var interrupted = false
+  private var canRecommend: Bool {
+    #if DEBUG && targetEnvironment(simulator)
+      if MeloXDesignPreview.isEnabled { return false }
+    #endif
+    return library.isLoggedIn
+  }
   private var mixer: DJMixer? { output?.mixer }
 
   init(
@@ -86,7 +92,11 @@ struct DJSide {
   }
 
   func prepare() {
-    guard prepareTask == nil, !active, let current = player.currentSong else { return }
+    guard prepareTask == nil, !active else { return }
+    guard let current = player.currentSong else {
+      failure = "当前没有可装入的歌曲。"
+      return
+    }
     originalID = current.id
     smart = player.unplayedQueueIndices.compactMap {
       player.queue.indices.contains($0) ? player.queue[$0] : nil
@@ -100,7 +110,7 @@ struct DJSide {
         output = port
         try install(first, song: current, side: 0)
         rebuild()
-        let requestedRecommendation = queue.isEmpty && current.id > 0 && library.isLoggedIn
+        let requestedRecommendation = queue.isEmpty && current.id > 0 && canRecommend
         if requestedRecommendation {
           status = "正在匹配下一首"
           let extra = try? await api.similarSongs(id: current.id)
@@ -130,7 +140,7 @@ struct DJSide {
         loadingSide = nil
         prepareTask = nil
         observe()
-        if !requestedRecommendation && library.isLoggedIn && current.id > 0 {
+        if !requestedRecommendation && canRecommend && current.id > 0 {
           refreshSmart(current.id)
         }
       } catch {
@@ -182,6 +192,9 @@ struct DJSide {
       failure = "普通播放器已接管音频。"
       return
     }
+    // A sample-rate/route renegotiation can stop AVAudioEngine without an
+    // interruption-began notification. Require an explicit resume in that case.
+    if !interrupted, output?.running == false { interrupt() }
     let state = m.snapshot
     meters = state
     if automatic { cross = state.cross }
@@ -197,7 +210,7 @@ struct DJSide {
     guard automatic else { return }
     note = "已接入下一首"
     rebuild()
-    if library.isLoggedIn, source == .smart, let current = sides[lead]?.song.id, current > 0,
+    if canRecommend, source == .smart, let current = sides[lead]?.song.id, current > 0,
       queue.count < 4
     {
       refreshSmart(current)
@@ -301,7 +314,9 @@ struct DJSide {
       do {
         let data = try await load(song, side: side)
         try Task.checkCancellation()
-        guard !automatic, mixer?.snapshot[side].playing != true else { throw DJError.busy }
+        guard !automatic, touches[side] == nil, mixer?.snapshot[side].playing != true else {
+          throw DJError.busy
+        }
         try install(data, song: song, side: side)
         note = "已装载 · \(song.name)"
       } catch {
@@ -364,10 +379,12 @@ struct DJSide {
     rebuild()
     if next == .smart {
       if automatic && mixer?.snapshot.armed == false { enqueueNext() }
-      if let id = sides[dominant]?.song.id, id > 0, library.isLoggedIn { refreshSmart(id) }
+      if let id = sides[dominant]?.song.id, id > 0, canRecommend { refreshSmart(id) }
       return
     }
-    guard library.isLoggedIn else {
+    guard canRecommend else {
+      favorites = nil
+      rebuild()
       queueNote = "请先登录以载入我的喜欢"
       return
     }
@@ -457,11 +474,7 @@ struct DJSide {
     note = "输出已中断 · 请确认设备后继续"
   }
   func toggle(_ s: Int) {
-    if paused {
-      pause()
-      return
-    }
-    guard !automatic else { return }
+    guard !automatic, !paused else { return }
     send(.play(!(meters?[s].playing ?? false)), s)
     advance(0)
   }

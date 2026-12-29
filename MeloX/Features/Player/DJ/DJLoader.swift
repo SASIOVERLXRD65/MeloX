@@ -19,6 +19,24 @@ nonisolated enum DJError: LocalizedError {
 
 nonisolated private final class DJDownloadLimit: NSObject, URLSessionDownloadDelegate {
   func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    guard let destination = request.url, destination.scheme?.lowercased() == "https" else {
+      completionHandler(nil)
+      return
+    }
+    // Never carry a custom source's credentials across an origin change.
+    if destination.host?.lowercased() != response.url?.host?.lowercased()
+      || destination.port != response.url?.port
+    {
+      completionHandler(URLRequest(url: destination, timeoutInterval: 45))
+    } else {
+      completionHandler(request)
+    }
+  }
+  func urlSession(
     _ session: URLSession, downloadTask: URLSessionDownloadTask,
     didFinishDownloadingTo location: URL
   ) {}
@@ -52,6 +70,7 @@ actor DJLoader {
       let session = URLSession(configuration: .ephemeral)
       defer { session.invalidateAndCancel() }
       let (file, response) = try await session.download(for: request, delegate: DJDownloadLimit())
+      defer { try? FileManager.default.removeItem(at: file) }
       guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 134_217_728
       else { throw DJError.length }
       guard let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -168,6 +187,9 @@ actor DJLoader {
       else { throw DJError.incomplete }
       let bytes = CMBlockBufferGetDataLength(block)
       guard bytes > 0 && bytes % 4 == 0 && bytes <= 4 * 44100 * 10 else { throw DJError.incomplete }
+      guard pcm.frames + bytes / 4 <= Int(min(duration + 1.5, 600) * 44100) else {
+        throw DJError.incomplete
+      }
       var interleaved = [Int16](repeating: 0, count: bytes / 2)
       try interleaved.withUnsafeMutableBytes { data in
         guard let address = data.baseAddress,
