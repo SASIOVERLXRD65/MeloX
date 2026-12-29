@@ -97,6 +97,20 @@ sealed partial class Desktop
         await Task.Delay(260);
         if(shuffled==null || Order()[0]!=0 || Order()[1]!=1 || Upcoming().Length!=4)
             throw new Exception("Shuffle lost prefix");
+        var target=shuffleButton!;
+        var pad=(ShufflePad)target.Tag;
+        target.ContextFlyout.ShowAt(target);
+        await Task.Delay(300);
+        InvokeMode(pad.Choices[2]);
+        await Task.Delay(320);
+        if(pad.Plane.ActualWidth<210) throw new Exception("Shuffle pad unavailable");
+        pad.SetPoint(20+(pad.Plane.ActualWidth-40)*.75,57.5);
+        if((await Snapshot("shuffle-pad",pad.Panel)).Contains("HRESULT")) throw new Exception("Shuffle screenshot");
+        InvokeMode(pad.Apply);
+        await Task.Delay(350);
+        if(preferences!=new Preferences(Strategy.Custom,.75,.25) || queue.SelectedIndex!=1 ||
+            Order()[0]!=0 || Order()[1]!=1 || Upcoming().Distinct().Count()!=4)
+            throw new Exception("Shuffle preferences or prefix");
         var toMove=(Entry)queue.Items[Upcoming()[^1]];
         MoveUpcoming(toMove,0);
         if(!ReferenceEquals(queue.Items[Upcoming()[0]],toMove)) throw new Exception("Play next");

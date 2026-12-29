@@ -175,20 +175,4 @@ sealed partial class Desktop
         ModesChanged();
     }
 
-    async void ShuffleOptions()
-    {
-        var panel=new StackPanel{Spacing=14};
-        var method=new ComboBox{ItemsSource=new[]{"纯随机","均衡","自定义"},SelectedIndex=(int)preferences.Strategy};
-        var frequency=new Slider{Header="少听                         常听",Minimum=0,Maximum=1,StepFrequency=.01,Value=preferences.Frequency};
-        var similarity=new Slider{Header="风格跳跃                  相似",Minimum=0,Maximum=1,StepFrequency=.01,Value=preferences.Similarity};
-        void Refresh()=>frequency.IsEnabled=similarity.IsEnabled=method.SelectedIndex==2;
-        method.SelectionChanged+=(_,_)=>Refresh();
-        Refresh();
-        panel.Children.Add(method);
-        panel.Children.Add(frequency);
-        panel.Children.Add(similarity);
-        if(!await Confirm("智能随机",panel,"应用")) return;
-        preferences=new((Strategy)method.SelectedIndex,frequency.Value,similarity.Value);
-        Randomize(true);
-    }
 }

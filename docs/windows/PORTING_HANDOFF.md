@@ -307,3 +307,6 @@ Windows CI https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52504321428 通�
 PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSections.cs、QueueOrder.cs。单击收藏/歌单按当前过滤及排序补齐分页，完成前不替换队列；维持所选及随机顺序，搜索单曲复用或追加。SideQueue.cs 与 Stage.cs 复用 BuildQueueRow 及虚拟化，区分当前、历史和待播。自动续播检查与 Similar 相同的官网会话范围，账号采用/清空后重置提示，未获得播放权限的歌曲仍交由 api.Stream 拒绝。QueueContextSmoke.cs 在安装版执行按钮和模拟账号流程，明确拦截合成条目的外部音频请求，真实媒体路径仍由本地信号单独回归。待 Windows。
 
 第一阶段 44b2a61，Windows 52551163517 通过安装、UIA 真实行点击、1366 条跨页/上一首下一首/播放全部/随机/搜索去重/乱序及失败、相似续播账号恢复与失效、卸载。模拟歌曲仅验证选择和上下文，MF 混合使用原合成音频验证。截图 1028×760、824×612，scale=1，未证明 150% 或高刷。检查发现打开侧栏时第 105 首不在可视范围，补当前项定位并保留手动滚动。备用本地成果未同步。
+
+### 阶段二起点 · 随机偏好
+对照 feature/smart-shuffle 8b75caf0 的 MeloX/Features/Player/NowPlaying/ShufflePreferencesSheet.swift 及 SmartShuffle.swift。Stage 随机键单击开关，长按、右键或系统上下文键打开。自定义平面从左至右少听到常听，从上至下跳跃到相似，方向键 5%。应用才提交至 QueueOrder 既有偏好、历史和持久化。Smoke.CheckLongLyrics 由实际模式键打开上下文弹层，UIA 选自定义、共用坐标处理、UIA 应用并检查前缀与后续集合。物理长按和键盘、实际高刷仍需真机。未发布。

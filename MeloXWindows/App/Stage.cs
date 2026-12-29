@@ -268,12 +268,9 @@ sealed partial class Desktop
             modes.Children.Add(b);
             return b;
         }
-        shuffleButton=ModeButton(Symbol("\uE8B1",17),"随机播放 · 右键设置策略",shuffled!=null,()=>Randomize(shuffled==null));
-        var strategy=new MenuFlyout();
-        var settings=new MenuFlyoutItem{Text="智能随机设置…"};
-        settings.Click+=(_,_)=>ShuffleOptions();
-        strategy.Items.Add(settings);
-        shuffleButton.ContextFlyout=strategy;
+        bool held=false;
+        shuffleButton=ModeButton(Symbol("\uE8B1",17),"随机播放 · 长按或右键设置策略",shuffled!=null,()=>{if(!held)Randomize(shuffled==null);held=false;});
+        BindShuffle(shuffleButton,value=>held=value);
         loopButton=ModeButton(Symbol(repeat==Repeat.One?"\uE8ED":"\uE8EE",17),
             repeat==Repeat.One?"单曲循环":repeat==Repeat.All?"列表循环":"循环关闭",repeat!=Repeat.Off,()=>{
                 repeat=(Repeat)(((int)repeat+1)%3);
