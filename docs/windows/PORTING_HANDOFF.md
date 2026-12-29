@@ -202,3 +202,7 @@ AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待�
 ### C10 已发布（6919df7f1d08864e9ec8bbf8f12c9c22ffbda324）
 首次 52410815817 升级通过，末段 CoreUIComponents.dll 0xc0000602。改成先解除 WebView2 事件再关闭并移出控件，根因未定。[Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52411548791) 全通过。安装版在账号入口调用相同登录处理程序，离线启动 InPrivate、放入已过期合成会话、确认拒绝并取消，记录 private-web-empty-cancel=ok。合成服务核验、恢复、跨进程 DPAPI、C9 升级、启动退出、卸载保留设置通过。未自动操作真实官网，不能据此确认真人登录或 8821 已解决。待真机点「应用内网页登录」在内页完成登录并点「确认登录 MeloX」，检查账号、重启恢复与退出。
 [原包及公开下载复验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52412127261) · [未签名 x64 EXE](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c10-test-20261229-6919df7/MeloX-Setup-x64.exe) SHA256 c6fb546c2694bf58f35ecf19855f5ced26309d860f86bee4c6c62093208e4636
+
+### C11 · 76bf6af77a6f37d4e8f2351f8207bf79fd903655
+[六张安装版截图](c11/) 对照 iOS 首页、发现和音乐库。保留桌面侧栏、浮动播放器及 C10 登录。新分段条、渐变卡、推荐计数、搜索和标题菜单、按钮弹簧反馈、节能时关闭页面淡入。私信跳官网，账号用通用头像。合成样本无远程专辑图，收藏仍最多 100 首。动画交给系统合成器，不设固定帧率。宽窄窗口 100% 缩放已看图，多 DPI、高刷帧时间、长列表滚动、真实账号数据和登录仍待真机。未改播放器展开及歌词动画。
+[Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52417303553) 搜索过滤、动效、C10 升级、卸载通过。[公开下载校验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52417965199) · [未签名 EXE](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c11-test-20261229-76bf6af/MeloX-Setup-x64.exe) SHA256 e9b4b2d5723d6871fe585f39487a3f2df594626ed039186f1e2c436ae229b999
