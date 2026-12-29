@@ -88,3 +88,5 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 - vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift → Audio/Graph.cs、WaveDeck.cs、App/WaveSource.cs。真实 C DSP 在受支持本地文件上按需供给 MediaPlayer，原声与八个非智能模式，实时强度、十段 EQ 和临时旁路。Phase 2/3、自动过渡、压缩格式与在线源尚未接入此处理链。
 - MeloXDesktop/Core/Lyrics/LyricParser.swift → Lyrics/Annotation.cs，译文和罗马音跨时轴按原文传递。长句、逐字及滚动见 App/LyricPane.cs 与 LyricScroll.cs。仍未实现全部逐字辉光、TTML 与多轨样式。
 - MeloXDesktop/Features/Player/Queue/DesktopQueueRow.swift 与 DesktopQueueMetrics.swift → App/Stage.cs。独立虚拟滚动、在线与本地封面、播放、上移、下移和移除非当前项。
+
+- C14 设备选择与自检见 App/AudioRoute.cs、WaveProbe.cs。会话范围见 Services/Netease.cs。无硬件验收，在线仍直放。

@@ -82,13 +82,14 @@ static class WaveProbe
         return $"MF DSP frames={Frames} dryError={maxError} wetPeak={peak} delta={delta:F3}";
     }
 
-    public static async Task<string> Listen(System.Threading.CancellationToken token)
+    public static async Task<string> Listen(System.Threading.CancellationToken token,DeviceInformation? output=null)
     {
         if((await DeviceInformation.FindAllAsync(DeviceClass.AudioRender)).Count==0)
             return "未检测到音频输出设备，无法验证播放";
         using var wav=new WaveSource(WaveDeck.OpenSynthetic(Tone()),new(Target.Preset(Mode.Vocal),1));
         using var source=MediaSource.CreateFromMediaStreamSource(wav.Source);
         using var player=new MediaPlayer{AutoPlay=false,Volume=.35};
+        if(output!=null) player.AudioDevice=output;
         player.CommandManager.IsEnabled=false;
         player.Source=new MediaPlaybackItem(source);
         token.ThrowIfCancellationRequested();

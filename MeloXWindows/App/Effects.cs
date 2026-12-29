@@ -68,6 +68,7 @@ sealed partial class Desktop
         dry.Toggled+=(_,_)=>Apply();
         Apply();
         var report=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        RoutePicker(panel,report,token);
         var test=ActionButton("播放两秒合成音并自检",async (sender,_)=>{
             if(active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing) {
                 report.Text="请先暂停当前音乐";return;
@@ -79,7 +80,7 @@ sealed partial class Desktop
                 var result=await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(15),token);
                 token.ThrowIfCancellationRequested();
                 var codecs=await CodecProbe.Report(token);
-                report.Text="离线处理通过 · "+result+"\n"+codecs+"\n"+await WaveProbe.Listen(token);
+                report.Text="离线处理通过 · "+result+"\n"+codecs+"\n"+await WaveProbe.Listen(token,outputDevice);
             } catch(Exception error) {report.Text=$"自检未完成 · 0x{error.HResult:X8}";}
             finally {button.IsEnabled=true;}
         });

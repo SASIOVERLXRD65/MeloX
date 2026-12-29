@@ -283,6 +283,7 @@ sealed partial class Desktop
     {
         if(stopped) return;
         stopped=true;
+        if(outputWatcher?.Status is Windows.Devices.Enumeration.DeviceWatcherStatus.Started or Windows.Devices.Enumeration.DeviceWatcherStatus.EnumerationCompleted) outputWatcher.Stop();
         lens.Dispose();
         checkpoint.Stop();
         SaveState();

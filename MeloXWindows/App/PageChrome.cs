@@ -23,6 +23,7 @@ sealed partial class Desktop
         if(api.User is not {} user) {AccountAction();return;}
         var menu=new MenuFlyout();
         menu.Items.Add(new MenuFlyoutItem{Text=user.Name,IsEnabled=false});
+        menu.Items.Add(new MenuFlyoutItem{Text=api.MusicSessionAvailable?"音乐接口有会话 · 权限以播放响应为准":"仅官网有会话 · 音乐接口未获授权",IsEnabled=false});
         var lists=new MenuFlyoutItem{Text="我的歌单"};
         lists.Click+=(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单");
         menu.Items.Add(lists);

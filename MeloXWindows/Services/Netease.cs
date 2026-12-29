@@ -26,6 +26,7 @@ public sealed partial class Netease : IDisposable
     readonly CookieContainer jar=new();
     readonly HttpClient client;
     public Account? User {get;private set;}
+    public bool MusicSessionAvailable=>User!=null && jar.GetCookies(Api)["MUSIC_U"] is {Expired:false};
     public static readonly string[] Levels=["standard","exhigh","lossless","hires","jyeffect","sky","jymaster"];
 
     public Netease():this(null) {}
@@ -379,6 +380,9 @@ public sealed partial class Netease : IDisposable
         }
         Uri url;
         try {url=ReadStream(root,id);}
+        catch(ServiceError error) when(User!=null && !MusicSessionAvailable && !error.Message.Contains("试听")) {
+            throw new ServiceError(error.Message+" · 官网已登录，音乐接口无可用会话");
+        }
         catch(ServiceError error) when(User==null && !error.Message.Contains("试听")) {
             throw new ServiceError(error.Message+" · 未登录，可点头像登录");
         }
