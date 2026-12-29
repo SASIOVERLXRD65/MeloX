@@ -109,7 +109,7 @@ sealed partial class Desktop
         if(repeat!=Repeat.One) throw new Exception("Loop one");
         InvokeMode(continuationButton!);
         await Task.Delay(240);
-        if(!autoplay) throw new Exception("Autoplay toggle");
+        if(autoplay || !tailHint.Text.Contains("登录")) throw new Exception("Guest autoplay gate");
         image+=await Snapshot("queue-modes");
         repeat=Repeat.Off;
         autoplay=false;
@@ -439,6 +439,7 @@ sealed partial class Desktop
             if(visible.Length!=5 || visible[0].Id!=201) throw new Exception("Playlist pagination");
             captures+=await Snapshot("playlist-detail");
             captures+=await LibrarySmoke();
+            captures+=await QueueContextChecks();
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");

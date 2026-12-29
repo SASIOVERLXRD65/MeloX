@@ -119,7 +119,7 @@ sealed partial class Desktop
                     var duration=Label(song.Duration,13);
                     Grid.SetColumn(duration,2);
                     row.Children.Add(duration);
-                    var button=Bare(row,song.DisplayName,()=>PlaySong(song));
+                    var button=Bare(row,song.DisplayName,()=>ReplaceQueue(items,false,Array.IndexOf(items,song)));
                     button.HorizontalAlignment=HorizontalAlignment.Stretch;
                     host.Children.Add(button);
                 }
@@ -129,16 +129,28 @@ sealed partial class Desktop
         } catch(Exception ex) {if(!ct.IsCancellationRequested) hint.Text=Message(ex);}
     }
 
-    void ReplaceQueue(Item[] songs,bool shuffle)
+    void ReplaceQueue(Item[] songs,bool shuffle,int chosen=-1)
     {
-        if(songs.Length==0) return;
-        var order=songs;
+        if(songs.Length==0 || chosen>=songs.Length) return;
+        bool random=shuffle || shuffled!=null;
+        var entries=songs.Select(s=>new Entry(s,null)).ToArray();
+        int index=Math.Max(0,chosen);
+        List<Entry>? permutation=null;
+        if(random) {
+            var order=Enumerable.Range(0,entries.Length).ToArray();
+            if(chosen>=0) (order[0],order[chosen])=(order[chosen],order[0]);
+            var indices=MeloX.Audio.SmartShuffle.Order(entries.Select(KeyOf).ToArray(),order,
+                chosen>=0?1:0,preferences,starts,Random.Shared);
+            index=indices[0];
+            permutation=indices.Select(i=>entries[i]).ToList();
+        }
+        // Resolve the entire list before touching the old queue or cancelling audio.
         editing=true;
         try {
             queue.Items.Clear();
-            foreach(var song in order) queue.Items.Add(new Entry(song,null));
+            foreach(var entry in entries) queue.Items.Add(entry);
+            shuffled=permutation;
         } finally {editing=false;}
-        Randomize(shuffle || shuffled!=null,false);
-        queue.SelectedIndex=Order()[0];
+        queue.SelectedIndex=index;
     }
 }

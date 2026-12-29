@@ -16,6 +16,7 @@ namespace MeloX;
 sealed partial class Desktop
 {
     Netease api=new();
+    bool isolatedSearch;
     CancellationTokenSource browse=new(),login=new();
     readonly Grid searchBar=new(){ColumnSpacing=8};
     readonly Grid catalog=new(){Visibility=Visibility.Collapsed,RowSpacing=8};
@@ -50,6 +51,7 @@ sealed partial class Desktop
         var host=new Grid();
         panel.Child=null;
         host.Children.Add(queue);
+        SetupSideQueue(host);
         host.Children.Add(catalog);
         panel.Child=host;
         foreach(var h in new[]{GridLength.Auto,GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star)})
@@ -119,17 +121,11 @@ sealed partial class Desktop
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
             ActionButton("我的歌单",(_,_)=>MyLists()),
             ActionButton("收藏歌曲",async (_,_)=>await OpenCollection()),
-            ActionButton("播放队列",(_,_)=>{Page(false);Reveal(queue);}),
+            ActionButton("播放队列",(_,_)=>{Page(false);Reveal(sideQueue);}),
             quality
         };
         for(int i=0;i<links.Length;i++) side.Children.Insert(i+1,links[i]);
         quality.Header="在线播放音质";
-        var tools=new StackPanel{Orientation=Orientation.Horizontal,Spacing=6};
-        tools.Children.Add(new TextBlock{Text="播放队列",FontSize=22,Margin=new Thickness(8)});
-        tools.Children.Add(ActionButton("上移",(_,_)=>EditQueue(-1)));
-        tools.Children.Add(ActionButton("下移",(_,_)=>EditQueue(1)));
-        tools.Children.Add(ActionButton("移除",(_,_)=>EditQueue(0,true)));
-        queue.Header=tools;
         ConfigureLibrary(side);
         checkpoint.Tick+=(_,_)=>SaveState();
         if(!Smoke) root.Loaded+=Restore;
@@ -157,6 +153,7 @@ sealed partial class Desktop
 
     void Page(bool show)
     {
+        isolatedSearch=false;
         CancelCollection();
         RememberSection();
         libraryFilter=null;
@@ -176,7 +173,8 @@ sealed partial class Desktop
         qr.Source=null;
         qr.Visibility=Visibility.Collapsed;
         catalog.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-        queue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+        sideQueue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+        if(!show) RefreshSideQueue();
         if(show) Reveal(catalog);
     }
 
@@ -228,19 +226,20 @@ sealed partial class Desktop
         if(text.Length==0) { SearchLanding(); return; }
         var kind=Enum.GetValues<Kind>()[category];
         void Find(int offset)=>Load(ct=>api.Search(text,kind,ct,offset),"搜索结果",null,
-            offset>0?()=>Find(offset-30):null,()=>Find(offset+30));
+            offset>0?()=>Find(offset-30):null,()=>Find(offset+30),single:true);
         Find(0);
     }
 
-    async void Load(Func<CancellationToken,Task<Item[]>> fetch,string title,Item? context=null,Action? previous=null,Action? next=null)
+    async void Load(Func<CancellationToken,Task<Item[]>> fetch,string title,Item? context=null,Action? previous=null,Action? next=null,bool single=false)
     {
         Page(true);
         var ct=browse.Token;
+        isolatedSearch=single;
         visible=[];
         results.Items.Clear();
         actions.Children.Clear();
         openedList=context;
-        actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
+        actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next,single)));
         if(previous!=null) actions.Children.Add(ActionButton("上一页",(_,_)=>previous()));
         notice.Text="加载中…";
         try {
@@ -249,6 +248,10 @@ sealed partial class Desktop
             visible=data;
             if(next!=null && data.Length>0) actions.Children.Add(ActionButton("下一页",(_,_)=>next()));
             if(data.Length>0 && data.All(i=>i.Kind==Kind.Song)) {
+                if(!single) {
+                    actions.Children.Add(ActionButton("播放全部",(_,_)=>ReplaceQueue(data,false)));
+                    actions.Children.Add(ActionButton("随机播放",(_,_)=>ReplaceQueue(data,true)));
+                }
                 actions.Children.Add(ActionButton("加入队列",(_,_)=>{
                     var matches=FilteredSongs();
                     foreach(var song in matches) queue.Items.Add(new Entry(song,null));
@@ -309,7 +312,17 @@ sealed partial class Desktop
                     Grid.SetColumn(star,3);
                     info.Children.Add(star);
                 }
-                var play=Bare(info,"播放 "+item.DisplayName,()=>PlaySong(item));
+                int rowIndex=results.Items.Count;
+                var source=collection;
+                var token=browse.Token;
+                bool single=isolatedSearch;
+                int occurrence=collectionStart+rowIndex;
+                var play=Bare(info,"播放 "+item.DisplayName,()=>{
+                    if(token.IsCancellationRequested || source!=collection) return;
+                    if(source!=null) _=ShowSongs(0,play:true,selected:item,occurrence:occurrence);
+                    else if(single) PlaySong(item);
+                    else ReplaceQueue(matches,false,rowIndex);
+                });
                 play.HorizontalAlignment=HorizontalAlignment.Stretch;
                 grid.Children.Add(play);
                 row.Children.Add(More(item));
@@ -364,8 +377,14 @@ sealed partial class Desktop
 
     void Adopt(PendingAccount pending)
     {
+        if(api.User is {} previous && previous.Id!=pending.Client.User?.Id) {
+            StopTrack();
+            queue.Items.Clear();
+            shuffled=null;autoplay=false;starts.Clear();
+        }
         api.Dispose();
         api=pending.Client;
+        AccountChanged();
         ResetSections();
         pending.Adopted=true;
         liked=null;
@@ -399,6 +418,7 @@ sealed partial class Desktop
             starts.Clear();shuffled=null;autoplay=false;repeat=MeloX.Audio.Repeat.Off;
             api.Dispose();
             api=new();
+            AccountChanged();
             ResetSections();
             liked=null;
             RefreshAvatar();

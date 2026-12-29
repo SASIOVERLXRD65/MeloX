@@ -95,8 +95,12 @@ sealed partial class Desktop
 
     void PlaySong(Item song)
     {
-        var entry=new Entry(song,null);
-        queue.Items.Add(entry);
+        var entry=queue.Items.Cast<Entry>().FirstOrDefault(e=>e.Song?.Id==song.Id && e.Song.Kind==song.Kind);
+        if(entry==null) {
+            entry=new Entry(song,null);
+            queue.Items.Add(entry);
+        }
+        if(ReferenceEquals(entry,queue.SelectedItem)) {if(active==null) _=Start(entry);return;}
         queue.SelectedItem=entry;
     }
 

@@ -279,19 +279,14 @@ sealed partial class Desktop
                 repeat=(Repeat)(((int)repeat+1)%3);
                 ModesChanged();
             });
-        continuationButton=ModeButton(Label("∞",23,true),"队尾自动续播 · 需要网易云登录",autoplay,()=>{
-            if(!autoplay && api.User==null && !Smoke) {
-                outputReport.Text="请先通过头像登录，再开启自动续播";
-                return;
-            }
-            autoplay=!autoplay;outputReport.Text="";
-            ModesChanged();
-        });
+        continuationButton=ModeButton(Label("∞",23,true),"队尾自动续播",autoplay && api.CanRecommend,ToggleContinuation);
         pairButton=null;
         if(queue.SelectedItem is Entry first && PairNext(first) is {} next)
             pairButton=ModeButton(Label("1s",14,true),"从头交叉播放两首 · 本地同采样率和声道，线上仅限分段 WAV · 共用进度条",pair!=null,
                 ()=>_=PlayPair(first,next));
         upNext.Children.Add(modes);
+        tailHint.Visibility=tailHint.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+        upNext.Children.Add(tailHint);
         displayedUpcoming=Upcoming();
         var headingText=Label($"接下来   ·   {displayedUpcoming.Length}",19,true);
         headingText.Margin=new Thickness(7,0,0,9);
@@ -369,29 +364,39 @@ sealed partial class Desktop
         } catch(Exception) { /* Metadata is optional and never blocks playback. */ }
     }
 
-    void BuildQueueRow(Grid host,int i,Entry entry)
+    void BuildQueueRow(Grid host,int i,Entry entry,bool sidebar=false)
     {
         bool selected=i==queue.SelectedIndex;
-        var line=new Grid{ColumnSpacing=11,Padding=new Thickness(15,7,5,7)};
-        line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(40)});
+        int size=sidebar?48:40;
+        var line=new Grid{ColumnSpacing=11,Padding=new Thickness(sidebar?5:15,7,5,7),
+            BorderBrush=Paint(0x888890,52),BorderThickness=new Thickness(0,0,0,sidebar?1:0)};
+        line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(size)});
         line.ColumnDefinitions.Add(new ColumnDefinition());
         line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,40));
-        else if(entry.Metadata!=null && entry.File is {} localFile) line.Children.Add(LocalArt(localFile,40));
-        else line.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(8),
+        if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,size));
+        else if(entry.Metadata!=null && entry.File is {} localFile) line.Children.Add(LocalArt(localFile,size));
+        else line.Children.Add(new Border{Width=size,Height=size,CornerRadius=new CornerRadius(8),
             Background=Paint(0xffffff,selected?(byte)52:(byte)20),
             Child=selected?Symbol("\uE8D6",18):new TextBlock{Text=$"{i+1:00}",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
-        var text=new StackPanel{Spacing=3};
-        text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,14,true));
+        var text=new StackPanel{Spacing=3,VerticalAlignment=VerticalAlignment.Center};
+        text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,sidebar?15:14,true));
         var by=Label(entry.Song?.Artist??entry.Metadata?.Artist??"本地音乐",12);
         by.Opacity=.65;
         text.Children.Add(by);
         Grid.SetColumn(text,1);
         line.Children.Add(text);
-        var duration=Label((entry.Song!=null && liked?.Contains(entry.Song.Id)==true?"★   ":"")+(entry.Song?.Duration??entry.Metadata?.Duration??""),13);
-        duration.Opacity=.68;
-        Grid.SetColumn(duration,2);
-        line.Children.Add(duration);
+        var trailing=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};
+        if(selected) trailing.Children.Add(QueuePulse(entry));
+        if(entry.Song!=null && liked?.Contains(entry.Song.Id)==true) {
+            var star=Label("★",13);
+            star.Foreground=Paint(0x929298);
+            trailing.Children.Add(star);
+        }
+        var duration=Label(entry.Song?.Duration??entry.Metadata?.Duration??"",13);
+        duration.Opacity=.7;
+        trailing.Children.Add(duration);
+        Grid.SetColumn(trailing,2);
+        line.Children.Add(trailing);
         var action=Bare(line,entry.DisplayName,()=>{
             if(!queue.Items.Contains(entry)) return;
             if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();
@@ -401,7 +406,7 @@ sealed partial class Desktop
         action.CornerRadius=new CornerRadius(12);
         Feedback(action,1.01f,.975f);
         action.Background=Paint(0xffffff,selected?(byte)38:(byte)0);
-        action.Foreground=Paint(0xffffff);
+        if(!sidebar) action.Foreground=Paint(0xffffff);
         host.ColumnDefinitions.Clear();
         host.ColumnDefinitions.Add(new ColumnDefinition());
         host.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(36)});
@@ -416,7 +421,7 @@ sealed partial class Desktop
             if(!queue.Items.Contains(entry)) return;
             if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback(); else queue.SelectedItem=entry;
         });
-        if(!selected) {
+        if(!selected && (!sidebar || Upcoming().Contains(i))) {
             Add("下一首播放",()=>MoveUpcoming(entry,0));
             Add("上移",()=>ChangeQueueRow(entry,-1,false));
             Add("下移",()=>ChangeQueueRow(entry,1,false));
@@ -437,7 +442,10 @@ sealed partial class Desktop
             };
             action.DropCompleted+=(_,_)=>draggedEntry=null;
         }
-        if(!selected) Add("从队列移除",()=>ChangeQueueRow(entry,0,true));
+        Add("从队列移除",()=>{
+            if(ReferenceEquals(entry,queue.SelectedItem)) EditQueue(0,true);
+            else ChangeQueueRow(entry,0,true);
+        });
         var more=Bare(Symbol("\uE712",15),"队列操作 · "+entry.DisplayName,()=>{});
         more.Width=more.Height=28;
         more.Flyout=menu;

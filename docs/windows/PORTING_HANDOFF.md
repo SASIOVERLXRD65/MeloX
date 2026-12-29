@@ -302,3 +302,6 @@ Windows CI https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52504321428 通�
 对照 MeloX/Features/Player/Lyrics/AppleMusic/AppleMusicLyricsView.swift:3491–3508、MeloXDesktop/Features/Player/DesktopLyricLineView.swift:131，歌词点击输入是当前曲时间。原 Transport 直接写入合并进度，A 长 6 秒、交叉 1 秒、B 第 2 秒会回到 A 第 2 秒。Audio/TransitionClock.cs PairTimeline.LyricTarget 做反向映射，B 的早期行最早定位到交接时刻，A 越界行保持在交接前。App/Transport.cs 直接按媒体 ticks 定位，避免 Slider 量化，手动拖动仍使用合并时间。Tests/domain.sh 一万次往返；LyricTapSmoke.cs 在托管安装版用自写 TTML 测合成双曲上下文的点击目标，不代表设备出声。仅独立云分支，不合并或发布。
 
 44a9d626336629222117f024b1042ed4cb0bd316 Windows CI 52507616806 成功。托管安装版实际鼠标点自写 TTML 第三行，日志 lyricMap=ok clickB=2->7s；合成双曲上下文，验证请求映射，未证明设备实际定位。AudioRender endpoints=0。歌词 CompositionTarget.Rendering + Stopwatch，进度条 50 ms 刷新；模拟 60/120/144/165/240 Hz 步进通过，未验真机高刷。已按要求暂停云端，未接管本机、未检查 Skydive 本地成果，未发布。待本机连接后先只读检查工作树、音频端点和显示刷新率，再按 VERIFY_X64.md 实测。窗口及封面真机对照待做。
+
+### 云端第一阶段（7bd9db6 后，隔离分支）
+PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSections.cs、QueueOrder.cs。单击收藏/歌单按当前过滤及排序补齐分页，完成前不替换队列；维持所选及随机顺序，搜索单曲复用或追加。SideQueue.cs 与 Stage.cs 复用 BuildQueueRow 及虚拟化，区分当前、历史和待播。自动续播检查与 Similar 相同的官网会话范围，账号采用/清空后重置提示，未获得播放权限的歌曲仍交由 api.Stream 拒绝。QueueContextSmoke.cs 在安装版执行按钮和模拟账号流程，明确拦截合成条目的外部音频请求，真实媒体路径仍由本地信号单独回归。待 Windows。

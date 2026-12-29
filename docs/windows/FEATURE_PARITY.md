@@ -123,3 +123,5 @@ C19 普通队列增加一次性双曲 WAV 命令，合并时间轴。不支持�
 云端 C19：本地 MF 压缩预解码、许可源 PCM WAV 单窗口读取接入一次性固定交叉。仅回环合成数据，线上压缩、变速、真实出声和智能选点待验。
 
 云端 ac50617 后续：修复双曲 B 歌词点击误跳 A。进度条和锁屏仍为合并时间，点击歌词按当前曲，需设备核对真实定位。
+
+云端第一阶段：歌单、收藏、每日推荐源上下文，侧栏队列与沉浸行复用，官网会话与相似续播。对照 MeloX/Core/Playback/Session/PlayerStore.swift play、playAll、appendAutoplayRecommendationsIfNeeded。

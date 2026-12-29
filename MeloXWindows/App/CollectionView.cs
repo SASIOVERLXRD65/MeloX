@@ -119,7 +119,7 @@ sealed partial class Desktop
         if(!saved && libraryFilter!=null) notice.Text+=" · 排序未保存";
     }
 
-    async Task ShowSongs(int start,bool search=false,bool play=false,bool shuffle=false)
+    async Task ShowSongs(int start,bool search=false,bool play=false,bool shuffle=false,Item? selected=null,int occurrence=-1)
     {
         if(collection is not {} source) return;
         collectionWork?.Cancel();
@@ -143,7 +143,16 @@ sealed partial class Desktop
             }
             if(play) {
                 if(matches.Length==0) {notice.Text="没有匹配的歌曲";return;}
-                ReplaceQueue(matches,shuffle);
+                int index=-1;
+                if(selected!=null) {
+                    index=occurrence>=0 && occurrence<matches.Length && matches[occurrence].Id==selected.Id
+                        ?occurrence:Array.FindIndex(matches,s=>s.Id==selected.Id);
+                    if(index<0) {notice.Text="所选歌曲已不在当前列表，请刷新";return;}
+                }
+                if(work!=collectionWork || source!=collection) return;
+                collectionWork=null;
+                stop.Visibility=Visibility.Collapsed;
+                ReplaceQueue(matches,shuffle,index);
                 notice.Text=$"已将 {matches.Length} 首加入播放队列";
                 return;
             }

@@ -128,6 +128,7 @@ sealed partial class Desktop
 
     void StopTrack()
     {
+        CancelTail();
         CancelPairPreparation();
         selection.Cancel();
         selection.Dispose();
@@ -152,6 +153,10 @@ sealed partial class Desktop
     async Task Start(Entry entry,double position=0,bool direct=false,Pair? prepared=null,MeloX.Audio.OverlapDeck? overlap=null)
     {
         StopTrack();
+        if(Smoke && testingQueue && entry.Song!=null) {
+            currentTrack=entry;
+            return;
+        }
         var token=selection.Token;
         try {
             status.Text="正在加载…";

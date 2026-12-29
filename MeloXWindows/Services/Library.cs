@@ -37,12 +37,14 @@ public sealed partial class Netease
         var cipher=BigInteger.ModPow(message,new BigInteger(pub.Exponent!,true,true),new BigInteger(pub.Modulus!,true,true));
         string key=Convert.ToHexString(cipher.ToByteArray(true,true)).PadLeft(pub.Modulus!.Length*2,'0').ToLowerInvariant();
         var reply=await Request(uri,new(){{"params",data},{"encSecKey",key}},ct);
+        if(Number(reply["code"]) is 301 or 401) webExpired=true;
         Check(reply);
         return reply;
     }
 
     public async Task<Item[]> Similar(long seed,CancellationToken ct)
     {
+        if(!CanRecommend) throw new ServiceError("自动续播需要有效的官网会话");
         var data=await WebCall("v1/discovery/simiSong",new(){["songid"]=seed,["offset"]=0,["limit"]=50},ct);
         return Parse(data["songs"],Kind.Song);
     }

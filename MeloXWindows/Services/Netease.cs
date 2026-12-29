@@ -26,6 +26,9 @@ public sealed partial class Netease : IDisposable
     readonly CookieContainer jar=new();
     readonly HttpClient client;
     public Account? User {get;private set;}
+    volatile bool webExpired;
+    // Similar songs use the web origin, not the playback API subdomain.
+    public bool CanRecommend=>User!=null && !webExpired && jar.GetCookies(new Uri(Site,"weapi/v1/discovery/simiSong"))["MUSIC_U"] is {Expired:false,Value.Length:>0};
     public bool MusicSessionAvailable=>User!=null && jar.GetCookies(Api)["MUSIC_U"] is {Expired:false};
     public static readonly string[] Levels=["standard","exhigh","lossless","hires","jyeffect","sky","jymaster"];
 
@@ -45,6 +48,8 @@ public sealed partial class Netease : IDisposable
         if(fields!=null) request.Content=new FormUrlEncodedContent(fields);
         using var response=await client.SendAsync(request,ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        if(uri.Host==Site.Host && User!=null && uri.AbsolutePath.StartsWith("/weapi/") &&
+           response.StatusCode==HttpStatusCode.Unauthorized) webExpired=true;
         if(uri.Host==Site.Host && (int)response.StatusCode is >=300 and <500) {
             if(response.StatusCode==HttpStatusCode.TooManyRequests)
                 throw new ServiceError("网易云限制了请求频率，请稍后重试");
@@ -183,6 +188,7 @@ public sealed partial class Netease : IDisposable
         if(root["profile"]?["avatarUrl"]?.ToString() is {Length:>0} address) {
             try { avatar=CheckedCover(address).AbsoluteUri; } catch(ServiceError) {}
         }
+        webExpired=false;
         User=new(id,root["profile"]?["nickname"]?.ToString()??"网易云账号",avatar);
     }
 

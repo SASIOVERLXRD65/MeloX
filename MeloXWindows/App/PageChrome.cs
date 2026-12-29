@@ -111,7 +111,7 @@ sealed partial class Desktop
         Option("最早收藏优先",async ()=>await OrderFavorites(true));
         menu.Items.Add(new MenuFlyoutSeparator());
         Option("我的歌单",()=>MyLists());
-        Option("播放队列",()=>{Page(false);Reveal(queue);});
+        Option("播放队列",()=>{Page(false);Reveal(sideQueue);});
 
         title.Flyout=menu;
         field.HorizontalAlignment=HorizontalAlignment.Stretch;

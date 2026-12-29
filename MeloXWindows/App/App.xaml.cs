@@ -135,8 +135,8 @@ sealed partial class Desktop : Window
             Drag();
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
-                if (lights.Children.Count != 3 || queue.ActualWidth <= 0) {
-                    File.WriteAllText("smoke.error",$"lights={lights.Children.Count}, queue={queue.ActualWidth}");
+                if (lights.Children.Count != 3 || sideQueue.ActualWidth <= 0) {
+                    File.WriteAllText("smoke.error",$"lights={lights.Children.Count}, queue={sideQueue.ActualWidth}");
                     Environment.Exit(3);
                 }
                 await SmokeCheck();

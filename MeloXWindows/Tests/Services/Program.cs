@@ -97,7 +97,7 @@ foreach(var domain in new[]{"music.163.com",".music.163.com",".163.com"}) {
     using var client=new Netease(c=>new LoginFixture(jar=c,"",false,7));
     await client.ConfirmWeb("fixture",null,default,domain);
     bool shared=jar.GetCookies(new Uri("https://interface.music.163.com/"))["MUSIC_U"]!=null;
-    if(shared!=client.MusicSessionAvailable || shared!=domain.StartsWith('.') || jar.GetCookies(new Uri("https://other.163.com/")).Count!=0) throw new Exception("Session scope");
+    if(!client.CanRecommend || shared!=client.MusicSessionAvailable || shared!=domain.StartsWith('.') || jar.GetCookies(new Uri("https://other.163.com/")).Count!=0) throw new Exception("Session scope");
 }
 Console.WriteLine("Stream grant, rejection, trial, timeout and music domain scope passed");
 var selected=JsonNode.Parse("""{"data":[{"id":7,"level":"standard","br":128000}]}""");

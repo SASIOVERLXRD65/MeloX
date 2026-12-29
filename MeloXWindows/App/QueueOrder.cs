@@ -16,6 +16,7 @@ sealed partial class Desktop
     Preferences preferences=new();
     Repeat repeat;
     bool autoplay;
+    bool testingQueue;
     List<Entry>? shuffled;
     readonly Queue<string> starts=new();
     MediaPlaybackItem? recorded;
@@ -83,6 +84,7 @@ sealed partial class Desktop
     void ModesChanged()
     {
         ValidatePair();
+        RefreshSideQueue();
         if(full && immersiveQueue) DrawQueue();
         SaveState();
     }
@@ -91,6 +93,7 @@ sealed partial class Desktop
     {
         if(stopped || queue.Items.Count==0) return;
         CancelPairPreparation();
+        if(!ended) collectionWork?.Cancel();
         int index=queue.SelectedIndex;
         if(ended && repeat==Repeat.One && queue.SelectedItem is Entry one) {
             await Start(one);
@@ -104,23 +107,73 @@ sealed partial class Desktop
             else if(queue.SelectedItem is Entry same) await Start(same);
             return;
         }
-        if(delta<=0 || !autoplay || Smoke || api.User==null ||
+        if(delta<=0 || !autoplay || (Smoke && !testingQueue) ||
            queue.SelectedItem is not Entry {Song:{Kind:Kind.Song} song,File:null} seed) return;
-        var token=selection.Token;
+        if(!api.CanRecommend) {SetTailMessage(SessionHint());return;}
         var service=api;
         if(loadingTail==seed) return;
+        CancelTail();
+        using var work=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(selection.Token);
+        tailWork=work;
+        var token=work.Token;
         loadingTail=seed;
+        SetTailMessage("正在查找相似歌曲…");
         try {
             var candidates=await service.Similar(song.Id,token);
-            if(token.IsCancellationRequested || service!=api || !autoplay || queue.SelectedItem!=seed || Upcoming().Length!=0) return;
+            if(token.IsCancellationRequested || service!=api || !autoplay || queue.SelectedItem!=seed ||
+               repeat!=Repeat.Off || Upcoming().Length!=0 || !service.CanRecommend) return;
             var additions=Netease.NewRecommendations(candidates,queue.Items.Cast<Entry>().Select(e=>e.Song?.Id??0));
+            if(additions.Length==0) {SetTailMessage("没有新的相似歌曲");return;}
             foreach(var candidate in additions) queue.Items.Add(new Entry(candidate,null));
-            if(additions.Length!=0) Advance(1);
-            else status.Text="没有新的相似歌曲";
-        } catch(Exception) {if(!token.IsCancellationRequested && service==api) status.Text="自动续播暂不可用";}
-        finally {if(loadingTail==seed) loadingTail=null;}
+            SetTailMessage("");
+            Advance(1);
+            SaveState();
+        } catch(Exception) {
+            if(!token.IsCancellationRequested && service==api)
+                SetTailMessage(service.CanRecommend?"自动续播暂不可用，点下一首重试":SessionHint());
+        } finally {
+            if(tailWork==work) {
+                tailWork=null;
+                loadingTail=null;
+                if(tailHint.Text=="正在查找相似歌曲…") SetTailMessage("");
+            }
+        }
     }
+
     Entry? loadingTail;
+    System.Threading.CancellationTokenSource? tailWork;
+    readonly TextBlock tailHint=Label("",12);
+    string SessionHint()=>api.User==null?"请登录网易云后使用自动续播":"官网会话已失效，请重新登录";
+    void CancelTail()
+    {
+        tailWork?.Cancel();
+        tailWork=null;
+        loadingTail=null;
+        tailHint.Text="";
+        tailHint.Visibility=Visibility.Collapsed;
+    }
+    void SetTailMessage(string text)
+    {
+        tailHint.Text=text;
+        tailHint.Visibility=text.Length==0?Visibility.Collapsed:Visibility.Visible;
+        if(full && immersiveQueue) DrawQueue();
+    }
+    void AccountChanged()
+    {
+        CancelTail();
+        if(full && immersiveQueue) DrawQueue();
+    }
+    void ToggleContinuation()
+    {
+        CancelTail();
+        if(!api.CanRecommend) {
+            autoplay=false;
+            SetTailMessage(SessionHint());
+            return;
+        }
+        autoplay=!autoplay;
+        ModesChanged();
+    }
 
     async void ShuffleOptions()
     {
