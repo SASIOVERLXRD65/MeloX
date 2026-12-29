@@ -68,6 +68,7 @@ struct NowPlayingSongActions: View {
                 ? L10n.string("ui.common.unfavorite")
                 : L10n.string("ui.common.favorite")
         )
+        .accessibilityIdentifier("now-playing-favorite")
     }
     private var songMenu: some View {
         Menu {
@@ -131,17 +132,22 @@ struct NowPlayingSongActions: View {
                             systemImage: "plus.circle"
                         )
                     }
-                    Button {
-                        library.toggle(song: song)
-                    } label: {
-                        Label(
-                            library.contains(song: song)
-                                ? L10n.string("ui.common.unfavorite")
-                                : L10n.string("ui.common.favorite"),
-                            systemImage: library.contains(song: song)
-                                ? "star.fill"
-                                : "star"
-                        )
+                    // Compact contexts without a direct favorite retain a way to favorite.
+                    // Full Now Playing headers use the visible star instead.
+                    if !showsFavoriteButton {
+                        Button {
+                            library.toggle(song: song)
+                        } label: {
+                            Label(
+                                library.contains(song: song)
+                                    ? L10n.string("ui.common.unfavorite")
+                                    : L10n.string("ui.common.favorite"),
+                                systemImage: library.contains(song: song)
+                                    ? "star.fill"
+                                    : "star"
+                            )
+                        }
+                        .accessibilityIdentifier("now-playing-menu-favorite")
                     }
                     Menu {
                         NeteaseShareMenuContent(resource: .song(song))
