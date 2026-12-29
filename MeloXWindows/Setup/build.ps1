@@ -1,4 +1,4 @@
-param([string]$Label="C14-preview-x64",[switch]$IncludeUpgradeFixture)
+param([string]$Label="C15-preview-x64",[switch]$IncludeUpgradeFixture)
 $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {
@@ -9,6 +9,7 @@ try {
     if($LASTEXITCODE) { throw "MeloDSP build failed" }
     clang++ -std=c++20 -O2 -shared ../Audio/LocalReader.cpp -o ../out/MeloReader.dll -lmfplat -lmfreadwrite -lmfuuid -lole32 -luuid
     if($LASTEXITCODE) { throw "Media Foundation reader build failed" }
+    foreach($notice in "NeteaseAPI-LICENSE.txt","NeteaseAudioFingerprint-NOTICE.txt") { if(!(Test-Path "../out/AudioFingerprint/$notice")) { throw "Missing fingerprint notice" } }
     foreach($ext in 'mp3','m4a','flac') { if(!(Test-Path "../out/Codecs/tone.$ext")) {throw "Missing diagnostic tone $ext"} }
     dotnet build Setup.csproj -c Release -p:Removal=true -p:BuildLabel=Maintenance
     if($LASTEXITCODE) { throw "Remove build failed" }

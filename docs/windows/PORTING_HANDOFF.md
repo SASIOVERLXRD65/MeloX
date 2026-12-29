@@ -232,3 +232,6 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 
 ### C14 已发布 windows-c14-test-20261229-23fc60e
 源 23fc60e3952026d4b6c487b78d89df4320d8c47a，CI 52425515420，转存 52426176781，公开 EXE SHA256 d79d4e2085168740d9b1184a5c286b181c43b8a0f40b14a41f340f52610366b4。安装版 C13 升级、页面操作和卸载通过。公开歌单 12，截图时 5 个封面解码；其他新页为合成或访客状态。AudioRender=0，本机合成 HTTP MP3 打开 2.10 秒，active=False、pauseObserved=False。真人登录、私信/云盘、授权播放、声音及高刷保持待验。
+
+### C15 识曲与歌词（C14 后）
+对照 MeloXDesktop/Features/SongRecognition/{NeteaseAudioFingerprintGenerator,SongRecognitionAudioRecorder}.swift 与 MeloX/Core/Networking/NeteaseAPI.swift。右上波形进入 App/Recognition.cs，每次确认之后才启动麦克风，约 6 秒 8 kHz 16 bit 单声道，内存 WAV 转 float。App/Fingerprint.cs 使用独立 InPrivate WebView2 加载本地 MIT 指纹运行时，CSP 限制联网，离页取消，Services/Match.cs 仅将指纹和参数交网易云，不带用户会话、不跟随跳转。未接入系统录音或连续模式。音效仍在侧栏。对照 Features/Player/DesktopSynchronizedLyricText.swift，长音按实际音节全程渐亮，修复减少动画时迷你歌词停止更新。合成扫频指纹本地 JS、候选解析、空与错误、Windows 类型检查、歌词时钟及 DSP 本地测试通过。安装版测试仅调用入口与离线指纹，不开麦、不提交指纹，真机麦克风、实际匹配和高刷待验。

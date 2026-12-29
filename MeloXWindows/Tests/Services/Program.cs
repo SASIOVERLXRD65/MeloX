@@ -1,6 +1,9 @@
 using MeloX.Services;
 using System.Text.Json.Nodes;
 
+var candidates=Netease.Candidates(JsonNode.Parse("""{"code":200,"data":{"result":[{"song":{"id":6,"name":"合成"}},{"song":{"id":6,"name":"合成"}},{}]}}""")!);
+if(candidates.Length!=1 || candidates[0].Id!=6 || Netease.Candidates(JsonNode.Parse("""{"code":200,"data":{}}""")!).Length!=0) throw new Exception("Candidates");
+try {await Netease.Match("",6,default);throw new Exception("Invalid fingerprint accepted");} catch(ServiceError) {}
 var mail=Netease.ParseMail(JsonNode.Parse("""{"msgs":[{"fromUser":{"userId":1},"toUser":{"userId":5,"nickname":"合成"},"lastMsg":{"msg":"练习"},"newMsgCount":2}]}""")!,1,false).Single();
 if(mail.Peer!=5 || !mail.Mine || mail.Body!="练习" || mail.Unread!=2) throw new Exception("Conversation");
 var history=Netease.ParseMail(JsonNode.Parse("""{"msgs":[{"fromUser":{"userId":5},"msg":"{\"msg\":\"合成消息\"}","time":6},{"fromUser":{"userId":5},"msg":"{"}]}""")!,1,true);

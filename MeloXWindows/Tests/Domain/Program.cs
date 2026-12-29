@@ -9,6 +9,9 @@ if(OperatingSystem.IsWindows() && Array.Exists(args,x=>x=="--codecs")) {
         using var exclusive=File.Open(CodecProbe.Fixture(ext),FileMode.Open,FileAccess.Read,FileShare.None);
     }
 }
+var sustained=new Word(3,2,"风");
+foreach(var (clock,opacity) in new[]{(2d,.64),(3d,.64),(4d,.88),(5d,1d),(3.5,.82)})
+    if(Math.Abs(Motion.Opacity(sustained,clock)-opacity)>1e-6) throw new Exception("Sustained lyric opacity");
 GlassChecks.Run();
 DeckChecks.Run();
 Word[] spaced=[new(1,.2,"晨"),new(2,.5,"光")];

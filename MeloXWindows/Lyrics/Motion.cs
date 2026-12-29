@@ -4,6 +4,14 @@ namespace MeloX.Lyrics;
 
 public static class Motion
 {
+    // DesktopSynchronizedLyricText.opacity(for:at:), measured on the media clock.
+    public static double Opacity(Word word,double seconds)
+    {
+        if(seconds>=word.Start+word.Duration) return 1;
+        if(seconds<=word.Start) return .64;
+        return .76+.24*Math.Clamp((seconds-word.Start)/Math.Max(.01,word.Duration),0,1);
+    }
+
     // Gaps retain completed words but have no pulse. Recompute on backwards seeks.
     public static (int sung,int active) Progress(Word[] words,double time)
     {

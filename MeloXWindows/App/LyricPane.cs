@@ -26,7 +26,7 @@ sealed partial class LyricPane
     public bool Contrast;
     public double Offset;
     public string Focus { get; private set; }="";
-    readonly SolidColorBrush pendingInk=new(Windows.UI.Color.FromArgb(148,255,255,255));
+    readonly SolidColorBrush pendingInk=new(Windows.UI.Color.FromArgb(163,255,255,255));
     int lit=-1,sung=-2;
     readonly SolidColorBrush syllableInk=new(Microsoft.UI.Colors.White);
     double lastTime=double.NaN;
@@ -165,8 +165,9 @@ sealed partial class LyricPane
         }
         if(stageFont>0 && !Contrast && lit>=0) {
             var part=segments[lit];
-            double ramp=Reduced?1:Math.Clamp((seconds-part.Start)/Math.Clamp(part.Duration*.40,.025,.12),0,1);
-            syllableInk.Color=Windows.UI.Color.FromArgb((byte)(148+107*ramp),255,255,255);
+            double opacity=Reduced?1:Motion.Opacity(part,seconds);
+            byte alpha=(byte)Math.Round(255*opacity);
+            if(syllableInk.Color.A!=alpha) syllableInk.Color=Windows.UI.Color.FromArgb(alpha,255,255,255);
             if(words[lit].Foreground!=syllableInk) words[lit].Foreground=syllableInk;
         }
         var target=(StackPanel)View.Items[active];

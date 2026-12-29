@@ -338,6 +338,36 @@ sealed partial class Desktop
             captures+=await Snapshot("charts");
             await Messages();
             captures+=await Snapshot("messages-guest");
+            ShowHome();
+            await Task.Delay(400);
+            var wavePeer=Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(recognitionButton);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)wavePeer).Invoke();
+            await Task.Delay(200);
+            if(!notice.Text.Contains("听歌识曲") || actions.Children.Count!=2) throw new Exception("Recognition entry");
+            captures+=await Snapshot("recognition");
+            using(var sample=new MemoryStream()) {
+                using var writer=new BinaryWriter(sample,System.Text.Encoding.UTF8,true);
+                writer.Write("RIFF"u8);
+                writer.Write(96036);
+                writer.Write("WAVEfmt "u8);
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(8000);
+                writer.Write(16000);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write("data"u8);
+                writer.Write(96000);
+                for(int i=0;i<48000;i++) writer.Write((short)(9800*Math.Sin(i*(double)i*.00002)));
+                writer.Flush();
+                sample.Position=0;
+                var signal=ReadSample(sample);
+                if(signal.Length!=48000) throw new Exception("Recognition sample count");
+                var fingerprint=await Fingerprint(signal,browse.Token);
+                if(Convert.FromBase64String(fingerprint).Length<16) throw new Exception("Fingerprint empty");
+                captures+=" offline-fingerprint=ok";
+            }
             DiscoverPage("推荐",recommendations);
             await Task.Delay(400);
             captures+=await Snapshot("discovery");

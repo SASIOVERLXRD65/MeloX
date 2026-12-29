@@ -10,6 +10,7 @@ sealed partial class Desktop
 {
     readonly Image avatarSource=new();
     Button homeAvatar=null!;
+    Button recognitionButton=null!;
 
     void RefreshAvatar()
     {
@@ -44,6 +45,7 @@ sealed partial class Desktop
             var symbol=Symbol(icon,17);
             symbol.Foreground=Paint(profile?0xffffffu:0xff4154u);
             var b=Bare(symbol,name,action);
+            if(title==greeting && name=="听歌识曲") recognitionButton=b;
             b.HorizontalContentAlignment=HorizontalAlignment.Center;
             b.VerticalContentAlignment=VerticalAlignment.Center;
             b.Width=b.Height=32;
@@ -65,7 +67,7 @@ sealed partial class Desktop
             tools.Children.Add(b);
         }
         Tool("\uE8BD","私信",async ()=>await Messages());
-        Tool("\uE9D9","本地音效",()=>SoundDialog());
+        Tool("\uE9D9","听歌识曲",Recognition);
         Tool("\uE77B","登录或查看网易云账号",()=>{},true);
         var pill=new Border{Child=tools,Padding=new Thickness(5,4,5,4),CornerRadius=new CornerRadius(24),
             VerticalAlignment=VerticalAlignment.Center,Background=Paint(0x85858a,47),

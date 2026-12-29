@@ -136,10 +136,10 @@ sealed partial class Desktop
                 miniPlay.Pause=playing;
             }
         }
-        if(active==null || !lyrics.HasText || reduced) return;
+        if(active==null || !lyrics.HasText) return;
         if(full && immersiveQueue) return;
         if(!mini && lyrics.View.Visibility==Visibility.Collapsed) return;
-        if(player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing)
+        if((!reduced || mini || full) && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing)
             lyrics.Update(player.PlaybackSession.Position.TotalSeconds);
         if(mini && miniLine.Text!=lyrics.Focus) miniLine.Text=lyrics.Focus;
     }
