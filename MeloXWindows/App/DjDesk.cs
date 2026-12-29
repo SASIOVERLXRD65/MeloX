@@ -14,10 +14,43 @@ sealed partial class Desktop
     readonly Canvas djWaves=new(){Height=78,Background=Paint(0x090b11)};
     Entry? djA,djB;
     DjResult? djData;
-    const uint Coral=0xff617c,Ice=0x59d6eb;
+    const uint Coral=0xff617c,Ice=0xb59afa;
+    readonly Viewbox djCover=new(){Width=150,Height=150};
+    readonly Slider djVolume=new(){Minimum=0,Maximum=1,StepFrequency=.01,Opacity=0};
+    Entry? centerEntry;
+    bool djOpen;
+    readonly TextBlock djError=DeskText("",12,0xff9fac);
+    Grid normalQueueHost=null!;
+    readonly Border studio=new(){Background=Wash(0x19121c,0x08090e,0x131022),RequestedTheme=ElementTheme.Dark};
+    void ExitDj()
+    {
+        if(!djOpen) return;
+        djOpen=false;
+        studio.Child=null;
+        root.Children.Remove(studio);
+        normalQueueHost.Children.Insert(1,sideQueue);
+        djPanel.Visibility=Visibility.Collapsed;
+        queueHeading.Visibility=body.Visibility=bar.Visibility=transport.View.Visibility=Visibility.Visible;
+        LayoutPlayer();
+        Highlight("播放队列");
+        Drag();
+        RefreshSideQueue(true);
+    }
     void OpenDj()
     {
+        if(djOpen) return;
         Page(false);
+        djOpen=true;
+        djVolume.Value=transport.Volume;
+        djQuiet=QuietMotion();
+        normalQueueHost=(Grid)sideQueue.Parent;
+        normalQueueHost.Children.Remove(sideQueue);
+        studio.Child=sideQueue;
+        Grid.SetRowSpan(studio,3);
+        Canvas.SetZIndex(studio,12);
+        root.Children.Add(studio);
+        input.ClearRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption);
+        body.Visibility=transport.View.Visibility=bar.Visibility=Visibility.Collapsed;
         searchBar.Visibility=queueHeading.Visibility=Visibility.Collapsed;
         djPanel.Visibility=Visibility.Visible;
         RenderDj();
@@ -34,78 +67,109 @@ sealed partial class Desktop
     }
     void SetupDj()
     {
-        djPanel.Background=Wash(0x211c2c,0x111823);
+        djPanel.Background=Paint(0x000000,0);
+        djPanel.Padding=new Thickness(0);
         var stack=new StackPanel{Spacing=10};
         djPanel.Child=stack;
-        var bar=new Grid();
-        bar.ColumnDefinitions.Add(new ColumnDefinition());
-        bar.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        bar.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        bar.ColumnSpacing=10;
-        bar.Children.Add(DeskText("DJ 工作台",22,0xffffff,true));
-        djSwitch=Bare("开启自动 DJ","切换自动 DJ",ToggleDj);
-        var back=Bare("返回队列","返回播放队列",()=>{Page(false);Highlight("播放队列");});
-        int column=1;
-        foreach(var button in new[]{back,djSwitch}){
-            button.Padding=new Thickness(14,6,14,6);
-            button.Foreground=Paint(0xffffff);
-            button.Background=button==back?Paint(0xffffff,25):Paint(0xd51948);
-            button.CornerRadius=new(18);
-            Grid.SetColumn(button,column++);bar.Children.Add(button);
+        var header=new Grid{ColumnSpacing=14};
+        header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        Button Pill(string text,Action run){
+            var b=Bare(text,text,run);
+            b.Padding=new Thickness(14,6,14,6);
+            b.Foreground=Paint(0xffffff);
+            b.Background=Paint(0xffffff,22);
+            b.CornerRadius=new(18);
+            return b;
         }
-        stack.Children.Add(bar);
-        djCards.ColumnDefinitions.Add(new ColumnDefinition());
-        djCards.ColumnDefinitions.Add(new ColumnDefinition());
-        stack.Children.Add(djCards);
-        stack.Children.Add(new Border{Child=djWaves,CornerRadius=new(9)});
+        var back=Pill("‹   返回    Esc",ExitDj);
+        header.Children.Add(back);
+        var brand=DeskText("MeloX    /    DJ 工作台",18,0xffffff,true);
+        brand.TextAlignment=TextAlignment.Center;
+        Grid.SetColumn(brand,1);header.Children.Add(brand);
+        var library=Pill("本地音乐",()=>{ExitDj();Highlight("本地音乐");_=LocalMusic();});
+        Grid.SetColumn(library,2);header.Children.Add(library);
+        stack.Children.Add(header);
+        stack.Children.Add(new Border{Child=djWaves,CornerRadius=new(10)});
         djWaves.SizeChanged+=(_,_)=>PlotDj();
-        djInfo.Foreground=Paint(0xf5f3fc);
-        djInfo.TextWrapping=TextWrapping.Wrap;
-        stack.Children.Add(djInfo);
-        var note=DeskText("本地双曲一组   /   原速   /   调性与小节未知",12,0xb7b7c7);
-        stack.Children.Add(note);
-        sideQueue.SizeChanged+=(_,_)=>{
-            bool small=sideQueue.ActualHeight<505;
-            djWaves.Height=small?42:78;
+        djCards.ColumnDefinitions.Add(new ColumnDefinition());
+        djCards.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        djCards.ColumnDefinitions.Add(new ColumnDefinition());
+        BuildDeck(0,Coral);BuildDeck(1,Ice);
+        var mix=new StackPanel{Spacing=12,VerticalAlignment=VerticalAlignment.Center,MaxWidth=300};
+        Grid.SetColumn(mix,1);djCards.Children.Add(mix);
+        djSwitch=Pill("开启自动 DJ",ToggleDj);
+        djSwitch.Background=Wash(0xc51f45,0x91376f);
+        djSwitch.HorizontalAlignment=HorizontalAlignment.Center;
+        mix.Children.Add(djCover);
+        var options=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10,HorizontalAlignment=HorizontalAlignment.Center};
+        options.Children.Add(djClock);options.Children.Add(djSwitch);
+        djInfo.Foreground=Paint(0xf1edf6);djInfo.FontSize=14;
+        djInfo.TextWrapping=TextWrapping.Wrap;djInfo.TextAlignment=TextAlignment.Center;
+
+        djError.TextAlignment=TextAlignment.Center;
+        djError.TextWrapping=TextWrapping.Wrap;
+        djError.MaxLines=2;
+        djError.Visibility=Visibility.Collapsed;
+
+        djClock.TextAlignment=TextAlignment.Center;
+        djClock.FontSize=15;
+        var controls=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,Orientation=Orientation.Horizontal,Spacing=10};
+        controls.Children.Add(StageButton(new TransportMark(-1,21).View,"上一首",()=>Next(-1),40));
+        controls.Children.Add(StageButton(djPlay.View,"播放或暂停",TogglePlayback,50));
+        controls.Children.Add(StageButton(new TransportMark(1,21).View,"下一首",()=>Next(1),40));
+        mix.Children.Add(controls);
+        mix.Children.Add(options);
+        mix.Children.Add(djInfo);
+        mix.Children.Add(djError);
+        var sound=new Grid{ColumnSpacing=12,MaxWidth=215};
+        sound.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        sound.ColumnDefinitions.Add(new ColumnDefinition());
+        sound.Children.Add(Symbol("\uE767",14));
+        var meter=Meter(djVolume,new Border(),"DJ 音量",4);
+        Grid.SetColumn(meter,1);sound.Children.Add(meter);
+        djVolume.ValueChanged+=(_,_)=>{if(djOpen) transport.Volume=djVolume.Value;};
+        mix.Children.Add(sound);
+        var note=DeskText("两首一组 · 原速 · 调性与小节未知",12,0xada7bc);
+        note.TextAlignment=TextAlignment.Center;
+        mix.Children.Add(note);
+        stack.Children.Add(djCards);
+        stack.Children.Add(DeskText("播放队列",16,0xe6e2ee,true));
+        studio.SizeChanged+=(_,_)=>{
+            bool small=studio.ActualHeight<665;
+            double pad=Math.Clamp(studio.ActualWidth*.05,12,95);
+            studio.Padding=new Thickness(pad,small?10:20,pad,8);
+            djWaves.Height=small?46:Math.Clamp(studio.ActualHeight*.11,60,110);
+            double size=Math.Clamp(Math.Min(studio.ActualWidth*.272,studio.ActualHeight*.36),96,410);
+            foreach(var v in turntables) v.Width=v.Height=size;
+            djCover.Width=djCover.Height=Math.Clamp(Math.Min(size*.74,studio.ActualHeight*.23),88,240);
+            stack.Spacing=small?5:10;mix.Spacing=small?3:6;
             note.Visibility=small?Visibility.Collapsed:Visibility.Visible;
-            stack.Spacing=small?5:10;
-            RenderDj();
+
         };
     }
 
     void RenderDj()
     {
         if(djPanel.Visibility!=Visibility.Visible) return;
-        djCards.Children.Clear();
+
         var selected=queue.SelectedItem as Entry;
+        if(centerEntry!=selected || djCover.Child==null){
+            centerEntry=selected;
+            Border cover=selected?.File is {} file?LocalArt(file,320):new Border{Width=320,Height=320,
+                Background=Wash(0x492d46,0x191625),Child=selected?.Song is {Cover:not null} song?CoverImage(song,640):Symbol("\uE8D6",54)};
+            cover.CornerRadius=new(28);
+            djCover.Child=cover;
+        }
         bool same=djA!=null && (selected==djA || (selected==djB && pair is {Dj:true}));
         var a=same?djA:selected;
         var b=same?djB:null;
         if(!same && a!=null && repeat!=Repeat.One && Upcoming() is [var index,..] && index<queue.Items.Count)
             b=queue.Items[index] as Entry;
         var data=same?djData:null;
-        void Card(Entry? entry,DjGrid? grid,int column,uint accent){
-            bool narrow=sideQueue.ActualWidth<630 || sideQueue.ActualHeight<505;
-            int size=narrow?40:66;
-            var box=new Grid{Padding=new Thickness(narrow?8:12),Background=Paint(accent,21),CornerRadius=new(12),ColumnSpacing=10};
-            box.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            box.ColumnDefinitions.Add(new ColumnDefinition());
-            if(entry?.File is {} local) box.Children.Add(LocalArt(local,size));
-            else if(entry?.Song is {Cover:not null} song) box.Children.Add(Thumb(song,size));
-            var lines=new StackPanel{Spacing=2};
-            var name=column==0?"A":"B";
-            var state=entry==null?"待选曲":entry==selected?"已选":column==0?"已交接":"待混";
-            lines.Children.Add(DeskText($"DECK  {name}    /    {state}",11,accent,true));
-            lines.Children.Add(DeskText(entry?.Song?.Name??entry?.DisplayName??"从队列选择曲目",narrow?14:16,0xffffff,true));
-            string artist=entry?.Metadata?.Artist??entry?.Song?.Artist??"";
-            if(artist.Length>0) lines.Children.Add(DeskText(artist,12,0xc0c1cc));
-            string text=grid!=null?PulseLabel(grid):entry==null?"—":entry.File==null?"在线 · 不分析":
-                !djEnabled?"未分析":same&&djPending?"分析中…":same?"不可用":"等待选曲";
-            lines.Children.Add(DeskText(text,12,accent,true));
-            Grid.SetColumn(lines,1);box.Children.Add(lines);
-            Grid.SetColumn(box,column);djCards.Children.Add(box);
-        }
-        Card(a,data?.A,0,Coral);Card(b,data?.B,1,Ice);
+        leftSlot=a;rightSlot=b;
+        FillDeck(0,a,data?.A,same);FillDeck(1,b,data?.B,same);
         PlotDj();
     }
     void PlotDj()

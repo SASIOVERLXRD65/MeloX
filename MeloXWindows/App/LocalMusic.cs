@@ -73,12 +73,12 @@ sealed partial class Desktop
                     using var embedded=await Embedded(file);
                     if(job.IsCancellationRequested) return;
                     if(embedded!=null) {
-                        var art=new BitmapImage{DecodePixelWidth=144};
+                        var art=new BitmapImage{DecodePixelWidth=Math.Clamp(side*2,144,768)};
                         await art.SetSourceAsync(embedded);
                         if(!job.IsCancellationRequested) image.Source=art;
                         return;
                     }
-                    using var thumb=await file.GetThumbnailAsync(ThumbnailMode.MusicView,144,ThumbnailOptions.UseCurrentScale);
+                    using var thumb=await file.GetThumbnailAsync(ThumbnailMode.MusicView,(uint)Math.Clamp(side*2,144,768),ThumbnailOptions.UseCurrentScale);
                     if(thumb?.Type!=ThumbnailType.Image || job.IsCancellationRequested) return;
                     var bmp=new BitmapImage{DecodePixelWidth=144};
                     await bmp.SetSourceAsync(thumb);
@@ -133,6 +133,7 @@ sealed partial class Desktop
         sort.Width=60;
         all=ActionButton("播放全部",(_,_)=>{
             if(matches.Length==0) return;
+            if(djEnabled){StartSet(0);return;}
             editing=true;
             try {
                 queue.Items.Clear();
@@ -149,6 +150,12 @@ sealed partial class Desktop
         }
         files.Background=Paint(0xd00b19);
         files.Foreground=Paint(0xffffff);
+        void StartSet(int index){
+            if(index<0 || index>=matches.Length) return;
+            ReplaceEntries(matches.Select(t=>t.Entry()).ToArray(),false,index);
+            OpenDj();
+            Highlight("DJ 模式");
+        }
         void Sort(int mode) {localSort=mode;page=0;Render();}
         void Render() {
             if(ct.IsCancellationRequested || loading) return;
@@ -169,7 +176,10 @@ sealed partial class Desktop
                 $"{matches.Length} 首歌曲"+(matches.Length>100?$"   ·   第 {page+1} 页":""))+(skipped>0?$"   ·   {skipped} 个文件无法读取":"");
             results.Items.Clear();
             foreach(var track in matches.Skip(page*100).Take(100)) {
-                void Play() {queue.Items.Add(track.Entry());queue.SelectedIndex=queue.Items.Count-1;}
+                void Play() {
+                    if(djEnabled){StartSet(Array.IndexOf(matches,track));return;}
+                    queue.Items.Add(track.Entry());queue.SelectedIndex=queue.Items.Count-1;
+                }
                 void Remove() {localTracks.Remove(track.File.Path);Render();SaveLocal();}
                 var menu=Dots("歌曲选项",("加入播放队列",()=>queue.Items.Add(track.Entry())),("从曲库移除（保留文件）",Remove));
                 results.Items.Add(MusicRow(LocalArt(track.File,54),track.Name,track.Artist+"   ·   "+track.Album,track.Duration,Play,menu));

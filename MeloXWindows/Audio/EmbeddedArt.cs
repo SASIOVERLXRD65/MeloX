@@ -19,6 +19,25 @@ public static class EmbeddedArt
         if(!file.CanSeek || file.Length<10) return null;
         Span<byte> h=stackalloc byte[10];
         file.ReadExactly(h);
+        if(h[..4].SequenceEqual("RIFF"u8) && file.Length>=12) {
+            long end=Math.Min(file.Length,8L+BinaryPrimitives.ReadUInt32LittleEndian(h[4..]));
+            file.Position=8;
+            file.ReadExactly(h[..4]);
+            if(!h[..4].SequenceEqual("WAVE"u8)) return null;
+            for(int i=0;i<1024 && file.Position+8<=end;i++){
+                file.ReadExactly(h[..8]);
+                uint length=BinaryPrimitives.ReadUInt32LittleEndian(h[4..]);
+                if(file.Position+length>end) return null;
+                if((h[..4].SequenceEqual("id3 "u8) || h[..4].SequenceEqual("ID3 "u8)) && length is >=10 and <=Max){
+                    var tag=new byte[length];file.ReadExactly(tag);
+                    if(!tag.AsSpan(0,3).SequenceEqual("ID3"u8)) return null;
+                    using var block=new MemoryStream(tag,false);
+                    return Read(block);
+                }
+                file.Position+=length+(length&1);
+            }
+            return null;
+        }
         if(h[..3].SequenceEqual("ID3"u8) && h[3] is 3 or 4) {
             int version=h[3];
             long end=Math.Min(file.Length,10L+Sync(h[6..]));

@@ -316,3 +316,6 @@ PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSect
 ### dev/windows-dj · 从 ac23222 分叉，未发布
 98589e0 及后续：侧栏 DJ 模式 → 开启自动 DJ → 点本地队列起始曲。App/DjDesk.cs 双 Deck + 实际交叠区 PCM 峰值及实测拍线，返回队列保留开关，本次进程有效。App/DjMode.cs 复用 QueuePair、WaveDeck.PrepareLocal、OverlapDeck、PairTimeline。每两首一组，组间普通播放。Audio/DjGrid.cs 对首尾最多 24 秒检测瞬态并拟合 65–185 BPM，分数是网格覆盖而非概率。缓存 96 条路径、长度、修改时间及方向，20 秒超时。等速或半双倍关系下预计漂移不超过 20 ms 才对齐，末段约四拍；其余同格式回退 1 秒，解码失败、不同采样率/声道、单曲循环、线上曲目走普通路径。没有保调变速、调性、强拍/小节识别、跨组无缝接歌或手动推子。未动本机补丁和 C18。原有音质切换、桌面歌词、设置及迷你播放器待办保留。
 验证：MeloXWindows 下 bash Tests/domain.sh 或 Windows ./Tests/domain.ps1；安装版 --smoke 的 CheckDj 使用合成 WAV 点击侧栏、开关、真实队列行，检查送入 MediaPlayer 的合成源和回退。真机需实听 A/B 相位、暂停、拖过交接再反向定位、切歌和停用，测 150% 与高刷。
+
+d844b81 · Windows 52558638875 安装回归通过，实测合成 120→120 BPM 混合 2.40 秒、B 从 0.280 秒开始，120→150 BPM 回退。AudioRender endpoints=0。随后按用户新增要求改全窗口 DJ 台：App/DjVinyl.cs 双唱盘以媒体位置驱动，Esc/返回只退出显示；App/LocalMusic.cs 开启 DJ 后从筛选和排序结果构建上下文，关闭后维持原有追加方式。新增安装版过滤本地曲库、分析时取消、重新点击、大小窗布局和返回断言。
+全窗口工作台中心同步切换实际圆角方封面，左右唱盘标签同源，普通状态栏及导航隐藏。WAV 的 RIFF id3/APIC 封面限长读取；安装测试把自制图写入合成 WAV 并检查中心解码图与选中项。无端点仅证明向播放器提交合成源及 UI/数据状态，不能证明转速、听感或物理屏幕刷新率。

@@ -131,9 +131,13 @@ sealed partial class Desktop
 
     void ReplaceQueue(Item[] songs,bool shuffle,int chosen=-1)
     {
-        if(songs.Length==0 || chosen>=songs.Length) return;
+        ReplaceEntries(songs.Select(s=>new Entry(s,null)).ToArray(),shuffle,chosen);
+    }
+
+    void ReplaceEntries(Entry[] entries,bool shuffle,int chosen)
+    {
+        if(entries.Length==0 || chosen>=entries.Length) return;
         bool random=shuffle || shuffled!=null;
-        var entries=songs.Select(s=>new Entry(s,null)).ToArray();
         int index=Math.Max(0,chosen);
         List<Entry>? permutation=null;
         if(random) {

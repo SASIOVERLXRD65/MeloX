@@ -144,7 +144,7 @@ sealed partial class Desktop : Window
             }
         };
         Key(VirtualKey.F11, () => Full(!full));
-        Key(VirtualKey.Escape, () => { if(mini) Mini(false); else Full(false); });
+        Key(VirtualKey.Escape, () => { if(djOpen) ExitDj(); else if(mini) Mini(false); else Full(false); });
 
 
         Grid.SetRow(body,1);
@@ -306,7 +306,7 @@ sealed partial class Desktop : Window
 
     void Drag()
     {
-        if (root.XamlRoot == null || bar.ActualWidth < 112 || full || mini) return;
+        if (root.XamlRoot == null || bar.ActualWidth < 112 || djOpen || full || mini) return;
         double s = root.XamlRoot.RasterizationScale;
         input.SetRegionRects(NonClientRegionKind.Caption,new[]{
             new RectInt32(right ? 0 : (int)(110*s), (int)(6*s), (int)((bar.ActualWidth-110)*s), (int)(38*s)) });
@@ -320,6 +320,7 @@ sealed partial class Desktop : Window
 
     void Full(bool value)
     {
+        if(djOpen) {ExitDj();return;}
         if (mini) Mini(false);
         if (value == full) return;
         if(value) {

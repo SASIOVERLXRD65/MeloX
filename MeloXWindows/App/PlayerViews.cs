@@ -160,6 +160,7 @@ sealed partial class Desktop
     void RenderLyrics(object? sender,object e)
     {
         if(stopped) return;
+        if(djOpen){SpinDj();return;}
         if(!mini && !(full && (immersiveQueue || centered))) lyrics.FollowFrame();
         if(!media.IsValueCreated) return;
         if(mini) {
@@ -179,7 +180,7 @@ sealed partial class Desktop
 
     void LayoutPlayer()
     {
-        if(stopped || browser==null) return;
+        if(stopped || djOpen || browser==null) return;
         root.RowDefinitions[2].Height=new GridLength(0);
         body.Padding=full?new Thickness(0):new Thickness(10,0,10,0);
         body.ColumnSpacing=full?0:14;

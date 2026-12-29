@@ -15,7 +15,7 @@ namespace MeloX;
 sealed partial class Desktop
 {
     // ID3v2.3 around the original two-tone MP3. Nothing is read from the user's library.
-    static byte[] TaggedTone(string title,byte[] artwork)
+    static byte[] SignalTag(string title,byte[] artwork)
     {
         using var body=new MemoryStream();
         void Field(string key,byte[] bytes) {
@@ -29,10 +29,14 @@ sealed partial class Desktop
         Text("TPE1","MeloX Studio");
         Text("TALB","湖边手记");
         Field("APIC",[0,..Encoding.ASCII.GetBytes("image/png"),0,3,0,..artwork]);
+        int size=(int)body.Length;
+        return [73,68,51,3,0,0,(byte)(size>>21),(byte)((size>>14)&127),(byte)((size>>7)&127),(byte)(size&127),..body.ToArray()];
+    }
+    static byte[] TaggedTone(string title,byte[] artwork)
+    {
         var source=File.ReadAllBytes(MeloX.Audio.CodecProbe.Fixture("mp3"));
         int start=source.AsSpan(0,3).SequenceEqual("ID3"u8)?10+(source[6]<<21)+(source[7]<<14)+(source[8]<<7)+source[9]:0;
-        int size=(int)body.Length;
-        return [73,68,51,3,0,0,(byte)(size>>21),(byte)((size>>14)&127),(byte)((size>>7)&127),(byte)(size&127),..body.ToArray(),..source.AsSpan(start)];
+        return [..SignalTag(title,artwork),..source.AsSpan(start)];
     }
 
     async Task<string> LibrarySmoke()

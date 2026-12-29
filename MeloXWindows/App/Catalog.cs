@@ -153,6 +153,7 @@ sealed partial class Desktop
 
     void Page(bool show)
     {
+        if(djOpen) ExitDj();
         isolatedSearch=false;
         CancelCollection();
         RememberSection();

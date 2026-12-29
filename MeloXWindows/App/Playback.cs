@@ -111,6 +111,7 @@ sealed partial class Desktop
     {
         StopTrack();
         status.Text=message;
+        if(djEnabled || djOpen){djError.Text=message;djError.Visibility=Visibility.Visible;}
         ToolTipService.SetToolTip(status,message);
         title.Text=miniTitle.Text="播放失败";
         artist.Text=miniLine.Text=message;
@@ -153,6 +154,7 @@ sealed partial class Desktop
     async Task Start(Entry entry,double position=0,bool direct=false,Pair? prepared=null,MeloX.Audio.OverlapDeck? overlap=null)
     {
         StopTrack();
+        djError.Visibility=Visibility.Collapsed;
         if(Smoke && testingQueue && entry.Song!=null) {
             currentTrack=entry;
             return;
