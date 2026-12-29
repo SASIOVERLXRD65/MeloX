@@ -265,3 +265,6 @@ Audio/MixPlan.cs 对照 MeloX/Core/Playback/AutoMix，支持拍点候选、短�
 52457667243 初值和改值通过，测试本身触发纯渲染不可创建音频的断言。保留该断言，音量验证移入 --signal 合成音频阶段。
 
 52458232694 Windows 安装通过，volumeAPI=ok drag=0.350 key=0.360，未确认拖动。C18 让滑轨按实际几何捕获指针，键盘和辅助功能保留 Slider，输入测试用客户区与实际缩放换算屏幕坐标，升级基准为 C17。
+
+### C18 已发布 9a0d16acbecdf7e1f38b21d915ad0ab3f9596e47
+Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=ok drag=0.590 key=0.600，起点 .35，端点数 0。52459629582 非 Latest 预发行 windows-c18-test-20261229-9a0d16a 下载校验 b4836e9e45beab231ca18e4354cee9cd9d4bd806b448737eda58742addaf4810。下一步实机试听、队列拖放、登录后续播与高刷；过渡仅规划层，未接双路播放。
