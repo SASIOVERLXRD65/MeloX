@@ -173,6 +173,7 @@ sealed partial class Desktop
         qr.Source=null;
         qr.Visibility=Visibility.Collapsed;
         catalog.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+        djPanel.Visibility=Visibility.Collapsed;queueHeading.Visibility=Visibility.Visible;
         sideQueue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
         if(!show) RefreshSideQueue(true);
         if(show) Reveal(catalog);

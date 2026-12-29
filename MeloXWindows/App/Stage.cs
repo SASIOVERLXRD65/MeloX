@@ -278,7 +278,7 @@ sealed partial class Desktop
             });
         continuationButton=ModeButton(Label("∞",23,true),"队尾自动续播",autoplay && api.CanRecommend,ToggleContinuation);
         pairButton=null;
-        if(queue.SelectedItem is Entry first && PairNext(first) is {} next)
+        if(!djEnabled && queue.SelectedItem is Entry first && PairNext(first) is {} next)
             pairButton=ModeButton(Label("1s",14,true),"从头交叉播放两首 · 本地同采样率和声道，线上仅限分段 WAV · 共用进度条",pair!=null,
                 ()=>_=PlayPair(first,next));
         upNext.Children.Add(modes);
@@ -396,7 +396,8 @@ sealed partial class Desktop
         line.Children.Add(trailing);
         var action=Bare(line,entry.DisplayName,()=>{
             if(!queue.Items.Contains(entry)) return;
-            if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();
+            if(ReferenceEquals(queue.SelectedItem,entry) && sidebar && djPanel.Visibility==Visibility.Visible && djEnabled && pair==null && !djPending && entry.File!=null && djA!=entry) _=Start(entry);
+            else if(ReferenceEquals(queue.SelectedItem,entry)) TogglePlayback();
             else queue.SelectedItem=entry;
         });
         action.HorizontalAlignment=HorizontalAlignment.Stretch;

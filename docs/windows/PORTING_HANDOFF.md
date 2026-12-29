@@ -312,3 +312,7 @@ PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSect
 对照 feature/smart-shuffle 8b75caf0 的 MeloX/Features/Player/NowPlaying/ShufflePreferencesSheet.swift 及 SmartShuffle.swift。Stage 随机键单击开关，长按、右键或系统上下文键打开。自定义平面从左至右少听到常听，从上至下跳跃到相似，方向键 5%。应用才提交至 QueueOrder 既有偏好、历史和持久化。Smoke.CheckLongLyrics 由实际模式键打开上下文弹层，UIA 选自定义、共用坐标处理、UIA 应用并检查前缀与后续集合。物理长按和键盘、实际高刷仍需真机。未发布。
 
 76ee4c4 + 1957e68，Windows CI 52553106889 全通过（含安装、覆盖升级、运行、卸载）。Windows-native-views 18156904939 的 sidebar-queue.png 可见 101–109，105 在中间高亮；sidebar-small.png 824×612；sidebar-art.png 自制嵌入封面；shuffle-pad.png 75%/25%。检查 1366 虚拟化末尾、上下文保留、应用偏好后前缀与后续集合。弹层通过实际按钮的 ContextFlyout.ShowAt 打开，未注入长按、右键或物理拖动。模拟登录，不含真实账号数据；FLAC + 本机 HTTP Range WAV 进入 MediaPlayer，AudioRender endpoints=0，未验声音、设备时钟、150% 或高刷。保留本机补丁与 waveStarts 复查，未发布。下一批：授权音质切换与失败回滚、独立桌面歌词，再处理设置和迷你播放器等。
+
+### dev/windows-dj · 从 ac23222 分叉，未发布
+98589e0 及后续：侧栏 DJ 模式 → 开启自动 DJ → 点本地队列起始曲。App/DjDesk.cs 双 Deck + 实际交叠区 PCM 峰值及实测拍线，返回队列保留开关，本次进程有效。App/DjMode.cs 复用 QueuePair、WaveDeck.PrepareLocal、OverlapDeck、PairTimeline。每两首一组，组间普通播放。Audio/DjGrid.cs 对首尾最多 24 秒检测瞬态并拟合 65–185 BPM，分数是网格覆盖而非概率。缓存 96 条路径、长度、修改时间及方向，20 秒超时。等速或半双倍关系下预计漂移不超过 20 ms 才对齐，末段约四拍；其余同格式回退 1 秒，解码失败、不同采样率/声道、单曲循环、线上曲目走普通路径。没有保调变速、调性、强拍/小节识别、跨组无缝接歌或手动推子。未动本机补丁和 C18。原有音质切换、桌面歌词、设置及迷你播放器待办保留。
+验证：MeloXWindows 下 bash Tests/domain.sh 或 Windows ./Tests/domain.ps1；安装版 --smoke 的 CheckDj 使用合成 WAV 点击侧栏、开关、真实队列行，检查送入 MediaPlayer 的合成源和回退。真机需实听 A/B 相位、暂停、拖过交接再反向定位、切歌和停用，测 150% 与高刷。

@@ -14,7 +14,7 @@ sealed partial class Desktop
 {
     // Explicit two-track command. The source has one seekable timeline; the
     // selection and lyrics use the presented (never the produced) frame.
-    sealed record Pair(Entry First,Entry Second,PairTimeline Timeline,string FirstBadge,string SecondBadge);
+    sealed record Pair(Entry First,Entry Second,PairTimeline Timeline,string FirstBadge,string SecondBadge,string Detail="1 秒固定交叉淡化",bool Dj=false);
     volatile Pair? pair;
     Button? pairButton;
     long preparingPair;
@@ -26,6 +26,7 @@ sealed partial class Desktop
         if(pendingPair!=null) outputReport.Text="";
         pendingPair?.Cancel();
         pendingPair=null;
+        djPending=false;
     }
 
     bool PairCandidate(Entry entry)=>entry.File!=null
@@ -140,10 +141,10 @@ sealed partial class Desktop
         ObserveStart();
         lyrics.Display(null);
         if(target.File!=null) lyrics.Show(target.File);
-        SetQuality(ReferenceEquals(target,p.Second)?p.SecondBadge:p.FirstBadge,"1 秒固定交叉淡化");
+        SetQuality(ReferenceEquals(target,p.Second)?p.SecondBadge:p.FirstBadge,p.Detail);
         transport.SetCover(null);
         PresentTrack(target);
-        status.Text=target.DisplayName+" · 双曲连播";
+        status.Text=target.DisplayName+" · "+p.Detail;
         var props=item.GetDisplayProperties();
         props.Type=MediaPlaybackType.Music;
         props.MusicProperties.Title=target.Song?.Name??target.DisplayName;

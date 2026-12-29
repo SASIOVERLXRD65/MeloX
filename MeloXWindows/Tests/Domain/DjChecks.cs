@@ -26,6 +26,10 @@ static class DjChecks
                 if(!g.Stable || Math.Abs(g.Bpm-bpm)>.15 || Math.Abs(g.First-.17)>.007) throw new Exception("grid");
             }
             var first=Write(120,.1);
+            using(var previewDeck=WaveDeck.Open(first)){
+                var preview=DjPreview.Read(previewDeck,Read(first,true),9.6,2.4,default);
+                if(previewDeck.Position!=0 || preview.Beats.Length!=5 || preview.Peaks[0]<.1 || preview.Peaks[10]>.01) throw new Exception("preview");
+            }
             var second=Write(120,.28);
             var left=Read(first,true);
             var plan=DjGrid.Plan(12,12,left,Read(second));

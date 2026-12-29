@@ -125,6 +125,7 @@ sealed partial class Desktop
         Navigate("本地音乐","\uE8D6",Take("＋  添加本地音乐"));
         SideSection("播放器");
         LoadSound();
+        Navigate("DJ 模式","\uE7FC",ActionButton("",(_,_)=>OpenDj()));
         Navigate("本地音效","\uE9D9",ActionButton("",(_,_)=>SoundDialog()));
         Navigate("沉浸播放","\uE740",Take("沉浸播放   F11"));
         Navigate("迷你播放器","\uE8A7",Take("迷你播放器"));

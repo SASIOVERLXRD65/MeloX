@@ -524,6 +524,7 @@ sealed partial class Desktop
                 result+="; "+await CheckLocalCodecs();
                 result+="; "+await CheckStream();
                 result+="; "+await CheckQueuePair();
+                result+="; "+await CheckDj();
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 int priorStarts=waveStarts;

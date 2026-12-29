@@ -1,7 +1,7 @@
 name: Windows native
 on:
   push:
-    branches: [dev/windows-native, dev/windows-c19-cloud, dev/windows-skydive-continuation]
+    branches: [dev/windows-native, dev/windows-c19-cloud, dev/windows-skydive-continuation, dev/windows-dj]
     paths: ['MeloXWindows/**', '.github/workflows/windows-native.yml']
 permissions:
   contents: read

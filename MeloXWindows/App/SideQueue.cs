@@ -25,11 +25,11 @@ sealed partial class Desktop
         host.Children.Add(sideQueue);
         sideQueue.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         sideQueue.RowDefinitions.Add(new RowDefinition());
-        var heading=new StackPanel{Orientation=Orientation.Horizontal,Spacing=16};
+        var heading=queueHeading=new StackPanel{Orientation=Orientation.Horizontal,Spacing=16};
         heading.Children.Add(Label("播放队列",30,true));
         sideCount.Opacity=.7;
         heading.Children.Add(sideCount);
-        sideQueue.Children.Add(heading);
+        var top=new StackPanel{Spacing=8};top.Children.Add(heading);SetupDj();top.Children.Add(djPanel);sideQueue.Children.Add(top);
         sideRows.ItemTemplate=(DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
             "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='68'/></DataTemplate>");
         sideRows.ElementPrepared+=(_,args)=>{
@@ -64,6 +64,7 @@ sealed partial class Desktop
             sidePending=false;
             if(stopped || sideQueue.Visibility!=Visibility.Visible) return;
             sideOrder=Order();
+            RenderDj();
             int at=Array.IndexOf(sideOrder,queue.SelectedIndex);
             sideCount.Text=at<0?$"{sideOrder.Length} 首":$"第 {at+1} 首  /  共 {sideOrder.Length} 首";
             sideEmpty.Visibility=sideOrder.Length==0?Visibility.Visible:Visibility.Collapsed;

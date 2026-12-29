@@ -159,6 +159,28 @@ sealed partial class Desktop
         }
         var token=selection.Token;
         try {
+            if(djEnabled && prepared==null){
+                if(!direct && position==0 && entry.File!=null && PairCandidate(entry)){
+                    var next=PairNext(entry);
+                    if(next?.File==null) next=null;
+                    var result=await PrepareDj(entry,next,token);
+                    if(token.IsCancellationRequested || stopped || !ReferenceEquals(queue.SelectedItem,entry)){
+                        result?.Deck?.Dispose();return;
+                    }
+                    if(result?.Deck!=null){
+                        if(djEnabled && next!=null && ReferenceEquals(next,PairNext(entry))){
+                            overlap=result.Deck;
+                            prepared=new(entry,next,result.Timeline,"","",djInfo.Text,true);
+                        }else{
+                            result.Deck.Dispose();
+                            djInfo.Text="队列已变化 · 普通播放";
+                        }
+                    }
+                }else{
+                    ClearDjView();
+                    djInfo.Text=entry.File==null?"在线音源 · 普通播放":"恢复进度或不支持的格式 · 普通播放";
+                }
+            }
             status.Text="正在加载…";
             string description="",badge="";
             MediaSource source;
@@ -169,7 +191,7 @@ sealed partial class Desktop
                 source=MediaSource.CreateFromMediaStreamSource(wave.Source);
                 pair=prepared;
                 badge=prepared.FirstBadge;
-                description="双曲连播 · 1 秒固定交叉淡化";
+                description="双曲连播 · "+prepared.Detail;
             } else if(entry.File is {} file) {
                 lyrics.Show(file);
                 if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
@@ -239,6 +261,12 @@ sealed partial class Desktop
 
     async void TogglePlayback()
     {
+        if(djPending){
+            StopTrack();
+            status.Text=djInfo.Text="分析已暂停 · 按播放重新准备";
+            ClearDjView();
+            return;
+        }
         CancelPairPreparation();
         if(queue.SelectedItem is not Entry entry) {
             if(queue.Items.Count>0) queue.SelectedIndex=0;
