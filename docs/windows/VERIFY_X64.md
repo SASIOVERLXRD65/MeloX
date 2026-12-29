@@ -114,3 +114,5 @@ C19 开发分支：暂停所有曲目，音效面板选择输出，点击「双�
 - 仅使用自制信号。验证日志 Prepared mp3/m4a/flac 的 decoded 与 compared 相等、Range pair 240000 帧、MF FLAC/HTTP maxError ≤5。安装版队列测试以合成 FLAC 和本机 WAV 点击 1s，检查 device pause, resume, seek and A/B/C advance verified。no verified device clock 表示未验声音。
 - 手工将三段同采样率同声道的自制素材（例如 6 秒 48 kHz 单声道 FLAC、PCM WAV、PCM WAV）放入普通队列。选 A 后在沉浸队列按 1s。应听到 5–6 秒 A/B 重叠，合并进度 11 秒，6 秒切 B 的标题和歌词；暂停 2 秒、拖动到 8 秒再回 3 秒，恢复后只进入 C 一次。再测试准备时切歌、混合中停止、移除下一首、退出和文件释放。不同采样率应保留原播放。
 - 断流、取消、错误范围和授权失效使用 Tests/Domain/RangeChecks.cs 及 PairFixture.cs 的回环服务复测；不要填入真实账号、签名地址或第三方音乐。上述回环与真实网易云供源分开验收。
+
+云端续接 44a9d62：两首各 6 秒同规格自制 WAV，给第二首附上自写 LRC（0.25、2、4 秒各一行），回到第一首，队列按 1s。合并时间第 6 秒后点第二首 2 秒行，目标应为合并 7 秒，曲名和封面应保持 B；点 0.25 秒行应到交接点 6 秒，拖动进度条到 3 秒仍应返回 A。暂停和播放时各验一次，真机记录实际时钟、听感和高刷滚动。先查看 Skydive 本地工作区及未提交修改，不直接覆盖。
