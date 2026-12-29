@@ -209,3 +209,8 @@ AudioRender 端点为 0，SourceNotSupported 0xC00D36FA，时钟未推进。待�
 
 ### C12 转场与公开歌单检查点（播放器 3be100b）
 参考 DesktopNowPlayingReverseMotion.swift 的 480ms 封面缩放、180ms 淡入和队列切换弹簧。窗口 presenter 尺寸由系统设置，动画只作用于内容。保留首页/发现及音乐库搜索状态。歌词滚动使用 Stopwatch，超时不按帧数。左下角「登录」。匿名推荐与排行榜改读 music.163.com 的公开 JSON，首页、搜索、发现共用受限封面地址与失败提示。服务项目 dotnet run --project Tests/Services -- --public-playlists 实测匿名推荐 12、榜单 66 个不同封面 URL。抽查公网 CDN 有 503，未打包第三方图片。安装版 --smoke --signal --public-playlists 另记 Windows 实际解码数，至少两张才截 public-home。无音乐请求。
+
+### C12 已发布 · fbb30f9b54d76f48041248418256fef62d188c23
+最新要求覆盖左下角改字。删除侧栏底部登录，点右上角头像进入原 C10 登录页，登录后用核验返回头像，菜单提供歌单与退出。播放栏当前封面为 36 DIP 圆角方形，缺图用自绘月景。[合成截图](c12/)。
+[Windows CI](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52419654748) 安装版头像调用、私密空会话、封面尺寸、音乐库 F11 反向恢复、队列操作、C11 升级与卸载通过。公开推荐 12 项，检测到两张不同封面完成解码后截图，未将第三方图提交到源码。歌词焦点误差前进 0.9 DIP，反向约 0。759ms 观察到 25 次 Rendering 回调，并非屏幕帧率。高刷、真实曲目听感、真人头像和 8821 未验。系统窗口边界仍由 presenter 切换，自动过渡未接入。
+[下载校验](https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52420340194) [未签名安装包](https://github.com/SASIOVERLXRD65/MeloX/releases/download/windows-c12-test-20261229-fbb30f9/MeloX-Setup-x64.exe) SHA256 223d93acaf985901ff4268daa9caf442643d2941068f67ed554a0087509b7d82
