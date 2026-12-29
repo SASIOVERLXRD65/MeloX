@@ -26,6 +26,7 @@ sealed partial class Desktop
     {
         if(!djOpen) return;
         djOpen=false;
+        ReapSleeve(true);
         studio.Child=null;
         root.Children.Remove(studio);
         normalQueueHost.Children.Insert(1,sideQueue);

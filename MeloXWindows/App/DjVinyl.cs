@@ -86,6 +86,7 @@ sealed partial class Desktop
     int djSecond=-1;
     void SpinDj()
     {
+        ReapSleeve();
         bool loaded=media.IsValueCreated && active!=null;
         bool running=loaded && player.PlaybackSession.PlaybackState==MediaPlaybackState.Playing;
         if(djPlay.Pause!=running) djPlay.Pause=running;

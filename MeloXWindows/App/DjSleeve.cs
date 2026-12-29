@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using Microsoft.UI.Composition;
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -14,6 +14,20 @@ sealed partial class Desktop
     StackPanel? frontSleeve;
     Viewbox djCover=new();
     int sleeveChanges;
+    long slideStarted;
+    // Reap only from the existing presentation tick. No late compositor
+    // callbacks into a removed visual tree or closing dispatcher.
+    void ReapSleeve(bool all=false)
+    {
+        if(all){
+            sleevesHost.Children.Clear();
+            centerEntry=null;
+            frontSleeve=null;
+        }else if(slideStarted!=0 && Stopwatch.GetElapsedTime(slideStarted).TotalMilliseconds>=350){
+            while(sleevesHost.Children.Count>1) sleevesHost.Children.RemoveAt(0);
+        }else return;
+        slideStarted=0;
+    }
 
     // All current DJ plans use symmetric gains at unity speed. Presentation
     // time, not buffer generation or animation completion, owns the sleeve.
@@ -43,7 +57,7 @@ sealed partial class Desktop
         sleevesHost.Children.Add(incoming);
         if(!animate) return;
         var compositor=ElementCompositionPreview.GetElementVisual(sleevesHost).Compositor;
-        var batch=compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+
         var ease=compositor.CreateCubicBezierEasingFunction(new(.22f,.68f),new(.23f,1));
         var shift=new Vector3((float)size*(reverse?-.32f:.32f),0,0);
         void Move(StackPanel face,bool enter)
@@ -65,10 +79,6 @@ sealed partial class Desktop
             visual.StartAnimation("Opacity",fade);
         }
         Move(previous!,false);Move(incoming,true);
-        batch.Completed+=(_,_)=>DispatcherQueue.TryEnqueue(()=>{
-            if(frontSleeve==incoming && sleevesHost.Children.Contains(previous!))
-                sleevesHost.Children.Remove(previous!);
-        });
-        batch.End();
+        slideStarted=Stopwatch.GetTimestamp();
     }
 }
