@@ -173,7 +173,7 @@ sealed partial class Desktop
         if(full && (immersiveQueue || centered)) return;
         if(!mini && lyrics.View.Visibility==Visibility.Collapsed) return;
         if((!reduced || mini || full) && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing)
-            lyrics.Update(player.PlaybackSession.Position.TotalSeconds);
+            lyrics.Update(TrackSeconds(player.PlaybackSession.Position.TotalSeconds));
         if(mini && miniLine.Text!=lyrics.Focus) miniLine.Text=lyrics.Focus;
     }
 

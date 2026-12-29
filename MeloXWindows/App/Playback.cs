@@ -50,9 +50,17 @@ sealed partial class Desktop
                 resumeAt=0;
             });
         };
+        p.PlaybackSession.PositionChanged+=(session,_)=>{
+            if(pair==null) return;
+            var source=p.Source;
+            DispatcherQueue.TryEnqueue(()=>{
+                if(!stopped && pair!=null && active!=null && ReferenceEquals(active,source))
+                    PairPosition(session.Position.Ticks);
+            });
+        };
         p.MediaEnded += (_,_) => {
             var source=p.Source;
-            DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) Advance(1,true);});
+            DispatcherQueue.TryEnqueue(()=>{if(!stopped && active!=null && ReferenceEquals(active,source)) {if(pair!=null) PairPosition(long.MaxValue); if(active!=null) Advance(1,true);}});
         };
         p.MediaFailed += (sender,failure) => {
             var error=failure.Error;
@@ -88,6 +96,7 @@ sealed partial class Desktop
 
     void ReleaseWave()
     {
+        pair=null;
         wave?.Dispose();
         wave=null;
     }
@@ -133,7 +142,7 @@ sealed partial class Desktop
         miniLine.Text=artist.Text="";
     }
 
-    async Task Start(Entry entry,double position=0,bool direct=false)
+    async Task Start(Entry entry,double position=0,bool direct=false,Pair? prepared=null,MeloX.Audio.OverlapDeck? overlap=null)
     {
         StopTrack();
         var token=selection.Token;
@@ -143,7 +152,13 @@ sealed partial class Desktop
             MediaSource source;
             if(entry.File is {} file) {
                 lyrics.Show(file);
-                if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
+                if(overlap!=null) {
+                    wave=new WaveSource(overlap,CurrentEffect());
+                    overlap=null;
+                    source=MediaSource.CreateFromMediaStreamSource(wave.Source);
+                    pair=prepared;
+                    description="双曲连播 · 1 秒固定交叉淡化";
+                } else if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
                     var path=file.Path;
                     MeloX.Audio.WaveDeck? input=null;
                     try {
@@ -184,6 +199,10 @@ sealed partial class Desktop
             player.Source=item;
             if(wave!=null) waveStarts++;
             player.Play();
+            if(pair!=null && wave!=null) {
+                if(full && immersiveQueue) DrawQueue();
+                if(Smoke) pairStarted?.TrySetResult(wave);
+            }
             _=CheckOpening(item,token);
             if(!ReferenceEquals(entry,probeEntry)) PresentTrack(entry);
             status.Text=entry.Metadata is {} tags?tags.Name+" · "+tags.Artist:entry.DisplayName;
@@ -198,7 +217,7 @@ sealed partial class Desktop
                     _=>$"媒体打开失败 · 0x{ex.HResult:X8}"
                 });
             }
-        }
+        } finally {overlap?.Dispose();}
     }
 
     async void TogglePlayback()
@@ -235,6 +254,7 @@ sealed partial class Desktop
                 status.Text=queue.SelectedIndex<0 ? "队列为空" : "按播放继续";
             }
         } finally { editing=false; }
+        ValidatePair();
     }
 
     void SaveState()
@@ -242,7 +262,7 @@ sealed partial class Desktop
         if((Smoke && !verifyingState) || restoring) return;
         try {
             var entries=queue.Items.Cast<Entry>().Select(e=>new Saved(e.Song,e.File?.Path)).ToArray();
-            double time=active==null ? resumeAt : player.PlaybackSession.Position.TotalSeconds;
+            double time=active==null ? resumeAt : TrackSeconds(player.PlaybackSession.Position.TotalSeconds);
             var state=new State(1,entries,queue.SelectedIndex,time,transport.Volume,(string)quality.SelectedItem,SnapshotModes());
             Store.Save("queue.v1",JsonSerializer.SerializeToUtf8Bytes(state));
         } catch(Exception) { status.Text="无法保存播放状态"; }

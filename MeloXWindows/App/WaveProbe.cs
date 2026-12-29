@@ -15,7 +15,7 @@ namespace MeloX;
 static class WaveProbe
 {
     const int Rate=48000,Frames=Rate*2;
-    static byte[] Tone(int frequency=220)
+    internal static byte[] Tone(int frequency=220)
     {
         using var stream=new MemoryStream();
         using var w=new BinaryWriter(stream);

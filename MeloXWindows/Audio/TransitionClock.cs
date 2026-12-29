@@ -53,3 +53,12 @@ public sealed class TransitionClock
         return true;
     }
 }
+
+// A two-track seekable source can cross the boundary in either direction.
+// The second deck has already played the overlap when the outgoing deck ends.
+public readonly record struct PairTimeline(long Boundary,long Offset)
+{
+    public int Slot(long ticks)=>ticks>=Boundary?1:0;
+    public double LocalSeconds(double seconds,bool second)=>
+        Math.Max(0,seconds-(second?Offset/(double)TimeSpan.TicksPerSecond:0));
+}

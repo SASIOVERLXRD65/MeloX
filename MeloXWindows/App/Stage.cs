@@ -287,8 +287,10 @@ sealed partial class Desktop
             autoplay=!autoplay;outputReport.Text="";
             ModesChanged();
         });
-        var mix=ModeButton(Label("◎",19,true),"智能过渡需要节拍分析和保调变速，目前仅音效自检支持双路试听",false,()=>{});
-        mix.IsEnabled=false;
+        pairButton=null;
+        if(queue.SelectedItem is Entry first && PairNext(first) is {} next)
+            pairButton=ModeButton(Label("1s",14,true),"从头交叉播放两首 · 同格式 PCM WAV · 共用进度条",pair!=null,
+                ()=>_=PlayPair(first,next));
         upNext.Children.Add(modes);
         displayedUpcoming=Upcoming();
         var headingText=Label($"接下来   ·   {displayedUpcoming.Length}",19,true);

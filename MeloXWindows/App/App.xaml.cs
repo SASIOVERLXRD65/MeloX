@@ -247,6 +247,7 @@ sealed partial class Desktop : Window
                 if(full){immersiveQueue=false;LayoutPlayer();}
                 else {lyrics.View.Visibility=lyrics.View.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;Reveal(lyrics.View);}
             },()=>{if(full){immersiveQueue=true;LayoutPlayer();}else{Page(false);Highlight("播放队列");}},()=>Full(true));
+        transport.TrackTime=TrackSeconds;
         Closed += (_,_) => Shutdown();
         queue.SelectionChanged += async (_,_) => {
             if (!editing && queue.SelectedItem is Entry entry) {

@@ -508,6 +508,7 @@ sealed partial class Desktop
                 await Task.Delay(400);
                 result+="; "+await CheckLocalCodecs();
                 result+="; "+await CheckStream();
+                result+="; "+await CheckQueuePair();
                 queue.Items.Add(new Entry(null,file));
                 result+="; "+await InspectSignal(file);
                 int priorStarts=waveStarts;

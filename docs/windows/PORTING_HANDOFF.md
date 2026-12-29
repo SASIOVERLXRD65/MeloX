@@ -275,3 +275,6 @@ Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=
 01dfe2c 在 Windows 52460207803 安装版通过真实音效按钮，MF 离线交叉淡化 144000 帧，16 位最大绝对误差 1；AudioRender endpoints=0，未测实际听感。后续 Audio/TransitionClock.cs 按每次过渡创建，暂停/seek 期间不接受完成事件，取消、队列变动或换源失效，过期定位不提交。WaveProbe.Listen 用真实 MediaPlaybackSession 时钟判断进入第二段。Tests/Domain/OverlapChecks.cs 覆盖预读完成但呈现未到、重复提交、取消、两次反向定位及过期事件。未把播放队列绑定到交叉淡化测试，不能视作普通播放已支持 AutoMix。
 
 最终检查点 9de5f96ea10bb21d95e7708d1b4968053cfd1ca4，Windows 52460891110 完整通过（安装、界面按钮、MF 144000 帧误差 1、卸载）。测试包仍为 C18 开发版本标识，未做 C18 → C19 正式升级验收，不发布。无音频端点。复现：MeloXWindows 下 bash Tests/domain.sh，Windows 按 VERIFY_X64.md 操作。
+
+### C19 普通队列检查点（接续 d8850c3）
+App/QueuePair.cs 在沉浸队列显示一次性 1s 操作，选择与下一首同为 PCM WAV、各至少 2 秒、同采样率/声道时从头播放。单曲循环不显示。对照 Apple AutoMixDeckTransitionController 交接，采用同一 MF 连续时间轴，Audio/TransitionClock.cs PairTimeline 按实际位置切换曲目及歌词时间，反向定位允许返回前曲。播放中改变相邻关系应停止双曲并保留当前曲内位置。普通点击播放仍单曲，固定交叉淡化不等于节拍匹配。App/QueuePairSmoke.cs 用三首自制 WAV 通过 UIA 调用实际按钮并检查释放。Tests/domain.sh 通过。待 Windows 检查，保留 C18。

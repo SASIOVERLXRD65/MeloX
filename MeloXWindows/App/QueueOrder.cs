@@ -82,6 +82,7 @@ sealed partial class Desktop
 
     void ModesChanged()
     {
+        ValidatePair();
         if(full && immersiveQueue) DrawQueue();
         SaveState();
     }

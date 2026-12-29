@@ -174,6 +174,7 @@ sealed class Transport
         Changed?.Invoke();
     }
 
+    public Func<double,double> TrackTime {get;set;}=value=>value;
     public event Action? Changed;
     public double Seconds=>seek.Value;
     public double Duration=>seek.Maximum;
@@ -205,7 +206,7 @@ sealed class Transport
             seek.IsEnabled = session.CanSeek && duration > TimeSpan.Zero;
             seek.Value = Math.Clamp(position.TotalSeconds,0,seek.Maximum);
             played.Width=rail.ActualWidth*seek.Value/seek.Maximum;
-            lyrics.Update(position.TotalSeconds);
+            lyrics.Update(TrackTime(position.TotalSeconds));
             elapsed.Text = $"{Clock(position)} / {Clock(duration)}";
         } finally { updating = false; }
         Changed?.Invoke();

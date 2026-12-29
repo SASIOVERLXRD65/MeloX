@@ -20,6 +20,15 @@ static class OverlapChecks
     }
     public static void Run()
     {
+        var timeline=new PairTimeline(20000000,10000000);
+        int slot=0,changes=0;
+        foreach(long ticks in new long[]{0,19999999,20000000,20000000,21500000,5000000,21000000,30000000}) {
+            int next=timeline.Slot(ticks);
+            if(next!=slot) {changes++;slot=next;}
+            var local=timeline.LocalSeconds(ticks/1e7,slot==1);
+            Check(Math.Abs(local-(ticks<20000000?ticks:ticks-10000000)/1e7)<1e-8);
+        }
+        Check(changes==3 && slot==1);
         var clock=new TransitionClock(200);
         long old=clock.Revision;
         Check(!clock.Present(old,199,true,true));
