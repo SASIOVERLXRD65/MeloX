@@ -229,3 +229,6 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 
 ### C14 私信与安装验收准备
 对照 MeloX/Core/Networking/NeteaseSocialAPI.swift 和 Core/Models/Social/PrivateMessageModels.swift，App/Messages.cs、Services/Messages.cs 通过已有会话只读列表及历史，首次 time=0，离页清空，不发送、不落盘。合成双向消息、损坏载荷、服务测试及 Linux 上 Windows 引用类型检查通过。Smoke 增加四分段、榜单、访客私信、205 首乱序歌单末页、收藏搜索，Setup/verify.ps1 使用 C13 正式测试包升级。待 Windows CI 和真实用户授权验证。
+
+### C14 已发布 windows-c14-test-20261229-23fc60e
+源 23fc60e3952026d4b6c487b78d89df4320d8c47a，CI 52425515420，转存 52426176781，公开 EXE SHA256 d79d4e2085168740d9b1184a5c286b181c43b8a0f40b14a41f340f52610366b4。安装版 C13 升级、页面操作和卸载通过。公开歌单 12，截图时 5 个封面解码；其他新页为合成或访客状态。AudioRender=0，本机合成 HTTP MP3 打开 2.10 秒，active=False、pauseObserved=False。真人登录、私信/云盘、授权播放、声音及高刷保持待验。
