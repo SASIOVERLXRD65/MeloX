@@ -1,0 +1,42 @@
+name: Windows C12 verified transfer
+on:
+  push:
+    branches: [dev/windows-native]
+    paths: ['.github/workflows/windows-c12-once.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  transfer:
+    if: github.repository == 'SASIOVERLXRD65/MeloX' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify existing installer and draft, upload, verify again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=repos/SASIOVERLXRD65/MeloX
+          rel=$repo/releases/501683978
+          tag=windows-c12-test-20261229-fbb30f9
+          sha=fbb30f9b54d76f48041248418256fef62d188c23
+          digest=223d93acaf985901ff4268daa9caf442643d2941068f67ed554a0087509b7d82
+          exe=MeloX-Setup-x64.exe
+          artifact=$repo/actions/artifacts/18100484174
+          gh api "$repo/actions/runs/52419654748" | jq -e --arg s "$sha" ' .head_sha==$s and .conclusion=="success" and .head_branch=="dev/windows-native" '
+          gh api "$artifact" | jq -e --arg s "$sha" '.workflow_run.id==52419654748 and .workflow_run.head_sha==$s and .name=="MeloX-Setup-x64" and .expired==false'
+          gh api "$artifact/zip" > bundle.zip
+          echo 'b34da86312f23d0028f2e2d1919364835eb79e96514b898c1f5f6783fe33b3fa  bundle.zip' | sha256sum -c -
+          unzip -p bundle.zip 'MeloX Setup.exe' > "$exe"
+          echo "$digest  $exe" | sha256sum -c -
+          gh api "$rel" | jq -e --arg s "$sha" '.draft and .prerelease and .target_commitish==$s and .name=="MeloX Windows C12 — 开发测试版" and (.assets|length)==0'
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$exe" "https://uploads.github.com/$rel/assets?name=$exe" > asset.json
+          id=$(jq -er 'select(.state=="uploaded")|.id|numbers' asset.json)
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > check.exe
+          echo "$digest  check.exe" | sha256sum -c -
+          gh api "$rel" | jq -e --argjson id "$id" '.draft and [.assets[].id]==[$id]'
+          gh api -X PATCH "$rel" -f tag_name="$tag" -f target_commitish="$sha" -F draft=false -F prerelease=true -f make_latest=false --jq '.html_url'
+          curl -fsSL --retry 3 --retry-all-errors "https://github.com/SASIOVERLXRD65/MeloX/releases/download/$tag/$exe" > public.exe
+          echo "$digest  public.exe" | sha256sum -c -
