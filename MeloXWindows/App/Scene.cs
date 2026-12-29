@@ -130,7 +130,7 @@ sealed partial class Desktop
             if(id!=glassId || !full || stopped || chrome.ActualWidth<1 || chrome.ActualHeight<1) return;
             var stamp=(sceneId,(int)chrome.ActualWidth,(int)chrome.ActualHeight,optics,glassOn&&!contrastMode);
             if(painted==stamp) return;
-            foreach(var host in new[]{levelGlass,panelGlass}) {
+            foreach(var host in new[]{panelGlass}) {
                 host.Background=Paint(0x1A1E2B);
                 if(!glassOn || contrastMode) continue;
                 var point=host.TransformToVisual(chrome).TransformPoint(default);
@@ -152,7 +152,7 @@ sealed partial class Desktop
             }
             painted=stamp;
         } catch(Exception) {
-            if(id==glassId) levelGlass.Background=panelGlass.Background=Paint(0x1A1E2B);
+            if(id==glassId) panelGlass.Background=Paint(0x1A1E2B);
         }
     }
 }

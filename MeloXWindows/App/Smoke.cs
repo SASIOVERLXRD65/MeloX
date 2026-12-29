@@ -44,12 +44,12 @@ sealed partial class Desktop
         return info;
     }
 
-    async Task<string> Snapshot(string name,UIElement? surface=null)
+    async Task<string> Snapshot(string name,UIElement? surface=null,bool live=false)
     {
         try {
-            await Task.Delay(360);
+            if(!live) await Task.Delay(360);
             var image=new RenderTargetBitmap();
-            await image.RenderAsync(surface??root);
+            if(live) await image.RenderAsync(root,900,0); else await image.RenderAsync(surface??root);
             var buffer=await image.GetPixelsAsync();
             using var reader=DataReader.FromBuffer(buffer);
             var pixels=new byte[buffer.Length];
@@ -179,7 +179,8 @@ sealed partial class Desktop
         lyrics.Update(.2);
         if(lyrics.Focus!="窗前") throw new InvalidOperationException("Lyric seek");
         details+=await CheckLongLyrics();
-        if(paintedPills<2 || usingFallback) throw new InvalidOperationException("Scene palette or shader missing");
+        details+=await StageChecks();
+        if(paintedPills<1 || usingFallback) throw new InvalidOperationException("Scene palette or shader missing");
         Full(false);
         if(home.Visibility!=Visibility.Visible || queue.SelectedIndex!=1) throw new InvalidOperationException("Restore home and queue");
         lyrics.Display(null);

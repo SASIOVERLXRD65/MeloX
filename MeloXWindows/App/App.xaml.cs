@@ -238,7 +238,7 @@ sealed partial class Desktop : Window
         side.Children.Add(ActionButton("载入本地歌词", async (_,_) => {
             if (queue.SelectedItem is not Entry {File:{} song}) { status.Text = "请先选择歌曲"; return; }
             try { await lyrics.Attach(this,song,()=>ReferenceEquals((queue.SelectedItem as Entry)?.File,song)); }
-            catch (Exception) { status.Text = "无法读取歌词，请选择有效的 LRC 或 YRC"; }
+            catch (Exception) { status.Text = "无法读取歌词，请选择有效的 LRC、YRC 或 TTML"; }
         }));
         media = new Lazy<MediaPlayer>(CreatePlayer);
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
@@ -328,6 +328,7 @@ sealed partial class Desktop : Window
             previousAnchor=lyrics.Anchor;
             if(wasHome) home.Visibility=Visibility.Collapsed;
             else if(!wasCatalog) Page(false);
+            centered=false;
             immersiveQueue=!lyrics.HasText && queue.Items.Count>0;
         }
         full = value;

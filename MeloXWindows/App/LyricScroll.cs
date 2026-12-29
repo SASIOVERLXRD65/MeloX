@@ -22,7 +22,7 @@ sealed partial class LyricPane
         get=>reduced;
         set {
             if(reduced==value) return;
-            reduced=value;
+            reduced=value;ResetSweep();lastTime=double.NaN;
             DepthNear(active);
             if(active>=0) {
                 var row=(StackPanel)View.Items[active];

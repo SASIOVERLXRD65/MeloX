@@ -13,7 +13,11 @@ namespace MeloX;
 sealed partial class Desktop
 {
     readonly Grid chrome=new(){Visibility=Visibility.Collapsed};
-    readonly Grid levelGlass=new(),panelGlass=new();
+    readonly Grid panelGlass=new();
+    readonly Grid volumeRow=new(){ColumnSpacing=10};
+    readonly Border volumeThumb=new(){Width=13,Height=13,CornerRadius=new CornerRadius(7),IsHitTestVisible=false,
+        VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
+    readonly TextBlock outputReport=Label("",11);
     readonly ItemsRepeater queueRows=new();
     readonly StackPanel upNext=new(){Spacing=5};
     readonly ScrollViewer nextPanel=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,Visibility=Visibility.Collapsed};
@@ -25,6 +29,7 @@ sealed partial class Desktop
     Grid stageMeter=null!;
     readonly Border playedLine=new(),levelLine=new();
     Button selectLyrics=null!,selectQueue=null!;
+    bool centered;
     bool syncingStage,wasHome,wasCatalog;
     double previousAnchor;
 
@@ -49,7 +54,10 @@ sealed partial class Desktop
         fill.Background=Paint(0xffffff,220);
         fill.HorizontalAlignment=HorizontalAlignment.Left;
         fill.CornerRadius=new CornerRadius(4);
-        void Sync()=>fill.Width=rail.ActualWidth*Math.Clamp(slider.Value/Math.Max(.01,slider.Maximum),0,1);
+        void Sync() {
+            fill.Width=rail.ActualWidth*Math.Clamp(slider.Value/Math.Max(.01,slider.Maximum),0,1);
+            if(slider==stageVolume) volumeThumb.Translation=new Vector3((float)fill.Width-6.5f,0,0);
+        }
         rail.SizeChanged+=(_,_)=>Sync();
         slider.ValueChanged+=(_,_)=>Sync();
         slider.IsThumbToolTipEnabled=false;
@@ -87,18 +95,27 @@ sealed partial class Desktop
             host.Background=Paint(0x131728,165);
             chrome.Children.Add(host);
         }
-        Pill(levelGlass,true);
         Pill(panelGlass,false);
-        var volumeRow=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10,Margin=new Thickness(15,0,15,0)};
-        volumeRow.Children.Add(Symbol("\uE767",15));
-        var volumeMeter=Meter(stageVolume,levelLine,"音量",4);
-        volumeMeter.Width=98;
-        volumeRow.Children.Add(volumeMeter);
-        levelGlass.Children.Add(volumeRow);
+        foreach(int size in new[]{17,0,17,32})
+            volumeRow.ColumnDefinitions.Add(new ColumnDefinition{Width=size==0?new GridLength(1,GridUnitType.Star):new GridLength(size)});
+        void Place(FrameworkElement view,int column) {Grid.SetColumn(view,column);volumeRow.Children.Add(view);}
+        Place(Symbol("\uE993",14),0);
+        var volumeMeter=Meter(stageVolume,levelLine,"应用音量",4);
+        volumeThumb.Background=Paint(0xffffff);
+        volumeMeter.Children.Add(volumeThumb);
+        stageVolume.SmallChange=.02;
+        stageVolume.LargeChange=.1;
+        stageVolume.GotFocus+=(_,_)=>volumeThumb.BorderThickness=new Thickness(2);
+        stageVolume.LostFocus+=(_,_)=>volumeThumb.BorderThickness=new Thickness(0);
+        volumeThumb.BorderBrush=Paint(0xf34254);
+        Place(volumeMeter,1);
+        Place(Symbol("\uE995",15),2);
+        Place(OutputButton(outputReport,default,true),3);
+        outputReport.HorizontalAlignment=HorizontalAlignment.Center;
         stageVolume.ValueChanged+=(_,_)=>{if(!syncingStage && full) transport.Volume=stageVolume.Value;};
         var toggle=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,Margin=new Thickness(4,0,4,0)};
-        selectLyrics=StageButton(Symbol("\uE90A",16),"歌词",()=>SwitchPanel(false),32);
-        selectQueue=StageButton(Symbol("\uE8FD",16),"播放队列",()=>SwitchPanel(true),32);
+        selectLyrics=StageButton(Symbol("\uE90A",16),"歌词",()=>TogglePanel(false),32);
+        selectQueue=StageButton(Symbol("\uE8FD",16),"播放队列",()=>TogglePanel(true),32);
         toggle.Children.Add(selectLyrics);
         toggle.Children.Add(selectQueue);
         panelGlass.Children.Add(toggle);
@@ -124,6 +141,8 @@ sealed partial class Desktop
         keys.Children.Add(StageButton(stagePlay.View,"播放或暂停",TogglePlayback,48));
         keys.Children.Add(StageButton(new TransportMark(1,32).View,"下一首",()=>Next(1),46));
         now.Children.Add(keys);
+        now.Children.Add(volumeRow);
+        now.Children.Add(outputReport);
         stageSeek.ValueChanged+=(_,_)=>{if(!syncingStage && full) transport.SeekTo(stageSeek.Value);};
         transport.Changed+=SyncStage;
         queueRows.ItemTemplate=(DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
@@ -172,13 +191,18 @@ sealed partial class Desktop
         double w=body.ActualWidth,h=body.ActualHeight;
         double progress=Math.Clamp((h-600)/168,0,1);
         double scale=Math.Max(1,Math.Min(w/1200,h/768));
-        now.Width=Math.Max(160,Math.Min(w*.5-46,(320+102*progress)*scale));
-        double size=Math.Min(now.Width,Math.Min((238+112*progress)*scale,Math.Max(90,h-240)));
-        double top=Math.Clamp(38+(42-Math.Clamp(600-h,0,50)+20*progress)*scale,12,Math.Max(12,h-size-190));
+        Grid.SetColumnSpan(now,2);
+        now.TranslationTransition=QuietMotion()?null:new Vector3Transition{Duration=TimeSpan.FromMilliseconds(365)};
+        now.Translation=new Vector3(centered?0:(float)(-w*.25),0,0);
+        now.Width=Math.Max(160,Math.Min(w*(centered?.85:.5)-46,(320+102*progress)*scale*(centered?1.12:1)));
+        double size=Math.Min(now.Width,Math.Min((238+112*progress)*scale*(centered?1.18:1),Math.Max(78,h-(centered?280:303))));
+        double top=Math.Clamp(38+(42-Math.Clamp(600-h,0,50)+20*progress)*scale,12,Math.Max(12,h-size-256));
         cover.Width=cover.Height=size;
+        if(centered) top=Math.Max(10,(h-size-256)*.5);
         now.Margin=new Thickness(0,top,0,0);
-        title.Margin=new Thickness(0,Math.Clamp(h-top-size-194,12,42*scale),0,0);
+        title.Margin=new Thickness(0,Math.Clamp(h-top-size-260,12,42*scale),0,0);
         stageMeter.Margin=new Thickness(0,Math.Clamp((h-570)*.09+9,9,26),0,-6);
+        volumeRow.Margin=new Thickness(8,Math.Clamp((h-585)*.08,0,17),8,0);
         double right=Math.Max(32,w*.045);
         lyrics.View.Margin=new Thickness(0,88,right,74);
         nextPanel.Margin=new Thickness(22,90,right,82);
@@ -318,16 +342,39 @@ sealed partial class Desktop
         LocalRow(host,entry,by,duration,line);
     }
 
-    void SwitchPanel(bool queueMode,bool animate=true)
+    void TogglePanel(bool queueMode)
     {
+        bool close=!centered && immersiveQueue==queueMode;
+        SwitchPanel(queueMode,true,close);
+    }
+
+    void SwitchPanel(bool queueMode,bool animate=true,bool close=false)
+    {
+        var previous=cover.ActualWidth;
+        var changed=centered!=close;
+        centered=close;
+        if(changed) {
+            SizeStage();
+            if(previous>0 && !QuietMotion()) {
+                var v=ElementCompositionPreview.GetElementVisual(cover);
+                v.CenterPoint=new Vector3((float)cover.Width/2,(float)cover.Height/2,0);
+                var spring=v.Compositor.CreateSpringVector3Animation();
+                spring.Period=TimeSpan.FromMilliseconds(355);
+                spring.DampingRatio=.91f;
+                spring.InitialValue=new Vector3((float)(previous/cover.Width),(float)(previous/cover.Width),1);
+                spring.FinalValue=Vector3.One;
+                v.StartAnimation("Scale",spring);
+            }
+        }
+        if(close) queueMode=false;
         immersiveQueue=queueMode;
         if(queueMode) DrawQueue(true); else lyrics.ResumeFocus();
         nextPanel.IsEnabled=queueMode;
         foreach(var item in upNext.Children)
             if(item is Button b) b.IsTabStop=queueMode;
         selectQueue.Background=Paint(0xffffff,queueMode?(byte)55:(byte)0);
-        selectLyrics.Background=Paint(0xffffff,queueMode?(byte)0:(byte)55);
-        emptySong.Visibility=!queueMode && !lyrics.HasText?Visibility.Visible:Visibility.Collapsed;
+        selectLyrics.Background=Paint(0xffffff,queueMode || close?(byte)0:(byte)55);
+        emptySong.Visibility=!close && !queueMode && !lyrics.HasText?Visibility.Visible:Visibility.Collapsed;
         nextPanel.Visibility=Visibility.Visible;
         void Move(FrameworkElement view,bool visible,float side)
         {
@@ -353,7 +400,7 @@ sealed partial class Desktop
             spring.FinalValue=dest;
             v.StartAnimation("Scale",spring);
         }
-        Move(lyrics.View,!queueMode,0);
+        Move(lyrics.View,!queueMode && !close,0);
         Move(nextPanel,queueMode,1);
     }
 }

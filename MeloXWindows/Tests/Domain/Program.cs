@@ -2,6 +2,16 @@ using System.IO;
 using MeloX.Audio;
 using System;
 using MeloX.Lyrics;
+var duet=Timeline.Ttml("""
+<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+<p begin="00:00.000" end="2s" ttm:agent="v1"><span begin="0s" end="1s">朝</span><span begin="1s" end="2s">阳</span><span ttm:role="x-translation">Sunrise</span><span ttm:role="x-roman">zhāo yáng</span><span ttm:role="x-bg"><span begin="900ms" end="1.9s">啊</span></span></p>
+<p begin="2s" end="00:00:04.000" ttm:agent="v2">河岸</p>
+</div></body></tt>
+""");
+if(duet.Lines[0] is not {Text:"朝阳",Words.Length:2,Backing.Start:.9,Translation:"Sunrise",Roman:"zhāo yáng"} ||
+    !duet.Lines[1].Right || duet.At(3)!=1 || duet.At(.1)!=0) throw new Exception("TTML vocal roles");
+try { Timeline.Ttml("<!DOCTYPE tt><tt/>"); throw new Exception("DTD accepted"); } catch(System.Xml.XmlException) {}
+Console.WriteLine("TTML duo, backing, inline annotations, reverse seek and DTD rejection passed");
 if(OperatingSystem.IsWindows() && Array.Exists(args,x=>x=="--codecs")) {
     foreach(var ext in CodecProbe.Formats) {
         Console.WriteLine("Native decoder "+ext);

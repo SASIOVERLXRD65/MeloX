@@ -103,3 +103,7 @@ C15 Windows CI 52427292148 通过右上入口和原版 WASM 离线合成信号�
 - LibraryStore / LibrarySongsView → Services/Collections.cs、App/CollectionView.cs。喜欢歌单顺序及反序、全量搜索和分页，未返回顺序时仅能用服务备用列表。
 - DesktopLocalLibraryView / LocalMusicArtworkView → LocalMusic.cs、LibraryRows.cs。歌曲列表、文件和目录、搜索排序。专辑墙、监视目录未接入。
 - MusicQuality / DesktopPlaybackControls → Services/Netease.cs、Playback.cs、PlayerViews.cs、Stage.cs。音质详情独立，主界面仅显示已返回的档位，保留选档与降级行为。
+
+#### C17
+- NowPlayingLyricsPage → LyricSweep.cs、LyricDepth、LyricScroll，独立原生字符位置和遮罩。时钟来自 MediaPlaybackSession，保留减弱动画、手动浏览、翻译及罗马音。TTML 支持局部子集，未复制 AGPL 实现。上游视觉参考 https://github.com/kmgcc/melismakit-ios 和 https://github.com/kmgcc/melismakit 。
+- Stage / AudioRoute：收起右面板后居中、下置音量滑杆与系统输出选择；队列算法单独推进。

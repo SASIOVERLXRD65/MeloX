@@ -4,9 +4,15 @@ using System.Text.RegularExpressions;
 namespace MeloX.Lyrics;
 
 public record Word(double Start, double Duration, string Text);
-public record Line(double Start, double Duration, string Text, Word[] Words);
+public record Line(double Start, double Duration, string Text, Word[] Words)
+{
+    public bool Right {get;init;}
+    public string? Translation {get;init;}
+    public string? Roman {get;init;}
+    public Line? Backing {get;init;}
+}
 
-public sealed class Timeline
+public sealed partial class Timeline
 {
     static readonly Regex Stamp = Pattern(@"\[([0-9]+):([0-9]+(?:[.:][0-9]+)?)\]");
     static readonly Regex Header = Pattern(@"^\[([0-9]+),([0-9]+)\]");

@@ -24,12 +24,13 @@ sealed partial class LyricPane
     static void ClearSoft(Grid layer)
     {
         layer.Children[0].Opacity=1;
-        if(layer.Children.Count>1) layer.Children.RemoveAt(1);
+        if(layer.Children.Count>1 && layer.Children[1] is Border) layer.Children.RemoveAt(1);
     }
 
     public void StageFont(double size)
     {
         if(stageFont==size) return;
+        ResetSweep();lastTime=double.NaN;
         stageFont=size;
         for(int i=0;i<words.Count;i++) {
             if(size>0 && !Contrast) words[i].Foreground=i<=sung?stageInk:pendingInk;

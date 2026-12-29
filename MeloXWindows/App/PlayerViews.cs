@@ -160,7 +160,7 @@ sealed partial class Desktop
     void RenderLyrics(object? sender,object e)
     {
         if(stopped) return;
-        if(!mini && !(full && immersiveQueue)) lyrics.FollowFrame();
+        if(!mini && !(full && (immersiveQueue || centered))) lyrics.FollowFrame();
         if(!media.IsValueCreated) return;
         if(mini) {
             bool playing=active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing;
@@ -170,7 +170,7 @@ sealed partial class Desktop
             }
         }
         if(active==null || !lyrics.HasText) return;
-        if(full && immersiveQueue) return;
+        if(full && (immersiveQueue || centered)) return;
         if(!mini && lyrics.View.Visibility==Visibility.Collapsed) return;
         if((!reduced || mini || full) && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing)
             lyrics.Update(player.PlaybackSession.Position.TotalSeconds);
@@ -200,7 +200,7 @@ sealed partial class Desktop
         if(full) {
             if(artwork.Source==null) DefaultScene();
             SizeStage();
-            SwitchPanel(immersiveQueue,false);
+            SwitchPanel(immersiveQueue,false,centered);
             SyncStage();
         } else {
             nextPanel.Visibility=emptySong.Visibility=Visibility.Collapsed;

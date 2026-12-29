@@ -248,3 +248,6 @@ C16 首轮 52453926809 在搜索文本变化事件之前断言失败，Windows �
 
 ### C16 已发布 windows-c16-test-20261229-bf4848d
 源码 bf4848dd9516f46f4501475b6132fe44a2f090e2，CI 52454537928，转存 52455121785，公开下载 SHA256 5e39495d73180bb578cc669ccad0632c8e0c7cc20f6d88e20265516be40cf0b3。C15 升级、安装启动、卸载、34 项合成歌单宽窄布局、收藏反序与恢复、五个带 ID3 与自制封面的合成 MP3、首行实际封面以及搜索和重载通过。真实私密歌单顺序与授权音质待验。
+
+### C17 沉浸布局与歌词（接续 92ebda6）
+参考 youshen2/MeloX #69、2a360d8 的 NowPlayingLyricsPage、MelismaDocument / MelismaLyricsSurface 及 MeloX/Core/Lyrics/TTMLLyricParser.swift。感谢 kmgcc/melismakit-ios 与 kmgcc/melismakit（AGPL-3.0）和 AMLL 的视觉参考。本版没有引入其代码、资源或运行时，独立用 WinUI TextBlock、字符布局矩形、裁剪和 Windows Composition 实现。LyricSweep.cs 保持稳定字重，按实际音节进度推进填色，光晕、长音行抬升和行间错峰，对减少动画与高对比降级。Lyrics/Ttml.cs 支持本地带 begin/end 的 p、直接子 span、agent 对侧对齐、x-bg 伴唱时段、x-translation 与 x-roman，禁用 DTD。不声称全 TTML 或各声部同时独立逐字。Stage.cs 移动音量滑杆、左右扬声器、真实 Windows 设备菜单、歌词/队列切换或居中收起。VolumeSmoke.cs 仅在 GitHub 托管的合成测试进程检查本窗口输入。StageSmoke.cs 使用自写歌词及 Stopwatch 驱动测试时间，RenderTargetBitmap 抓取原生运行视图帧；不能测实际音频时钟、系统合成帧率或证明屏幕最终阴影。Linux 类型检查和 Tests/domain.sh 通过。

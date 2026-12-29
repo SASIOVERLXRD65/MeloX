@@ -47,12 +47,20 @@ sealed partial class Desktop
 
     void RoutePicker(StackPanel panel,TextBlock report,CancellationToken ct)
     {
-        var route=ActionButton(RouteStatus(),async (sender,_)=>{
+        panel.Children.Add(Label("音频输出 · 仅此应用",14,true));
+        panel.Children.Add(OutputButton(report,ct,false));
+    }
+
+    Button OutputButton(TextBlock report,CancellationToken ct,bool stage)
+    {
+        var route=ActionButton(stage?(object)Symbol("\uE7F5",16):RouteStatus(),async (sender,_)=>{
             var button=(Button)sender;
             button.IsEnabled=false;
             try {
                 var list=await Outputs(ct);
+                if(stopped || stage && !full) return;
                 var menu=new MenuFlyout();
+                if(list.Length==0) menu.Items.Add(new MenuFlyoutItem{Text="未检测到可用输出设备",IsEnabled=false});
                 void Add(DeviceInformation? device) {
                     var item=new MenuFlyoutItem{Text=device?.Name??"跟随 Windows 默认设备"};
                     item.Click+=(_,_)=>{
@@ -61,21 +69,29 @@ sealed partial class Desktop
                             if(device!=null) WatchOutput();
                             player.AudioDevice=device;
                             outputDevice=device;
-                            button.Content=RouteStatus();
-                            report.Text="已切换本次运行的输出设备，可播放合成音检查";
+                            if(stage) ToolTipService.SetToolTip(button,RouteStatus());
+                            else button.Content=RouteStatus();
+                            report.Text=stage?RouteStatus():"已切换本次运行的输出设备，可播放合成音检查";
                         } catch(Exception) {report.Text="无法切换，请检查设备后重试";}
                     };
                     menu.Items.Add(item);
                 }
                 Add(null);
                 foreach(var device in list) Add(device);
-                report.Text=list.Length==0?"未检测到可用输出设备":$"检测到 {list.Length} 个输出设备";
+                if(!stage) report.Text=list.Length==0?"未检测到可用输出设备":$"检测到 {list.Length} 个输出设备";
                 menu.ShowAt(button);
             } catch(OperationCanceledException) {}
             catch(Exception) {report.Text="无法查询系统音频输出";}
             finally {button.IsEnabled=true;}
         });
-        panel.Children.Add(Label("音频输出 · 仅此应用",14,true));
-        panel.Children.Add(route);
+        if(stage) {
+            route.Width=route.Height=32;
+            route.Padding=new Thickness(0);
+            route.Background=Paint(0xffffff,18);
+            route.CornerRadius=new CornerRadius(16);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(route,"音频输出设备");
+            ToolTipService.SetToolTip(route,"选择音频输出");
+        }
+        return route;
     }
 }

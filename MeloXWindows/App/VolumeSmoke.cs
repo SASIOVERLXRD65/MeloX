@@ -1,0 +1,56 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+
+namespace MeloX;
+
+sealed partial class Desktop
+{
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr info);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr info);
+
+    async Task<string> VolumeCheck()
+    {
+        if(!Smoke || Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted" ||
+           Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true") return "";
+        double previous=transport.Volume;
+        Full(true);
+        try {
+            await Task.Delay(750);
+            var peer=FrameworkElementAutomationPeer.CreatePeerForElement(stageVolume);
+            ((IRangeValueProvider)peer).SetValue(.35);
+            await Task.Delay(120);
+            if(Math.Abs(player.Volume-.35)>.005) throw new Exception("MediaPlayer volume mismatch");
+            bool Ours()=>GetForegroundWindow()==WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if(!Ours()) return " volumeAPI=ok noForeground";
+            var rect=peer.GetBoundingRectangle();
+            if(rect.Width<50 || rect.Height<5) return " volumeAPI=ok noSliderRect";
+            int y=(int)(rect.Y+rect.Height/2);
+            void Cursor(double f)=>SetCursorPos((int)(rect.X+8+(rect.Width-16)*f),y);
+            Cursor(.35);
+            await Task.Delay(100);
+            if(!Ours()) return " volumeAPI=ok noForeground";
+            mouse_event(2,0,0,0,0);
+            try {
+                for(int step=1;step<=6 && Ours();step++) {Cursor(.35+step*.04);await Task.Delay(35);}
+            } finally {mouse_event(4,0,0,0,0);}
+            await Task.Delay(150);
+            double dragged=player.Volume;
+            if(Ours() && stageVolume.Focus(FocusState.Keyboard)) {
+                keybd_event(0x27,0,1,0);
+                keybd_event(0x27,0,3,0);
+            }
+            await Task.Delay(180);
+            return $" volumeAPI=ok drag={dragged:F3} key={player.Volume:F3}";
+        } finally {
+            stageVolume.Value=previous;
+            Full(false);
+            await Task.Delay(300);
+        }
+    }
+}

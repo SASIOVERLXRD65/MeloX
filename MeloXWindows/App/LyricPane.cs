@@ -48,11 +48,12 @@ sealed partial class LyricPane
         WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(owner));
         picker.FileTypeFilter.Add(".lrc");
         picker.FileTypeFilter.Add(".yrc");
+        picker.FileTypeFilter.Add(".ttml");
         var file = await picker.PickSingleFileAsync();
         if (file == null) return;
         if ((await file.GetBasicPropertiesAsync()).Size > 1024*1024) throw new FormatException();
         string text = await FileIO.ReadTextAsync(file);
-        var timeline = await System.Threading.Tasks.Task.Run(() => new Timeline(text,text));
+        var timeline = await System.Threading.Tasks.Task.Run(() => file.FileType.Equals(".ttml",StringComparison.OrdinalIgnoreCase)?Timeline.Ttml(text):new Timeline(text,text));
         if (timeline.Lines.Count is 0 or > 4000) throw new FormatException();
         tracks[song]=timeline;
         if (stillCurrent()) Show(song);
@@ -61,6 +62,7 @@ sealed partial class LyricPane
     public void Show(StorageFile song)=>Display(tracks.GetValueOrDefault(song));
     public void Display(Timeline? source,Timeline? translation=null,Timeline? roman=null,string?[]? translations=null,string?[]? romanization=null)
     {
+        ResetSweep();
         follow.Reset();
         previousFrame=0;
         pressed=browsing=false;
@@ -76,10 +78,14 @@ sealed partial class LyricPane
         romanization??=Annotation.Attach(current,roman);
         foreach(var line in current.Lines) {
             var row=new StackPanel{Tag=line,Opacity=.6,Padding=new Thickness(8,14,26,14),Spacing=4};
-            row.Children.Add(Primary(Label(line.Text),View.Items.Count));
-            foreach(var extra in new[]{translations[View.Items.Count],romanization[View.Items.Count]})
+            var primary=Label(line.Text);
+            if(line.Right) primary.TextAlignment=TextAlignment.Right;
+            row.Children.Add(Primary(primary,View.Items.Count));
+            if(line.Backing is {} bg) row.Children.Add(new TextBlock{Tag=bg,Text=bg.Text,FontSize=20,
+                TextAlignment=line.Right?TextAlignment.Right:TextAlignment.Left,Opacity=.45,TextWrapping=TextWrapping.Wrap});
+            foreach(var extra in new[]{line.Translation??translations[View.Items.Count],line.Roman??romanization[View.Items.Count]})
                 if(!string.IsNullOrWhiteSpace(extra))
-                    row.Children.Add(new TextBlock{Text=extra,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
+                    row.Children.Add(new TextBlock{Text=extra,TextAlignment=line.Right?TextAlignment.Right:TextAlignment.Left,FontSize=15,Opacity=.75,TextWrapping=TextWrapping.Wrap});
             View.Items.Add(row);
         }
         ResizeInsets();
@@ -114,14 +120,19 @@ sealed partial class LyricPane
         string counter=remaining==0?"":remaining.ToString();
         if(countdown.Text!=counter) countdown.Text=counter;
         if(index!=active) {
+            ResetSweep();
             if(active>=0) {
                 var old=(StackPanel)View.Items[active];
                 Emphasize(old,false);
                 old.Children.RemoveAt(0);
-                old.Children.Insert(0,Primary(Label(current.Lines[active].Text),active));
+                var previous=Label(current.Lines[active].Text);
+                if(current.Lines[active].Right) previous.TextAlignment=TextAlignment.Right;
+                old.Children.Insert(0,Primary(previous,active));
+                if(old.Children.Count>1 && old.Children[1] is TextBlock {Tag:Line} backing) backing.Opacity=.45;
             }
             int prior=active;
             active=index;
+            Cascade(prior,index);
             DepthNear(prior);
             DepthNear(index);
             words.Clear();
@@ -136,6 +147,7 @@ sealed partial class LyricPane
             segments=Motion.Segments(line);
             if(segments.Length>0) {
                 var text=Label("");
+                if(line.Right) text.TextAlignment=TextAlignment.Right;
                 foreach(var word in segments) {
                     var run=new Run{Text=word.Text};
                     text.Inlines.Add(run);
@@ -149,7 +161,21 @@ sealed partial class LyricPane
         if(active>=0 && !browsing && scroller!=null && scroller.ViewportHeight>0 &&
            View.ContainerFromIndex(active) is FrameworkElement item && item.ActualHeight>scroller.ViewportHeight)
             RequestFocus();
-        if(active<0 || words.Count==0) return;
+        if(active<0) return;
+        var focused=(StackPanel)View.Items[active];
+        if(focused.Children.Count>1 && focused.Children[1] is TextBlock {Tag:Line bg} backingText)
+            backingText.Opacity=seconds>=bg.Start && seconds<bg.Start+bg.Duration?1:.45;
+        if(words.Count==0) return;
+        if(stageFont>0 && !Contrast && !Reduced) {
+            var layer=(Grid)focused.Children[0];
+            var primary=(TextBlock)layer.Children[0];
+            if(sweep==null) {
+                foreach(var run in words) {run.ClearValue(TextElement.ForegroundProperty);run.ClearValue(TextElement.FontWeightProperty);}
+                sweep=new Sweep(layer,primary,segments,words.ToArray());
+            }
+            try {if(sweep.Draw(seconds)) SweepSamples++;return;}
+            catch(Exception) {ResetSweep();}
+        } else ResetSweep();
         var (through,next)=Motion.Progress(segments,seconds);
         if(next!=lit || through!=sung) {
             if(lit>=0) {
