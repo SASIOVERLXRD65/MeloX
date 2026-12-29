@@ -251,6 +251,8 @@ public sealed partial class Netease : IDisposable
                 && ar.ValueKind==JsonValueKind.Array)
                 artists=string.Join(" / ",ar.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.Object &&
                     x.TryGetProperty("name",out _)).Select(x=>x.GetProperty("name").ToString()));
+            if(kind==Kind.Podcast && item.TryGetProperty("dj",out var dj) && dj.ValueKind==JsonValueKind.Object &&
+                dj.TryGetProperty("nickname",out var host)) artists=host.ToString();
             long owner=0;
             if(kind==Kind.Playlist && item.TryGetProperty("userId",out var creator) && creator.ValueKind==JsonValueKind.Number) creator.TryGetInt64(out owner);
             static long Count(JsonElement e,string key)=>e.TryGetProperty(key,out var v) &&
@@ -292,14 +294,10 @@ public sealed partial class Netease : IDisposable
         if(category=="推荐") return await Discover(ct);
         if(category=="排行榜" && User==null) return await PublicPlaylists("api/toplist","list",ct);
         if(category=="排行榜") return Parse((await Call("toplist",new(),ct))["list"],Kind.Playlist);
-        if(category=="播客") return Parse((await Call("djradio/hot",new(){["limit"]=30,["offset"]=0},ct))["djRadios"],Kind.Podcast);
-        if(category=="云盘") {
-            if(User==null) throw new ServiceError("请先登录网易云音乐");
-            var rows=(await Call("v1/cloud/get",new(){["limit"]=100,["offset"]=0},ct))["data"] as JsonArray;
-            return rows?.OfType<JsonObject>().SelectMany(x=>Parse(new JsonArray(x["simpleSong"]?.DeepClone()),Kind.Song)).ToArray()??[];
-        }
+        if(category=="播客") return await Podcasts(ct);
+        if(category=="云盘") return await CloudPage(0,ct);
         bool premium=category=="精品";
-        var fields=new JsonObject {["cat"]=premium?"全部":category,["limit"]=30,["total"]=true};
+        var fields=new JsonObject {["cat"]=premium?"全部":category,["limit"]=50,["total"]=true};
         if(premium) fields["lasttime"]=0;
         else { fields["order"]="hot"; fields["offset"]=0; }
         return Parse((await Call(premium?"playlist/highquality/list":"playlist/list",fields,ct))["playlists"],Kind.Playlist);
@@ -347,9 +345,7 @@ public sealed partial class Netease : IDisposable
 
     public async Task<HashSet<long>> Favorites(CancellationToken ct)
     {
-        var id=User?.Id??throw new ServiceError("请先扫码登录");
-        var root=await Call("song/like/get",new(){["uid"]=id},ct);
-        return root["ids"]?.Deserialize<HashSet<long>>()??throw new ServiceError("未取得收藏列表");
+        return (await FavoriteOrder(ct)).ToHashSet();
     }
 
     public async Task<Item[]> Songs(IEnumerable<long> ids,CancellationToken ct)

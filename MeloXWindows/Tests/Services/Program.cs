@@ -1,11 +1,26 @@
 using MeloX.Services;
 using System.Text.Json.Nodes;
 
+if(Netease.Categories.Distinct().Count()!=13) throw new Exception("Discovery");
+var pages=new SongCollection(Enumerable.Range(1,247).Select(x=>(long)x).ToArray(),(ids,ct)=>
+    Task.FromResult(ids.Reverse().Where(id=>id!=4).Select(id=>new Item(id,"歌曲"+id,Kind.Song,"合成")).ToArray()));
+await pages.Ensure(1,default);
+if(pages.Loaded!=100 || pages.Matches("")[3].Id!=5) throw new Exception("Order");
+try {await pages.Ensure(247,new CancellationToken(true)); throw new Exception("Cancellation");} catch(OperationCanceledException) {}
+await pages.Ensure(247,default);
+var allSongs=pages.Matches("");
+if(allSongs.Length!=246 || pages.Matches("曲245").Single().Id!=245 ||
+    !SongCollection.PlayOrder(allSongs,true).OrderBy(s=>s.Id).SequenceEqual(allSongs)) throw new Exception("Full search");
+Console.WriteLine("Collection order, unavailable rows, paging, cancellation, full search and shuffle passed");
 var metadata=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"fixture","dt":124000,"al":{"picUrl":"http://p1.music.126.net/a.jpg"}},{"id":5,"name":"denied","picUrl":"https://p1.music.126.net.invalid/private","trackCount":50,"playCount":12345}]"""),Kind.Song);
 if(metadata[0].Duration!="2:04" || metadata[0].Cover!="https://p1.music.126.net/a.jpg" ||
     metadata[1] is not {Cover:null,Tracks:50,Plays:12345}) throw new Exception("Catalog metadata");
 using var api=new Netease();
 if(args.Contains("--public-playlists")) {
+    foreach(var group in new[]{await api.Releases("全部",default),await api.Podcasts(default)}) {
+        if(group.Length==0 || group[0].Cover==null || group[0].Artist=="") throw new Exception("Home feed");
+        Console.WriteLine($"Public home {group[0].Kind} count {group.Length}");
+    }
     foreach(string category in new[]{"推荐","排行榜"}) {
         var playlists=await api.Browse(category,default);
         int covers=playlists.Where(p=>p.Cover!=null && p.Name.Trim()!="").Select(p=>p.Cover).Distinct().Count();

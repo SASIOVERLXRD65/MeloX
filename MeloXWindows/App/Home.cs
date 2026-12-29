@@ -167,6 +167,8 @@ sealed partial class Desktop
         content.Children.Add(albums);
         content.Children.Add(trending);
         content.Children.Add(moreHome);
+        sectionBody.Visibility=Visibility.Collapsed;
+        content.Children.Add(sectionBody);
         albums.ViewChanged+=(_,_)=>{albumOffset=albums.HorizontalOffset;RefreshGlass();};
         home.ViewChanged+=(_,_)=>RefreshGlass();
         shelf.SizeChanged+=(_,_)=>InvalidateArt();
@@ -221,6 +223,7 @@ sealed partial class Desktop
         home.Visibility=Visibility.Visible;
         browser.Visibility=Visibility.Collapsed;
         Highlight("主页");
+        _=SelectSection(section);
         Reveal(home);
         SettleHome();
         FitHome();

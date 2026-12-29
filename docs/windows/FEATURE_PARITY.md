@@ -90,3 +90,5 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 - MeloXDesktop/Features/Player/Queue/DesktopQueueRow.swift 与 DesktopQueueMetrics.swift → App/Stage.cs。独立虚拟滚动、在线与本地封面、播放、上移、下移和移除非当前项。
 
 - C14 设备选择与自检见 App/AudioRoute.cs、WaveProbe.cs。会话范围见 Services/Netease.cs。无硬件验收，在线仍直放。
+
+- C14 首页、发现、歌单与收藏见 HomeSections.cs、Discovery.cs、CollectionView.cs。播客目前精选频道，未覆盖订阅管理。全量搜索分批拉取，缺失项按服务返回提示。

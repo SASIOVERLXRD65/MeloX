@@ -223,3 +223,6 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 
 ### C14 输出与登录检查点（基线 86191e0）
 对照 NeteaseLoginSession.swift 和 AudioPlaybackEngine.swift。AudioRoute.cs 在本地音效中提供本次进程的播放器端点，WaveProbe 同路自检，断开选中设备时暂停并恢复默认。头像菜单仅说明音乐请求是否有适用会话，不推断曲目授权。服务模拟范围检查与跨平台类型检查通过，仍待 Windows、真实设备断连和真人权限确认。
+
+### C14 首页和曲目集合（接续 829623a）
+对照 HomeView、MusicReleasesView、PodcastHomeView、ExploreView、LibrarySongsView、PlaylistDetailView 与 DesktopPlaylistDetailView。HomeSections.cs 为推荐、新歌分地区、精选播客、云盘分页保存分段及滚动，Discovery.cs 13 分类与按类标题，CollectionView.cs/Services/Collections.cs 按 ID 顺序每批 100，收藏全量搜索、歌单整单与一次性随机队列。实测公开新歌 100、播客 10、推荐 12、榜单 66，仅元数据。合成 247 项缺 1、乱序、取消和第 245 项搜索通过。未验登录云盘/收藏、超大列表性能和整单实际音频。先本地提交，合并本轮余下改动一起推送 Windows CI。

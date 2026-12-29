@@ -28,7 +28,12 @@ sealed partial class Desktop
             Feedback(button,1.04f,.92f);
             bar.Children.Add(button);
         }
-        return Horizontal(bar);
+        var scroll=Horizontal(bar);
+        scroll.Loaded+=(_,_)=>{
+            int index=Array.IndexOf(names,current);
+            if(index>0) bar.Children[index].StartBringIntoView(new BringIntoViewOptions{AnimationDesired=!reduced,HorizontalAlignmentRatio=.5});
+        };
+        return scroll;
     }
 
     static void PlaylistArt(Grid host,Item item,int pixels)
@@ -43,7 +48,7 @@ sealed partial class Desktop
     static Border Thumb(Item item,double side)=>new(){Width=side,Height=side,CornerRadius=new CornerRadius(7),
         Background=Paint(0x888890,45),Child=CoverImage(item,120)};
 
-    Button Tile(Item item,double width,bool banner=false)
+    Button Tile(Item item,double width,bool banner=false,string badgeText="今日推荐")
     {
         var face=new Grid{Height=banner?230:width,CornerRadius=new CornerRadius(14),Background=Wash(palette[(int)(item.Id%6)],0x27232C)};
         PlaylistArt(face,item,banner?960:400);
@@ -56,7 +61,7 @@ sealed partial class Desktop
             fade.GradientStops[0].Color=Ink(0,0);
             fade.GradientStops[1].Color=Ink(0,225);
             face.Children.Add(new Border{Background=fade});
-            caption.Children.Add(Label("今日推荐",13));
+            caption.Children.Add(Label(badgeText,13));
             caption.Children.Add(Label(item.Name,23,true));
         }
         if(item.Plays>0) {
@@ -118,21 +123,26 @@ sealed partial class Desktop
         home.ChangeView(null,0,null,true);
         page.Children.Add(Heading(Label("发现",40,true)));
         Reveal(home);
-        page.Children.Add(Segments(["推荐","排行榜","精品","全部","华语","欧美","流行","摇滚"],category,c=>DiscoverPage(c)));
+        page.Children.Add(Segments(Netease.Categories,category,c=>DiscoverPage(c)));
         var info=Label("正在加载…",15);
         page.Children.Add(info);
         try {
-            var items=fixture??await api.Browse(category,ct);
+            var items=fixture??discoveryCache.GetValueOrDefault(category)??await api.Browse(category,ct);
+            if(fixture==null && !ct.IsCancellationRequested && items.Length>0) discoveryCache[category]=items;
             if(ct.IsCancellationRequested) return;
             if(items.Length==0) {info.Text="暂无歌单";return;}
             page.Children.Remove(info);
-            var banner=Tile(items[0],double.NaN,true);
+            var banner=Tile(items[0],double.NaN,true,category switch {
+                "推荐"=>"今日推荐","排行榜"=>"热门榜单","精品"=>"编辑精选",_=>category+"歌单"
+            });
             var bannerFace=(Grid)((StackPanel)banner.Content).Children[0];
             page.SizeChanged+=(_,_)=>bannerFace.Height=Math.Clamp(page.ActualWidth*.41,210,340);
             banner.HorizontalAlignment=HorizontalAlignment.Stretch;
             page.Children.Add(banner);
             if(items.Length==1) return;
-            var heading=Label("更多推荐",22,true);
+            var heading=Label(category switch {
+                "推荐"=>"更多推荐","排行榜"=>"全部榜单","精品"=>"更多精品","全部"=>"热门歌单",_=>category+"歌单"
+            },22,true);
             heading.Margin=new Thickness(0,26,0,14);
             var count=Label($"{items.Length} 个歌单",13);
             count.Opacity=.65;

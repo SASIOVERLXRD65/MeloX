@@ -118,12 +118,7 @@ sealed partial class Desktop
             ActionButton("发现歌单",(_,_)=>DiscoverPage("推荐")),
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
             ActionButton("我的歌单",(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单")),
-            ActionButton("收藏歌曲",(_,_)=>Load(async ct=>{
-                var ids=await api.Favorites(ct);
-                ct.ThrowIfCancellationRequested();
-                liked=ids;
-                return await api.Songs(ids,ct);
-            },"收藏歌曲 · 最多 100 首")),
+            ActionButton("收藏歌曲",async (_,_)=>await OpenCollection()),
             ActionButton("播放队列",(_,_)=>{Page(false);Reveal(queue);}),
             quality
         };
@@ -162,6 +157,8 @@ sealed partial class Desktop
 
     void Page(bool show)
     {
+        CancelCollection();
+        RememberSection();
         libraryFilter=null;
         home.Visibility=Visibility.Collapsed;
         RefreshGlass();
@@ -195,7 +192,7 @@ sealed partial class Desktop
 
         var choices=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};
         choices.Children.Add(ActionButton("浏览推荐歌单",(_,_)=>DiscoverPage("推荐")));
-        choices.Children.Add(ActionButton("我的收藏",(_,_)=>Load(async ct=>await api.Songs(await api.Favorites(ct),ct),"收藏歌曲")));
+        choices.Children.Add(ActionButton("我的收藏",async (_,_)=>await OpenCollection()));
         intro.Children.Add(choices);
         results.Items.Add(intro);
         if(recommendations.Length>0) {
@@ -290,7 +287,7 @@ sealed partial class Desktop
     {
         results.Items.Clear();
         var matches=FilteredSongs();
-        if(libraryFilter!=null) notice.Text=$"收藏歌曲 · {matches.Length} 首（最多加载 100 首）";
+        if(libraryFilter!=null) notice.Text=$"收藏歌曲 · {matches.Length} 首";
         foreach(var item in matches) {
             var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Margin=new Thickness(0,4,0,4)};
             if(item.Kind==Kind.Song) {
@@ -358,7 +355,8 @@ sealed partial class Desktop
             var confirmed=await api.Favorites(ct);
             ct.ThrowIfCancellationRequested();
             liked=confirmed;
-            RenderResults();
+            if(collection!=null) await ShowSongs(collectionStart); else RenderResults();
+            ct.ThrowIfCancellationRequested();
             notice.Text=confirmed.Contains(song.Id)!=want?"服务端尚未同步，请刷新":want?"已收藏":"已取消收藏";
         } catch(Exception ex) {
             if(!ct.IsCancellationRequested) {liked=null;notice.Text=Message(ex);}
@@ -376,6 +374,7 @@ sealed partial class Desktop
     {
         api.Dispose();
         api=pending.Client;
+        ResetSections();
         pending.Adopted=true;
         liked=null;
         try { Store.Save("last-owner.v1",BitConverter.GetBytes(api.User!.Id)); }
@@ -407,6 +406,7 @@ sealed partial class Desktop
             queue.Items.Clear();
             api.Dispose();
             api=new();
+            ResetSections();
             liked=null;
             RefreshAvatar();
             _=RefreshHome();

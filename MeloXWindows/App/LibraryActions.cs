@@ -88,11 +88,9 @@ sealed partial class Desktop
         } catch(Exception e){if(!ct.IsCancellationRequested) notice.Text=Message(e);}
     }
 
-    void OpenDetail(Item item,int offset=0)
+    void OpenDetail(Item item)
     {
-        if(item.Kind==Kind.Playlist)
-            Load(ct=>api.PlaylistPage(item.Id,offset,ct),item.Name,item,
-                offset>0?()=>OpenDetail(item,offset-100):null,()=>OpenDetail(item,offset+100));
+        if(item.Kind==Kind.Playlist) _=OpenCollection(item);
         else Load(ct=>api.Open(item,ct),item.Name);
     }
 

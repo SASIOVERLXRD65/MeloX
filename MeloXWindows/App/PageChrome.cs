@@ -83,12 +83,8 @@ sealed partial class Desktop
     {
         var tabs=new Grid();
         foreach(var name in new[]{"推荐","音乐","播客","云盘"}) {
-            var b=Bare(Label(name,14,true),name,()=>{
-                if(name=="推荐") home.ChangeView(null,0,null,reduced);
-                else if(name=="音乐") DiscoverPage("推荐");
-                else if(name=="云盘" && api.User==null) AccountAction();
-                else Load(ct=>api.Browse(name,ct),name);
-            });
+            var b=Bare(Label(name,14,true),name,async ()=>await SelectSection(name));
+            tabButtons[name]=b;
             b.HorizontalAlignment=HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment=HorizontalAlignment.Center;
             b.Height=32;

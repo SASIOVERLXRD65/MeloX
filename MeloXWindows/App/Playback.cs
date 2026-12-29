@@ -250,7 +250,7 @@ sealed partial class Desktop
             var data=Store.Read("queue.v1");
             if(data==null) return;
             var state=JsonSerializer.Deserialize<State>(data);
-            if(state is not {Version:1} || state.Entries.Length>2000) throw new InvalidDataException();
+            if(state is not {Version:1} || state.Entries.Length>50000) throw new InvalidDataException();
             var recovered=new System.Collections.Generic.List<Entry>();
             int selected=-1;
             for(int i=0;i<state.Entries.Length;i++) {
@@ -283,6 +283,7 @@ sealed partial class Desktop
     {
         if(stopped) return;
         stopped=true;
+        sectionRequest.Cancel();
         if(outputWatcher?.Status is Windows.Devices.Enumeration.DeviceWatcherStatus.Started or Windows.Devices.Enumeration.DeviceWatcherStatus.EnumerationCompleted) outputWatcher.Stop();
         lens.Dispose();
         checkpoint.Stop();
