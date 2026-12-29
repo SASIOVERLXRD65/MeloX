@@ -30,6 +30,7 @@ public sealed class OverlapDeck : IPcmDeck
     public long Ticks(long frame)=>a.Ticks(frame);
     public ReadOnlySpan<float> Samples(int frames)=>buffer.AsSpan(0,frames*Channels);
     public bool IncomingOnly=>!cancelled && Position>=end;
+    public void AbortReads() {a.AbortRead();b.AbortRead();}
 
     // Ownership transfers only on success. Require exact-length PCM and unity rates.
     public OverlapDeck(WaveDeck outgoing,WaveDeck incoming,MixPlan plan)

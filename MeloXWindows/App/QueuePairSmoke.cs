@@ -10,6 +10,7 @@ namespace MeloX;
 
 sealed partial class Desktop
 {
+    readonly System.Collections.Generic.Dictionary<Entry,Uri> pairFixtures=new();
     TaskCompletionSource<WaveSource>? pairStarted;
 
     async Task<string> CheckQueuePair()
@@ -23,6 +24,7 @@ sealed partial class Desktop
         var first=await Tone(220);
         var second=await Tone(440);
         var third=await Tone(660);
+        await using var server=new PairFixture(WaveProbe.Tone(440));
         var broken=Path.Combine(smokeFolder,"pair-truncated.wav");
         await File.WriteAllBytesAsync(broken,WaveProbe.Tone(330)[..60]);
         try {
@@ -57,6 +59,26 @@ sealed partial class Desktop
                 pair!=null || !outputReport.Text.StartsWith("无法交叉播放"))
                 throw new Exception("Invalid pair changed selection or started playback");
             queue.Items.RemoveAt(1);
+            pairFixtures[second]=server.Address("denied");
+            await PlayPair(first,second);
+            if(waveStarts!=count || active!=prior || !outputReport.Text.Contains("授权"))
+                throw new Exception("Denied source selected");
+            pairFixtures[second]=server.Address("slow");
+            var obsolete=PlayPair(first,second);
+            await server.Stalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            CancelPairPreparation();
+            await obsolete.WaitAsync(TimeSpan.FromSeconds(3));
+            if(waveStarts!=count || active!=prior || queue.SelectedIndex!=0)
+                throw new Exception("Obsolete preparation committed");
+            pairFixtures[second]=server.Address("good");
+            int requests=server.Requests;
+            var flac=await StorageFile.GetFileFromPathAsync(MeloX.Audio.CodecProbe.Fixture("flac"));
+            editing=true;
+            try {
+                first=new Entry(null,flac);
+                queue.Items[0]=first;
+                queue.SelectedIndex=0;
+            } finally {editing=false;}
             outputReport.Text="";
             Full(true);
             SwitchPanel(true,false);
@@ -66,7 +88,7 @@ sealed partial class Desktop
             int startsBefore=waveStarts;
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(pairButton)).Invoke();
             var selected=await pairStarted.Task.WaitAsync(TimeSpan.FromSeconds(8));
-            if(waveStarts!=startsBefore+1) throw new Exception("Pair source count");
+            if(waveStarts!=startsBefore+1 || server.Requests<=requests) throw new Exception("Pair source count");
             string state="no verified device clock";
             if((await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
                 Windows.Devices.Enumeration.DeviceClass.AudioRender)).Count>0) {
@@ -101,8 +123,9 @@ sealed partial class Desktop
             StopTrack();
             await selected.Finished.WaitAsync(TimeSpan.FromSeconds(4));
             if(pair!=null || wave!=null || active!=null) throw new Exception("Pair release");
-            return "Queue WAV command -> MediaPlayer, seekable 144000 frames, released; "+state;
+            return "Queue FLAC + HTTP Range WAV -> MediaPlayer, denial and cancellation checked, seekable 144000 frames, released; "+state;
         } finally {
+            pairFixtures.Clear();
             pairStarted=null;
             StopTrack();
             Full(false);

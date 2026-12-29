@@ -6,7 +6,7 @@ namespace MeloX.Audio;
 // Only the producer changes the graph, including resetting filter history on seek.
 public sealed record Effect(Target Target,double Strength);
 
-public sealed class WaveDeck : IPcmDeck
+public sealed partial class WaveDeck : IPcmDeck
 {
     readonly Stream? stream;
     readonly LocalReader? reader;
@@ -89,8 +89,8 @@ public sealed class WaveDeck : IPcmDeck
     {
         long t=Math.Clamp(ticks,0,Ticks(Frames));
         long frame=Math.Min(Frames,(t*Rate+TimeSpan.TicksPerSecond/2)/TimeSpan.TicksPerSecond);
-        if(reader==null) stream!.Position=data+frame*stride;
-        else if(frame<Frames && (frame!=0 || Position!=0)) reader.Seek(Ticks(frame));
+        if(cache==null && reader==null) stream!.Position=data+frame*stride;
+        else if(reader!=null && frame<Frames && (frame!=0 || Position!=0)) reader.Seek(Ticks(frame));
         var next=new Graph(Rate,Channels);
         graph.Dispose();
         graph=next;
@@ -115,7 +115,8 @@ public sealed class WaveDeck : IPcmDeck
                 if(Position==0) throw new InvalidDataException("Decoder returned no audio");
                 return 0;
             }
-        } else ReadPcm(frames);
+        } else if(cache!=null) CopyCache(frames);
+        else ReadPcm(frames);
         graph.Render(samples,frames);
         Position+=frames;
         return frames;
@@ -135,5 +136,6 @@ public sealed class WaveDeck : IPcmDeck
         graph.Dispose();
         stream?.Dispose();
         reader?.Dispose();
+        cache?.Clear();
     }
 }

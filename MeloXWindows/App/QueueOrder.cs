@@ -90,6 +90,7 @@ sealed partial class Desktop
     async void Advance(int delta,bool ended=false)
     {
         if(stopped || queue.Items.Count==0) return;
+        CancelPairPreparation();
         int index=queue.SelectedIndex;
         if(ended && repeat==Repeat.One && queue.SelectedItem is Entry one) {
             await Start(one);

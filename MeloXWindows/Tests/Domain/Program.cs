@@ -16,6 +16,7 @@ if(OperatingSystem.IsWindows() && Array.Exists(args,x=>x=="--codecs")) {
     foreach(var ext in CodecProbe.Formats) {
         Console.WriteLine("Native decoder "+ext);
         Console.WriteLine(CodecProbe.Check(ext));
+        PreparedChecks.Run(ext);
         using var exclusive=File.Open(CodecProbe.Fixture(ext),FileMode.Open,FileAccess.Read,FileShare.None);
     }
 }
@@ -25,6 +26,7 @@ foreach(var (clock,opacity) in new[]{(2d,.64),(3d,.64),(4d,.88),(5d,1d),(3.5,.82
 ShuffleChecks.Run();
 MixChecks.Run();
 OverlapChecks.Run();
+RangeChecks.Run().GetAwaiter().GetResult();
 GlassChecks.Run();
 DeckChecks.Run();
 Word[] spaced=[new(1,.2,"晨"),new(2,.5,"光")];

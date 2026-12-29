@@ -75,7 +75,11 @@ sealed partial class Desktop
             var source=p.Source;
             DispatcherQueue.TryEnqueue(()=>{
                 if(!stopped && active!=null && ReferenceEquals(active,source)) {
-                    if(wave!=null && queue.SelectedItem is Entry local &&
+                    if(pair!=null && wave?.ReadFailure is {} failure) {
+                        FailPlayback(failure);
+                        return;
+                    }
+                    if(pair==null && wave!=null && queue.SelectedItem is Entry local &&
                        error==MediaPlayerError.SourceNotSupported && result!=unchecked((int)0xC00D36FA) && wave.Delivered==0) {
                         _=Start(local,resumeAt,true);
                         return;
@@ -122,6 +126,7 @@ sealed partial class Desktop
 
     void StopTrack()
     {
+        CancelPairPreparation();
         selection.Cancel();
         selection.Dispose();
         selection=new();
@@ -150,15 +155,17 @@ sealed partial class Desktop
             status.Text="正在加载…";
             string description="",badge="";
             MediaSource source;
-            if(entry.File is {} file) {
+            if(overlap!=null && prepared!=null) {
+                if(entry.File!=null) lyrics.Show(entry.File);
+                wave=new WaveSource(overlap,CurrentEffect());
+                overlap=null;
+                source=MediaSource.CreateFromMediaStreamSource(wave.Source);
+                pair=prepared;
+                badge=prepared.FirstBadge;
+                description="双曲连播 · 1 秒固定交叉淡化";
+            } else if(entry.File is {} file) {
                 lyrics.Show(file);
-                if(overlap!=null) {
-                    wave=new WaveSource(overlap,CurrentEffect());
-                    overlap=null;
-                    source=MediaSource.CreateFromMediaStreamSource(wave.Source);
-                    pair=prepared;
-                    description="双曲连播 · 1 秒固定交叉淡化";
-                } else if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
+                if(sound.Enabled && !direct && file.FileType.ToLowerInvariant() is ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac") {
                     var path=file.Path;
                     MeloX.Audio.WaveDeck? input=null;
                     try {
@@ -222,6 +229,7 @@ sealed partial class Desktop
 
     async void TogglePlayback()
     {
+        CancelPairPreparation();
         if(queue.SelectedItem is not Entry entry) {
             if(queue.Items.Count>0) queue.SelectedIndex=0;
             return;

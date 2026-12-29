@@ -27,6 +27,7 @@ sealed class WaveSource : IDisposable
     public readonly MediaStreamSource Source;
     public readonly Task Finished;
     public volatile Effect Effect;
+    public volatile string? ReadFailure;
     int closed;
     long delivered;
     public long Delivered=>Interlocked.Read(ref delivered);
@@ -77,7 +78,7 @@ sealed class WaveSource : IDisposable
         using(deck) {
             foreach(var work in requests.GetConsumingEnumerable()) {
                 try {
-                    if(Volatile.Read(ref closed)!=0) continue;
+                    if(Volatile.Read(ref closed)!=0 || ReadFailure!=null) continue;
                     if(work.Start is {} start) {
                         if(start.StartPosition is {} time)
                             start.SetActualStartPosition(TimeSpan.FromTicks(deck.Seek(time.Ticks)));
@@ -95,7 +96,16 @@ sealed class WaveSource : IDisposable
                         work.Sample!.Sample=sample;
                         Interlocked.Add(ref delivered,frames);
                     }
-                } catch(Exception) { Fail(); }
+                } catch(Exception ex) {
+                    if(Volatile.Read(ref closed)==0) {
+                        ReadFailure=ex switch {
+                            UnauthorizedAccessException=>"播放授权过期或音源已变化，请重新播放",
+                            OperationCanceledException=>"读取音频超时，请重新播放",
+                            _=>"双曲音源读取中断，请检查网络或文件"
+                        };
+                        Fail();
+                    }
+                }
                 finally { work.Complete(); }
             }
         }
@@ -105,6 +115,7 @@ sealed class WaveSource : IDisposable
     {
         if(Interlocked.Exchange(ref closed,1)!=0) return;
         requests.CompleteAdding();
+        if(deck is OverlapDeck pair) pair.AbortReads();
         Source.Starting-=Starting;
         Source.SampleRequested-=Requested;
     }

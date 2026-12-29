@@ -5,7 +5,7 @@ using MeloX.Audio;
 static class OverlapChecks
 {
     static void Check(bool value) { if(!value) throw new Exception("Overlap contract"); }
-    static byte[] Tone(int rate,int channels,int frequency)
+    internal static byte[] Tone(int rate,int channels,int frequency)
     {
         using var stream=new MemoryStream();
         using var w=new BinaryWriter(stream);

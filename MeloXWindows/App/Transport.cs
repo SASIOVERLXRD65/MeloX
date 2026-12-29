@@ -150,7 +150,7 @@ sealed class Transport
             if (updating || !seek.IsEnabled || !media.IsValueCreated) return;
             var session = media.Value.PlaybackSession;
             if (session.CanSeek && e.NewValue <= session.NaturalDuration.TotalSeconds)
-                { lyrics.ResumeFocus(); session.Position = TimeSpan.FromSeconds(e.NewValue); }
+                { SeekRequested?.Invoke(); lyrics.ResumeFocus(); session.Position = TimeSpan.FromSeconds(e.NewValue); }
         };
         timer.Tick += (_,_) => Refresh();
         View.Loaded += (_,_) => timer.Start();
@@ -176,6 +176,7 @@ sealed class Transport
 
     public Func<double,double> TrackTime {get;set;}=value=>value;
     public event Action? Changed;
+    public event Action? SeekRequested;
     public double Seconds=>seek.Value;
     public double Duration=>seek.Maximum;
     public bool CanSeek=>seek.IsEnabled;

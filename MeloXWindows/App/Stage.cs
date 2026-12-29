@@ -289,7 +289,7 @@ sealed partial class Desktop
         });
         pairButton=null;
         if(queue.SelectedItem is Entry first && PairNext(first) is {} next)
-            pairButton=ModeButton(Label("1s",14,true),"从头交叉播放两首 · 同格式 PCM WAV · 共用进度条",pair!=null,
+            pairButton=ModeButton(Label("1s",14,true),"从头交叉播放两首 · 本地同采样率和声道，线上仅限分段 WAV · 共用进度条",pair!=null,
                 ()=>_=PlayPair(first,next));
         upNext.Children.Add(modes);
         displayedUpcoming=Upcoming();

@@ -288,3 +288,7 @@ QueuePairSmoke.cs 加入截断 WAV 的准备失败、文件锁释放、保留原
 - MeloX/Core/Networking/NeteaseAPI.swift:368–518、911 playbackSource / securePlaybackURL → Windows App/Playback.cs api.Stream。先做仅本机合成流的双源缓冲、Range/超时/过期、换源取消与授权拒绝，不能复用过期 URL 或将 DRM 流交给裸 PCM 解码。
 - MeloX/Core/Playback/AutoMix/{BeatNetFeatureExtractor,AutoMixAudioAnalyzer}.swift，后者 391–402、620 起做解码、特征、Core ML 推理与 BeatNetTemporalDecoder。桌面同名目录 MeloXDesktop/Core/Playback/AutoMix。核对 Tools/BeatNet/convert_beatnet.py 与 BeatNet-NOTICE.md 的 CC BY 4.0 权重和代码许可，先验证 Windows CPU 后端、32 秒输入及 50 Hz 激活/拍点/低置信回退，再传给 Audio/MixPlan.cs。
 - vendor/AudioStreaming/Sources/AudioStreaming/Streaming/AudioPlayer/AudioPlayer.swift:39、162 AVAudioUnitTimePitch，AutoMixTempoEnvelope.swift 和 AutoMixDeckTransitionController.swift:293–373、459、528。需独立每路保调时间拉伸、延迟补偿、EQ、缓冲和源时间映射；先验证合成正弦恒定音高与拍点对齐。现有 OverlapDeck 拒绝非 1 倍速，不能用直接重采样冒充。
+
+### C19 云端独立分支 dev/windows-c19-cloud（基线 d7426d28dbca236ed9905ccf69451b562e5a71af）
+单独工作树。等待 Skydive 的本机结果，禁止据此替换本机成果。未发布、不合并。普通播放不变；沉浸队列一次性 1s 操作从头播放同采样率、同声道、各至少 2 秒的双曲。Audio/PreparedPcm.cs 用原 MF 解码器按 EOF 计数，本地压缩源只保留内存 float 分块，每首最大 128 MiB，WAV 保留原文件读取。Audio/RangeAudio.cs 仅接受已授权的官方 HTTPS PCM WAV、206 和强 ETag，128 KiB 单窗口，6 秒单段超时，拒绝重定向、过期、跨版本拼接，不传 Cookie、不持久化。QueuePair.cs 用现有 api.Stream 验权，拒绝非 WAV 网络地址，25 秒准备超时。取消、换曲、退出中断准备；WaveSource 停止时取消网络读取。普通系统播放仍可播放原支持格式。没有验证网易云实际提供此类 WAV；常见在线压缩源未接双路。没有 BeatNet、变速与自动智能混合。
+Tests/domain.sh 回环 WAV 双路对照 240000 帧，前后跳转、暂停读取、拒绝、过期、超时、断流、取消通过。安装自检在队列使用自制 FLAC 和仅绑定 127.0.0.1 的 WAV，另验拒绝和取消。后续以 Windows 日志判断，不以无端点测试代替试听。
