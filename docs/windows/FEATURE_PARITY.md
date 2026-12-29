@@ -127,3 +127,5 @@ C19 普通队列增加一次性双曲 WAV 命令，合并时间轴。不支持�
 云端第一阶段：歌单、收藏、每日推荐源上下文，侧栏队列与沉浸行复用，官网会话与相似续播。对照 MeloX/Core/Playback/Session/PlayerStore.swift play、playAll、appendAutoplayRecommendationsIfNeeded。
 
 * 1957e68 · Stage.cs + ShufflePad.cs → QueueOrder.Randomize → SmartShuffle.Order。对应 iOS ShufflePreferencesSheet.swift（8b75caf0）。二维偏好、前缀保留、共享模式存储已接，安装版面板回归 52553106889。实体输入、音频端点与高刷未验，详见 PORTING_HANDOFF。
+
+* `dev/windows-dj` 独立功能，来自 ac23222。App/DjDesk、DjVinyl、DjSleeve、DjMode、Audio/DjGrid、DjPreview 复用 QueuePair/OverlapDeck。仅本地可解码同规格每两首配对，按稳定瞬态网格和真实 PCM 交叠区混合，无法对拍时明确回退，不提供调性/小节/保调变速/手动双 Deck。83388a8 安装回归 52562625935，出声、高刷及设备计时未验。推荐来源与保调试验状态见 PORTING_HANDOFF。

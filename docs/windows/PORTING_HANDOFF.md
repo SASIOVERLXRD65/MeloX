@@ -323,3 +323,5 @@ d844b81 · Windows 52558638875 安装回归通过，实测合成 120→120 BPM �
 c0632c9 Windows CI 52560254922 通过。截图 18160703043，1028×760 与 824×612，均 scale=1，现场显示 0xC00D36FA（AudioRender endpoints=0）。勿把提交音源、切换 UI 或离线混音当作设备出声。切歌增量：DjSleeve.cs 采用两路对称增益交点切换中心封面和标题，Composition 位移/透明度 335ms，上一帧方向跟随反向跨界，减少动态直接替换；保留 PairTimeline 音频和歌词时钟。Smoke 额外注入合成时间点和快速连续切换，非硬件计时。
 
 1b3c345 Windows 52561552610：安装版已跑完 sleeve-midpoint/skip/reduced 并写出 smoke.ok，但退出发生 WinUI 参数错误（0xc000027b），不能标为通过。去掉动画批次完成事件/后续 DispatcherQueue，改用已有渲染帧回收旧层，退出工作台主动清理封面，保留原退出与安装断言。原始日志无完整堆栈，不宣称已确诊。
+
+83388a8 Windows 52562625935 全通过（含退出、卸载、sleeve-midpoint/skip/reduced）。保留普通退出路径，未规避退出码。最后按反馈使用纯深炭底与微透中性层、灰阶唱片，红紫只作识别色。独立保调试验见 dj-stretch-probe/；HOW 2 DJ 及收藏/推荐双来源待办见 DJ_RECOMMENDATIONS.md。均未接入发布版。

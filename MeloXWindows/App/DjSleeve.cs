@@ -45,7 +45,7 @@ sealed partial class Desktop
         while(sleevesHost.Children.Count>1) sleevesHost.Children.RemoveAt(0);
         if(!animate) sleevesHost.Children.Clear();
         Border cover=entry?.File is {} file?LocalArt(file,320):new Border{Width=320,Height=320,
-            Background=Wash(0x492d46,0x191625),Child=entry?.Song is {Cover:not null} song?CoverImage(song,640):Symbol("\uE8D6",54)};
+            Background=Paint(0x202020),Child=entry?.Song is {Cover:not null} song?CoverImage(song,640):Symbol("\uE8D6",54)};
         cover.CornerRadius=new(28);
         var size=djCover.Width>0?djCover.Width:150;
         djCover=new Viewbox{Width=size,Height=size,Child=cover};

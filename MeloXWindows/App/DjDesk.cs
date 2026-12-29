@@ -11,7 +11,7 @@ sealed partial class Desktop
 {
     StackPanel queueHeading=null!;
     readonly Grid djCards=new(){ColumnSpacing=10};
-    readonly Canvas djWaves=new(){Height=78,Background=Paint(0x090b11)};
+    readonly Canvas djWaves=new(){Height=78,Background=Paint(0x080808)};
     Entry? djA,djB;
     DjResult? djData;
     const uint Coral=0xff617c,Ice=0xb59afa;
@@ -21,7 +21,7 @@ sealed partial class Desktop
     bool djOpen;
     readonly TextBlock djError=DeskText("",12,0xff9fac);
     Grid normalQueueHost=null!;
-    readonly Border studio=new(){Background=Wash(0x19121c,0x08090e,0x131022),RequestedTheme=ElementTheme.Dark};
+    readonly Border studio=new(){Background=Paint(0x0B0B0B),RequestedTheme=ElementTheme.Dark};
     void ExitDj()
     {
         if(!djOpen) return;
@@ -68,8 +68,8 @@ sealed partial class Desktop
     }
     void SetupDj()
     {
-        djPanel.Background=Paint(0x000000,0);
-        djPanel.Padding=new Thickness(0);
+        djPanel.Background=Paint(0xffffff,7);
+        djPanel.Padding=new Thickness(10,4,10,4);
         var stack=new StackPanel{Spacing=10};
         djPanel.Child=stack;
         var header=new Grid{ColumnSpacing=14};

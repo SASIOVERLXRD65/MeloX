@@ -26,7 +26,7 @@ sealed partial class Desktop
         void Ring(double size,uint color,byte alpha,double thickness=1){
             disc.Children.Add(new Ellipse{Width=size,Height=size,Stroke=Paint(color,alpha),StrokeThickness=thickness});
         }
-        disc.Children.Add(new Ellipse{Fill=Wash(0x3c3841,0x09090c,0x292832,0x090a0e)});
+        disc.Children.Add(new Ellipse{Fill=Wash(0x393939,0x0a0a0a,0x292929,0x0b0b0b)});
         Ring(299,accent,135,2);Ring(292,0x070709,255,6);
         for(int i=0;i<60;i++) Ring(282-i*2.65,i%3==0?0xffffffu:0x000000u,(byte)(i%3==0?21:105),.9);
         foreach(int angle in new[]{-38,142}){
