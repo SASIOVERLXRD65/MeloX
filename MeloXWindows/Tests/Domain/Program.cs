@@ -26,6 +26,7 @@ foreach(var (clock,opacity) in new[]{(2d,.64),(3d,.64),(4d,.88),(5d,1d),(3.5,.82
 ShuffleChecks.Run();
 MixChecks.Run();
 OverlapChecks.Run();
+DjChecks.Run();
 RangeChecks.Run().GetAwaiter().GetResult();
 GlassChecks.Run();
 DeckChecks.Run();
