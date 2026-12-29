@@ -240,13 +240,6 @@ sealed partial class Desktop
         results.Items.Clear();
         actions.Children.Clear();
         openedList=context;
-        if(title.StartsWith("收藏歌曲",StringComparison.Ordinal)) {
-            searchBar.Visibility=Visibility.Collapsed;
-            libraryFilter=new TextBox{PlaceholderText="在收藏歌曲中搜索",CornerRadius=new CornerRadius(18)};
-            libraryFilter.TextChanging+=(_,_)=>{if(!ct.IsCancellationRequested) RenderResults();};
-            Highlight("收藏歌曲");
-            LibraryHeading(libraryFilter);
-        }
         actions.Children.Add(ActionButton("刷新",(_,_)=>Load(fetch,title,context,previous,next)));
         if(previous!=null) actions.Children.Add(ActionButton("上一页",(_,_)=>previous()));
         notice.Text="加载中…";

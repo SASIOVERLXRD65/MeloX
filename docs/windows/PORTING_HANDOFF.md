@@ -226,3 +226,6 @@ C12 首页实拍中残留的是 CI 合成 WAV 探测错误。无证据说明用�
 
 ### C14 首页和曲目集合（接续 829623a）
 对照 HomeView、MusicReleasesView、PodcastHomeView、ExploreView、LibrarySongsView、PlaylistDetailView 与 DesktopPlaylistDetailView。HomeSections.cs 为推荐、新歌分地区、精选播客、云盘分页保存分段及滚动，Discovery.cs 13 分类与按类标题，CollectionView.cs/Services/Collections.cs 按 ID 顺序每批 100，收藏全量搜索、歌单整单与一次性随机队列。实测公开新歌 100、播客 10、推荐 12、榜单 66，仅元数据。合成 247 项缺 1、乱序、取消和第 245 项搜索通过。未验登录云盘/收藏、超大列表性能和整单实际音频。先本地提交，合并本轮余下改动一起推送 Windows CI。
+
+### C14 私信与安装验收准备
+对照 MeloX/Core/Networking/NeteaseSocialAPI.swift 和 Core/Models/Social/PrivateMessageModels.swift，App/Messages.cs、Services/Messages.cs 通过已有会话只读列表及历史，首次 time=0，离页清空，不发送、不落盘。合成双向消息、损坏载荷、服务测试及 Linux 上 Windows 引用类型检查通过。Smoke 增加四分段、榜单、访客私信、205 首乱序歌单末页、收藏搜索，Setup/verify.ps1 使用 C13 正式测试包升级。待 Windows CI 和真实用户授权验证。

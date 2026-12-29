@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -322,16 +323,29 @@ sealed partial class Desktop
             ShowHome();
             await Task.Delay(600);
             captures+=await Snapshot("home-restored");
+            var favorites=new[]{new Item(9,"晨间练习",Kind.Song,"合成测试",Milliseconds:124000),
+                new Item(10,"风声",Kind.Song,"合成测试",Milliseconds:93000)};
+            await SelectSection("音乐",favorites);
+            captures+=await Snapshot("music");
+            await SelectSection("播客",[new Item(71,"合成电台",Kind.Podcast)]);
+            captures+=await Snapshot("podcasts");
+            await SelectSection("云盘");
+            captures+=await Snapshot("cloud-guest");
+            await SelectSection("音乐");
+            if(sectionBody.Visibility!=Visibility.Visible || sectionBody.Children.Count<4) throw new Exception("Feed restore");
+            await SelectSection("推荐");
+            DiscoverPage("排行榜",recommendations);
+            captures+=await Snapshot("charts");
+            await Messages();
+            captures+=await Snapshot("messages-guest");
             DiscoverPage("推荐",recommendations);
             await Task.Delay(400);
             captures+=await Snapshot("discovery");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(840,620));
             captures+=await Snapshot("discovery-small");
             if(((StackPanel)home.Content).ActualWidth<350) throw new Exception("Discovery layout");
-            Load(_=>Task.FromResult(new[]{new Item(9,"晨间练习",Kind.Song,"合成测试",Milliseconds:124000),
-                new Item(10,"风声",Kind.Song,"合成测试",Milliseconds:93000)}),"收藏歌曲");
             liked=new(){9,10};
-            RenderResults();
+            await OpenCollection(fixture:new SongCollection([9,10],(_,_)=>Task.FromResult(favorites)));
             captures+=await Snapshot("library-small");
             if(libraryFilter!.ActualWidth<300) throw new Exception("Pinned search width");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
@@ -349,12 +363,18 @@ sealed partial class Desktop
                 throw new InvalidOperationException("Library lost during F11 reversal");
             captures+=" library-reverse=ok";
             libraryFilter.Text="";
-            await Task.Delay(150);
+            await Task.Delay(400);
             if(results.Items.Count!=2) throw new InvalidOperationException("Library clear");
             liked.Remove(9);
             RenderResults();
             if(results.Items.Count!=1) throw new InvalidOperationException("Library removal");
             liked=null;
+            await OpenCollection(new Item(70,"日落练习",Kind.Playlist),new SongCollection(
+                Enumerable.Range(1,205).Select(i=>(long)i).ToArray(),
+                (ids,_)=>Task.FromResult(ids.Select(i=>new Item(i,$"合成练习 {i}",Kind.Song,"自写测试",Milliseconds:130000)).Reverse().ToArray())));
+            await ShowSongs(200);
+            if(visible.Length!=5 || visible[0].Id!=201) throw new Exception("Playlist pagination");
+            captures+=await Snapshot("playlist-detail");
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");

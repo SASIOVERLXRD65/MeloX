@@ -64,11 +64,7 @@ sealed partial class Desktop
             Feedback(b,1.06f,.9f);
             tools.Children.Add(b);
         }
-        Tool("\uE8BD","私信（在网易云官网打开）",async ()=>{
-            try {if(await Launcher.LaunchUriAsync(new Uri("https://music.163.com/#/msg/private"))) return;}
-            catch(Exception) {}
-            status.Text="无法打开网易云官网私信";
-        });
+        Tool("\uE8BD","私信",async ()=>await Messages());
         Tool("\uE9D9","本地音效",()=>SoundDialog());
         Tool("\uE77B","登录或查看网易云账号",()=>{},true);
         var pill=new Border{Child=tools,Padding=new Thickness(5,4,5,4),CornerRadius=new CornerRadius(24),

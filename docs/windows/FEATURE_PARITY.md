@@ -42,7 +42,7 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 |Features/Account/DesktopLoginView.swift、Core/Networking/NeteaseDirectClient.swift|无|待实现官方登录、凭据保护及登出清理|
 |Features/Search/DesktopSearchView.swift|无|目录、个人库、插件来源分开，需取消旧搜索并防止过期联想覆盖|
 |Core/Networking/NeteaseListenTogetherAPI.swift|无|创建房间、邀请、列表与指令上报、心跳、离房待验证|
-|Core/Networking/NeteaseSocialAPI.swift|无|私信列表、历史、联系人、文本及动态分享待授权验证|
+|Core/Networking/NeteaseSocialAPI.swift|Services/Messages.cs、App/Messages.cs 只读列表与历史，合成解析已测|真实登录待验，联系人、发送及动态分享未接入|
 |MeloX/Shared/Media/FavoriteSongIndicator.swift、Tests/Updates/FavoriteIndicatorChecks.swift|无|收藏状态星标与布局待对照|
 |vendor/AudioStreaming/Sources/AudioStreaming/Effects/Effects.swift|Audio/Graph.cs 对接原生符号及九种预设|仅测试程序集，未进入实际设备回调|
 |Tools/BeatNet/convert_beatnet.py、MeloX/Resources/Models/BeatNet/BeatNet-NOTICE.md|无|CC BY 4.0 模型归属 Mojtaba Heydari，原代码许可须独立核验，不加载 Apple 包|

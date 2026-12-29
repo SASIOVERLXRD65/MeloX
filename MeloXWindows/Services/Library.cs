@@ -15,13 +15,13 @@ public sealed partial class Netease
             .Select(k=>data[k]?["lyric"]?.ToString()??"").ToArray();
     }
 
-    long RequireUser()=>User?.Id??throw new ServiceError("请先扫码登录");
+    long RequireUser()=>User?.Id??throw new ServiceError("请先登录");
 
-    // Match the existing Apple client's WEAPI envelope for playlist creation/removal.
-    async Task<JsonNode> PlaylistRequest(string route,JsonObject fields,CancellationToken ct)
+    // Match the existing Apple client's WEAPI envelope for playlists and messages.
+    async Task<JsonNode> WebCall(string route,JsonObject fields,CancellationToken ct)
     {
         RequireUser();
-        var uri=new Uri(Site,"weapi/playlist/"+route);
+        var uri=new Uri(Site,"weapi/"+route);
         fields["csrf_token"]=jar.GetCookies(uri)["__csrf"]?.Value??"";
         string secret=RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",16);
         static string Encode(string text,string key) {
@@ -44,7 +44,7 @@ public sealed partial class Netease
     public async Task<long> CreatePlaylist(string name,bool hidden,CancellationToken ct)
     {
         if(name.Trim().Length is 0 or >40) throw new ServiceError("歌单名应为 1 到 40 个字符");
-        var reply=await PlaylistRequest("create",new(){["name"]=name.Trim(),["privacy"]=hidden?"10":"0",["type"]="NORMAL"},ct);
+        var reply=await WebCall("playlist/create",new(){["name"]=name.Trim(),["privacy"]=hidden?"10":"0",["type"]="NORMAL"},ct);
         long id=reply["playlist"]?["id"]?.GetValue<long>()??0;
         return id>0?id:throw new ServiceError("请刷新核对创建结果");
     }
@@ -58,7 +58,7 @@ public sealed partial class Netease
     public async Task DeletePlaylist(Item playlist,CancellationToken ct)
     {
         Own(playlist);
-        await PlaylistRequest("remove",new(){["ids"]=$"[{playlist.Id}]"},ct);
+        await WebCall("playlist/remove",new(){["ids"]=$"[{playlist.Id}]"},ct);
     }
 
     public async Task ChangeTrack(Item playlist,Item song,bool add,CancellationToken ct)

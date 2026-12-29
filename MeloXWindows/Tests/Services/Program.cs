@@ -1,6 +1,10 @@
 using MeloX.Services;
 using System.Text.Json.Nodes;
 
+var mail=Netease.ParseMail(JsonNode.Parse("""{"msgs":[{"fromUser":{"userId":1},"toUser":{"userId":5,"nickname":"合成"},"lastMsg":{"msg":"练习"},"newMsgCount":2}]}""")!,1,false).Single();
+if(mail.Peer!=5 || !mail.Mine || mail.Body!="练习" || mail.Unread!=2) throw new Exception("Conversation");
+var history=Netease.ParseMail(JsonNode.Parse("""{"msgs":[{"fromUser":{"userId":5},"msg":"{\"msg\":\"合成消息\"}","time":6},{"fromUser":{"userId":5},"msg":"{"}]}""")!,1,true);
+if(history.Length!=2 || history[0].Body!="合成消息" || history[1].Body.Contains('{')) throw new Exception("History");
 if(Netease.Categories.Distinct().Count()!=13) throw new Exception("Discovery");
 var pages=new SongCollection(Enumerable.Range(1,247).Select(x=>(long)x).ToArray(),(ids,ct)=>
     Task.FromResult(ids.Reverse().Where(id=>id!=4).Select(id=>new Item(id,"歌曲"+id,Kind.Song,"合成")).ToArray()));
