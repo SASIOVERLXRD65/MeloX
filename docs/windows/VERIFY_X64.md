@@ -108,3 +108,9 @@ C19 开发分支：暂停所有曲目，音效面板选择输出，点击「双�
 普通队列开发版 1e807d0 真机验证：导入三首自制 48 kHz 单声道 16 位 PCM WAV（如 A/B/C 各 6 秒，不同音高）。选 A，关闭单曲循环，打开沉浸队列点 1s。应从头开始，进度共 11 秒，第 5 到 6 秒 A/B 重叠，6 秒标题切到 B，B 的歌词从 1 秒继续。暂停后向后拖到 7 秒再回到 3 秒，核对 B/A、封面、歌词，恢复后听到交叉。自然结束应只进 C 一次。再试切歌、关闭、重排或移除 B，核对无残音、无旧队列复活，停止后两个文件可移动。采样率不同应保留当前播放并解释限制。在线或压缩文件不显示该命令。
 
 补充有声验收：在低音量实体端点运行带 --smoke --signal 的安装版测试（测试目录先执行 Tests/signal.ps1，按 Setup/verify.ps1 准备其余合成夹具）。确认输出 device pause, resume, seek and A/B/C advance verified。若为 no verified device clock 就未验证有声分支。手工在正常队列让 A 播放，将损坏的 WAV 放第二位，点击 1s 应提示失败并继续 A；临时断开设备应显示设备错误且不反复尝试。复接后手动重播并检查文件可释放。
+
+### C19 云分支 dec3044 有声复测（待安排，勿覆盖 Skydive）
+- 在隔离的 Windows x64 测试账户使用独立分支 dev/windows-c19-cloud，按 .github/workflows/windows-native.yml 执行 Tests/domain.ps1、发布和 Setup/verify.ps1。需要真实 AudioRender 端点，先降低设备音量。当前安装器沿用 C18 标识，切勿覆盖日用安装或当作新发行版。
+- 仅使用自制信号。验证日志 Prepared mp3/m4a/flac 的 decoded 与 compared 相等、Range pair 240000 帧、MF FLAC/HTTP maxError ≤5。安装版队列测试以合成 FLAC 和本机 WAV 点击 1s，检查 device pause, resume, seek and A/B/C advance verified。no verified device clock 表示未验声音。
+- 手工将三段同采样率同声道的自制素材（例如 6 秒 48 kHz 单声道 FLAC、PCM WAV、PCM WAV）放入普通队列。选 A 后在沉浸队列按 1s。应听到 5–6 秒 A/B 重叠，合并进度 11 秒，6 秒切 B 的标题和歌词；暂停 2 秒、拖动到 8 秒再回 3 秒，恢复后只进入 C 一次。再测试准备时切歌、混合中停止、移除下一首、退出和文件释放。不同采样率应保留原播放。
+- 断流、取消、错误范围和授权失效使用 Tests/Domain/RangeChecks.cs 及 PairFixture.cs 的回环服务复测；不要填入真实账号、签名地址或第三方音乐。上述回环与真实网易云供源分开验收。

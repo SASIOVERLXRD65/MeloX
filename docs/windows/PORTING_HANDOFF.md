@@ -294,3 +294,6 @@ QueuePairSmoke.cs 加入截断 WAV 的准备失败、文件锁释放、保留原
 Tests/domain.sh 回环 WAV 双路对照 240000 帧，前后跳转、暂停读取、拒绝、过期、超时、断流、取消通过。安装自检在队列使用自制 FLAC 和仅绑定 127.0.0.1 的 WAV，另验拒绝和取消。后续以 Windows 日志判断，不以无端点测试代替试听。
 
 1d5e8d2 Windows 52503367038 成功。首次测试揭示 M4A 直接读 EOF 有 97280 帧，原播放时长为 96000 帧。后续准备按实际 EOF 与容器时长较短者裁切，和原单曲渲染逐帧对照。网络条目只记当前音质曾返回 .wav 的提示，不存签名地址，未确定时不展示双曲按钮；选择后重新验权。加入本地 FLAC 与 HTTP Range WAV 组合的 Windows MF 转码逐帧检查。
+
+### 云分支验证完成 dec3044d837ed6db4052c87f44addfe4d5d81336
+Windows CI https://github.com/SASIOVERLXRD65/MeloX/actions/runs/52504321428 通过。MP3 90480、M4A 96000、FLAC 96000 帧均与单曲输出一致。FLAC+回环 WAV 经 MF 输出 144000 帧，16 位最大误差 2。安装版队列 UIA 操作、拒绝、取消和释放通过，AudioRender endpoints=0。测试沿用 C17→C18 安装标识，未验 C18→C19。Linux Tests/domain.sh 与 Tests/Services 通过。独立分支未合并或发布，原分支 d7426d2 保持不变。下一步先比较 Skydive 的音源、队列和时钟改动，再按 VERIFY_X64.md 有声复测。远端压缩流仍需可取消的受限解码、保调和节拍对齐，不能把本次固定淡化称为完整 AutoMix。
