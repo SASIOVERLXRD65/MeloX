@@ -287,7 +287,7 @@ sealed partial class Desktop
             autoplay=!autoplay;outputReport.Text="";
             ModesChanged();
         });
-        var mix=ModeButton(Label("◎",19,true),"智能过渡 · 暂不可用",false,()=>{});
+        var mix=ModeButton(Label("◎",19,true),"智能过渡需要节拍分析和保调变速，目前仅音效自检支持双路试听",false,()=>{});
         mix.IsEnabled=false;
         upNext.Children.Add(modes);
         displayedUpcoming=Upcoming();

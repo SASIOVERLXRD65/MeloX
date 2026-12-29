@@ -115,3 +115,5 @@ C17 (97c7149) 已在 Windows 52456000777 核验居中封面、待播队列、模
 C18 规划层 Audio/MixPlan.cs + Tests/Domain/MixChecks.cs 仅合成回归，尚未实现播放器双路渲染。
 
 C18 安装版已验证指针拖动、键盘和 MediaPlayer.Volume 同步。无音频端点，未试听。
+
+C19 双路固定交叉淡化仅音效自检。PCM 同速同格式，非在线、非压缩、非智能切歌。

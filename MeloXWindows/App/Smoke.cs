@@ -481,7 +481,6 @@ sealed partial class Desktop
             if(Environment.GetCommandLineArgs().Length>0 && Array.Exists(Environment.GetCommandLineArgs(),s=>s=="--signal")) {
 
                 result+=await VolumeCheck();
-                result+="; "+await WaveProbe.Offline().WaitAsync(TimeSpan.FromSeconds(20));
                 SoundDialog();
                 await Task.Delay(500);
                 if(soundDialog?.Content is not ScrollViewer {Content:StackPanel controlsPanel})
@@ -496,6 +495,15 @@ sealed partial class Desktop
                 if(CurrentEffect().Strength!=.6 || CurrentEffect().Target.Bass<=0 || CurrentEffect().Target.Bypass)
                     throw new InvalidOperationException("No local bass preset");
                 result+=await Snapshot("effects",controlsPanel);
+                var probe=(Button)controlsPanel.Children[controlsPanel.Children.Count-2];
+                var diagnostic=(TextBlock)controlsPanel.Children[controlsPanel.Children.Count-1];
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)
+                    Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(probe)).Invoke();
+                for(int i=0;i<300 && !diagnostic.Text.StartsWith("离线处理通过") && !diagnostic.Text.StartsWith("自检未完成");i++)
+                    await Task.Delay(100);
+                if(!diagnostic.Text.Contains("双路交叉淡化 144000"))
+                    throw new InvalidOperationException("Overlap self-test failed: "+diagnostic.Text.Split('\n')[0]);
+                result+="; "+diagnostic.Text.Split('\n')[0];
                 soundDialog.Hide();
                 await Task.Delay(400);
                 result+="; "+await CheckLocalCodecs();

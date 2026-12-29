@@ -268,3 +268,6 @@ Audio/MixPlan.cs 对照 MeloX/Core/Playback/AutoMix，支持拍点候选、短�
 
 ### C18 已发布 9a0d16acbecdf7e1f38b21d915ad0ab3f9596e47
 Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=ok drag=0.590 key=0.600，起点 .35，端点数 0。52459629582 非 Latest 预发行 windows-c18-test-20261229-9a0d16a 下载校验 b4836e9e45beab231ca18e4354cee9cd9d4bd806b448737eda58742addaf4810。下一步实机试听、队列拖放、登录后续播与高刷；过渡仅规划层，未接双路播放。
+
+### C19 预研（基于 76d2bf2，未发布）
+对照 MeloX/Core/Playback/AutoMix/AutoMixDeckTransitionController.swift 的 cancel、pauseAll 和 finish，在 Audio/OverlapDeck.cs 将两条同格式本地 PCM 经独立 WaveDeck 和原 DSP 图合成同一时间轴。App/WaveSource.cs 同一 MF 生产者处理读和 seek，暂停由 MF 控制；App/Effects.cs → 双路合成音试听与自检 → WaveProbe.cs。只在此入口应用固定交叉淡化。Tests/domain.sh 检查 8 组采样率/声道、非整包进出点、反向定位、取消和混合段分配；安装版 Smoke 走按钮核对 144000 帧。尚未接入普通队列：预读位置不能代替听到的播放时钟。下一步按呈现时钟和队列版本提交唯一一次切换，取消时清 MF 缓冲，补 BeatNet 和保调变速及三段 EQ 后再开放智能开关。无端点不可判断听感。禁止将此检查点作为完整智能过渡发布。

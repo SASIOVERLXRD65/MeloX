@@ -69,7 +69,7 @@ sealed partial class Desktop
         Apply();
         var report=new TextBlock{TextWrapping=TextWrapping.Wrap};
         RoutePicker(panel,report,token);
-        var test=ActionButton("播放两秒合成音并自检",async (sender,_)=>{
+        var test=ActionButton("双路合成音试听与自检",async (sender,_)=>{
             if(active!=null && player.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing) {
                 report.Text="请先暂停当前音乐";return;
             }

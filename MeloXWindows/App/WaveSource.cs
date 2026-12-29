@@ -14,7 +14,7 @@ namespace MeloX;
 // only defer requests. The sole producer serializes seeks with disk reads and DSP.
 sealed class WaveSource : IDisposable
 {
-    readonly WaveDeck deck;
+    readonly IPcmDeck deck;
     readonly BlockingCollection<Work> requests=new(16);
     readonly record struct Work(MediaStreamSourceStartingRequest? Start,MediaStreamSourceStartingRequestDeferral? StartDone,
         MediaStreamSourceSampleRequest? Sample,MediaStreamSourceSampleRequestDeferral? SampleDone)
@@ -32,7 +32,7 @@ sealed class WaveSource : IDisposable
     public long Delivered=>Interlocked.Read(ref delivered);
     public string Format=>$"{deck.Rate} Hz · {deck.Channels} 声道 · {deck.Bits} 位 PCM";
 
-    public WaveSource(WaveDeck input,Effect effect)
+    public WaveSource(IPcmDeck input,Effect effect)
     {
         deck=input;
         Effect=effect;

@@ -6,7 +6,7 @@ namespace MeloX.Audio;
 // Only the producer changes the graph, including resetting filter history on seek.
 public sealed record Effect(Target Target,double Strength);
 
-public sealed class WaveDeck : IDisposable
+public sealed class WaveDeck : IPcmDeck
 {
     readonly Stream? stream;
     readonly LocalReader? reader;
@@ -99,9 +99,11 @@ public sealed class WaveDeck : IDisposable
         return Ticks(frame);
     }
 
-    public int Read(Effect effect)
+    public int Read(Effect effect)=>Read(effect,PacketFrames);
+
+    internal int Read(Effect effect,int limit)
     {
-        int frames=(int)Math.Min(PacketFrames,Frames-Position);
+        int frames=(int)Math.Min(Math.Min(limit,PacketFrames),Frames-Position);
         if(frames==0) return 0;
         if(!ReferenceEquals(applied,effect)) {
             graph.Apply(effect.Target,effect.Strength);

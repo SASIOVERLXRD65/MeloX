@@ -24,6 +24,7 @@ foreach(var (clock,opacity) in new[]{(2d,.64),(3d,.64),(4d,.88),(5d,1d),(3.5,.82
     if(Math.Abs(Motion.Opacity(sustained,clock)-opacity)>1e-6) throw new Exception("Sustained lyric opacity");
 ShuffleChecks.Run();
 MixChecks.Run();
+OverlapChecks.Run();
 GlassChecks.Run();
 DeckChecks.Run();
 Word[] spaced=[new(1,.2,"晨"),new(2,.5,"光")];

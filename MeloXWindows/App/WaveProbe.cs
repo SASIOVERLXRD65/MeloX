@@ -15,7 +15,7 @@ namespace MeloX;
 static class WaveProbe
 {
     const int Rate=48000,Frames=Rate*2;
-    static byte[] Tone()
+    static byte[] Tone(int frequency=220)
     {
         using var stream=new MemoryStream();
         using var w=new BinaryWriter(stream);
@@ -24,14 +24,25 @@ static class WaveProbe
         w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(Frames*2);
         for(int i=0;i<Frames;i++) {
             double gain=Math.Min(1,Math.Min(i,Frames-1-i)/480.0);
-            w.Write((short)(gain*900*Math.Sin(2*Math.PI*220*i/Rate)));
+            w.Write((short)(gain*900*Math.Sin(2*Math.PI*frequency*i/Rate)));
         }
         return stream.ToArray();
     }
 
-    static async Task<byte[]> Encode(byte[] tone,Mode mode)
+    static OverlapDeck Pair(byte[] first,byte[] second)
     {
-        using var wav=new WaveSource(WaveDeck.OpenSynthetic(tone),new(Target.Preset(mode),1));
+        var plan=MixPlanner.Plan(new(Fixed:true,FixedSeconds:1),2,2,null,null)!;
+        var a=WaveDeck.OpenSynthetic(first);
+        WaveDeck? b=null;
+        try {
+            b=WaveDeck.OpenSynthetic(second);
+            return new OverlapDeck(a,b,plan);
+        } catch {a.Dispose();b?.Dispose();throw;}
+    }
+
+    static async Task<byte[]> Encode(byte[] tone,Mode mode,byte[]? next=null)
+    {
+        using var wav=new WaveSource(next==null?WaveDeck.OpenSynthetic(tone):Pair(tone,next),new(Target.Preset(mode),1));
         using var output=new InMemoryRandomAccessStream();
         var profile=MediaEncodingProfile.CreateWav(AudioEncodingQuality.High);
         profile.Audio=AudioEncodingProperties.CreatePcm(Rate,1,16);
@@ -39,7 +50,7 @@ static class WaveProbe
         var plan=await engine.PrepareMediaStreamSourceTranscodeAsync(wav.Source,output,profile);
         if(!plan.CanTranscode) throw new InvalidOperationException("DSP transcode: "+plan.FailureReason);
         await plan.TranscodeAsync();
-        if(wav.Delivered!=Frames || output.Size>1000000) throw new InvalidDataException($"DSP frames {wav.Delivered}");
+        if(wav.Delivered!=(next==null?Frames:Rate*3) || output.Size>1000000) throw new InvalidDataException($"DSP frames {wav.Delivered}");
         output.Seek(0);
         using var reader=new DataReader(output);
         var result=new byte[(int)output.Size];
@@ -79,14 +90,25 @@ static class WaveProbe
         double delta=Math.Sqrt(change/energy);
         if(maxError>4 || peak is <100 or >=32767 || delta<.03)
             throw new InvalidDataException($"DSP error={maxError} peak={peak} delta={delta:F4}");
-        return $"MF DSP frames={Frames} dryError={maxError} wetPeak={peak} delta={delta:F3}";
+        var next=Tone(440);
+        var mixed=await Encode(input,Mode.Original,next);
+        int data=DataOffset(mixed),error=0;
+        for(int i=0;i<3*Rate;i++) {
+            double t=Math.Clamp((i-Rate)/(Rate-1d),0,1);
+            double angle=t*t*(3-2*t)*Math.PI/2;
+            double expected=(i<Frames?BitConverter.ToInt16(input,44+2*i)*Math.Cos(angle):0)
+                +(i>=Rate?BitConverter.ToInt16(next,44+2*(i-Rate))*Math.Sin(angle):0);
+            error=Math.Max(error,(int)Math.Ceiling(Math.Abs(BitConverter.ToInt16(mixed,data+2*i)-expected)));
+        }
+        if(error>4) throw new InvalidDataException($"Overlap PCM error={error}");
+        return $"双路交叉淡化 {Rate*3} 帧，误差 {error} · MF DSP frames={Frames} dryError={maxError} wetPeak={peak} delta={delta:F3}";
     }
 
     public static async Task<string> Listen(System.Threading.CancellationToken token,DeviceInformation? output=null)
     {
         if((await DeviceInformation.FindAllAsync(DeviceClass.AudioRender)).Count==0)
             return "未检测到音频输出设备，无法验证播放";
-        using var wav=new WaveSource(WaveDeck.OpenSynthetic(Tone()),new(Target.Preset(Mode.Vocal),1));
+        using var wav=new WaveSource(Pair(Tone(),Tone(440)),new(Target.Preset(Mode.Original),1));
         using var source=MediaSource.CreateFromMediaStreamSource(wav.Source);
         using var player=new MediaPlayer{AutoPlay=false,Volume=.35};
         if(output!=null) player.AudioDevice=output;
@@ -107,7 +129,7 @@ static class WaveProbe
         if(Math.Abs(clock.Position.TotalSeconds-1.1)>.09) return "暂停定位未通过";
         token.ThrowIfCancellationRequested();
         player.Play();
-        await Task.Delay(400,token);
-        return clock.Position.TotalSeconds>1.28?"时钟、暂停、定位与继续通过，请确认听到两段提示音":"恢复播放未通过";
+        await Task.Delay(1200,token);
+        return clock.Position.TotalSeconds>2.05?"时钟、暂停、定位与继续通过，请确认低音过渡到高音":"恢复播放未通过";
     }
 }
