@@ -16,7 +16,8 @@ sealed partial class Desktop
     readonly TextBlock sideCount=Label("",14);
     readonly TextBlock sideEmpty=Label("播放歌曲后，队列会显示在这里",16);
     int[] sideOrder=[];
-    bool sidePending;
+    bool sidePending,followSide;
+    const double SideRowHeight=68;
     void SetupSideQueue(Grid host)
     {
         // The existing selector owns the queue. Both views project its entries.
@@ -50,12 +51,13 @@ sealed partial class Desktop
         sideEmpty.HorizontalAlignment=HorizontalAlignment.Center;
         sideQueue.Children.Add(sideEmpty);
         queue.Items.VectorChanged+=(_,_)=>RefreshSideQueue();
-        queue.SelectionChanged+=(_,_)=>RefreshSideQueue();
+        queue.SelectionChanged+=(_,_)=>RefreshSideQueue(true);
         RefreshSideQueue();
     }
 
-    void RefreshSideQueue()
+    void RefreshSideQueue(bool follow=false)
     {
+        followSide|=follow;
         if(sidePending || stopped || sideQueue.Visibility!=Visibility.Visible) return;
         sidePending=true;
         DispatcherQueue.TryEnqueue(()=>{
@@ -66,6 +68,17 @@ sealed partial class Desktop
             sideCount.Text=at<0?$"{sideOrder.Length} 首":$"第 {at+1} 首  /  共 {sideOrder.Length} 首";
             sideEmpty.Visibility=sideOrder.Length==0?Visibility.Visible:Visibility.Collapsed;
             sideRows.ItemsSource=sideOrder.Cast<object>().ToArray();
+            if(!followSide) return;
+            followSide=false;
+            var order=sideOrder;
+            DispatcherQueue.TryEnqueue(()=>{
+                if(stopped || order!=sideOrder || sideQueue.Visibility!=Visibility.Visible ||
+                   home.Visibility==Visibility.Visible || full || mini) return;
+                sideScroll.UpdateLayout();
+                double top=at*SideRowHeight;
+                if(at<0 || top<sideScroll.VerticalOffset || top+SideRowHeight>sideScroll.VerticalOffset+sideScroll.ViewportHeight)
+                    sideScroll.ChangeView(null,Math.Max(0,top-(sideScroll.ViewportHeight-SideRowHeight)/2),null,true);
+            });
         });
     }
 

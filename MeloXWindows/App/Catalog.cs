@@ -174,7 +174,7 @@ sealed partial class Desktop
         qr.Visibility=Visibility.Collapsed;
         catalog.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         sideQueue.Visibility=show?Visibility.Collapsed:Visibility.Visible;
-        if(!show) RefreshSideQueue();
+        if(!show) RefreshSideQueue(true);
         if(show) Reveal(catalog);
     }
 

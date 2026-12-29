@@ -85,7 +85,7 @@ sealed partial class Desktop
             Highlight("播放队列");
             await Task.Delay(500);
             log+=await Snapshot("sidebar-queue");
-            Verify(sideRows.TryGetElement(0) is Grid {Children.Count:2} && sideRows.TryGetElement(1365)==null,"virtualized start");
+            Verify(sideRows.TryGetElement(104) is Grid {Children.Count:2} && sideRows.TryGetElement(1365)==null && sideScroll.VerticalOffset>5000,"reveal current");
             sideScroll.ChangeView(null,sideScroll.ScrollableHeight,null,true);
             await Task.Delay(500);
             Verify(sideRows.TryGetElement(1365)!=null && sideRows.TryGetElement(0)==null,"virtualized end");
