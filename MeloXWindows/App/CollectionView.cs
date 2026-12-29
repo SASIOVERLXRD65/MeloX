@@ -62,6 +62,7 @@ sealed partial class Desktop
             }
             ct.ThrowIfCancellationRequested();
             if(favorites) {
+                try {collection.SetOrder(Store.Read("favorites-order.v1") is [1]);} catch(Exception) {}
                 libraryFilter=new TextBox{PlaceholderText="搜索全部收藏歌曲",CornerRadius=new CornerRadius(20)};
                 libraryFilter.TextChanged+=async (_,_)=>{
                     if(!ct.IsCancellationRequested) await ShowSongs(0,search:true);
@@ -107,6 +108,17 @@ sealed partial class Desktop
         } catch(Exception ex) {if(!ct.IsCancellationRequested) notice.Text=Message(ex);}
     }
 
+    async Task OrderFavorites(bool oldest)
+    {
+        if(libraryFilter==null || collection==null) return;
+        collectionWork?.Cancel();
+        collection.SetOrder(oldest);
+        bool saved=true;
+        try {Store.Save("favorites-order.v1",[(byte)(oldest?1:0)]);} catch(Exception){saved=false;}
+        await ShowSongs(0);
+        if(!saved && libraryFilter!=null) notice.Text+=" · 排序未保存";
+    }
+
     async Task ShowSongs(int start,bool search=false,bool play=false,bool shuffle=false)
     {
         if(collection is not {} source) return;
@@ -140,9 +152,9 @@ sealed partial class Desktop
             previousSongs!.IsEnabled=collectionStart>0;
             nextSongs!.IsEnabled=!source.Complete || collectionStart+100<matches.Length;
             RenderResults();
-            notice.Text=visible.Length==0?"没有匹配的歌曲":
+            notice.Text=(libraryFilter==null?"":source.OldestFirst?"最早收藏优先  ·  ":"最近收藏优先  ·  ")+(visible.Length==0?"没有匹配的歌曲":
                 $"第 {collectionStart+1}–{collectionStart+visible.Length} 首  ·  "+(term!=""?$"匹配 {matches.Length} 首":$"共 {source.Count} 首")+
-                (source.Complete && term=="" && matches.Length<source.Count?$"  ·  {source.Count-matches.Length} 首未返回":"");
+                (source.Complete && term=="" && matches.Length<source.Count?$"  ·  {source.Count-matches.Length} 首未返回":""));
         } catch(Exception ex) {
             if(collectionWork==work) notice.Text=ct.IsCancellationRequested?"已取消读取":Message(ex);
         } finally {

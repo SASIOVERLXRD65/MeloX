@@ -98,3 +98,8 @@ UI 经领域状态调用异步服务，切歌取消旧任务并核对代次。�
 - DesktopSynchronizedLyricText → Lyrics/Motion.cs、App/LyricPane.cs。逐字透明度采用 0.64、0.76 至 1 的媒体时钟曲线。高对比、减少动态保留降级，未声称辉光一致。
 
 C15 Windows CI 52427292148 通过右上入口和原版 WASM 离线合成信号非空指纹。未测试真实录音和网络匹配；真实设备输出与授权仍待验证。
+
+#### C16
+- LibraryStore / LibrarySongsView → Services/Collections.cs、App/CollectionView.cs。喜欢歌单顺序及反序、全量搜索和分页，未返回顺序时仅能用服务备用列表。
+- DesktopLocalLibraryView / LocalMusicArtworkView → LocalMusic.cs、LibraryRows.cs。歌曲列表、文件和目录、搜索排序。专辑墙、监视目录未接入。
+- MusicQuality / DesktopPlaybackControls → Services/Netease.cs、Playback.cs、PlayerViews.cs、Stage.cs。音质详情独立，主界面仅显示已返回的档位，保留选档与降级行为。

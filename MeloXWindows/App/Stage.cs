@@ -22,6 +22,7 @@ sealed partial class Desktop
     readonly TransportMark stagePlay=new(0,37);
     readonly Slider stageSeek=new(){Minimum=0,Maximum=1,StepFrequency=.01,Opacity=0,IsEnabled=false};
     readonly Slider stageVolume=new(){Minimum=0,Maximum=1,StepFrequency=.01,Opacity=0};
+    Grid stageMeter=null!;
     readonly Border playedLine=new(),levelLine=new();
     Button selectLyrics=null!,selectQueue=null!;
     bool syncingStage,wasHome,wasCatalog;
@@ -110,7 +111,7 @@ sealed partial class Desktop
         title.FontWeight=Microsoft.UI.Text.FontWeights.Bold;
         title.Foreground=artist.Foreground=Paint(0xffffff);
         artist.FontSize=16;
-        var meter=Meter(stageSeek,playedLine,"播放进度",5);
+        var meter=stageMeter=Meter(stageSeek,playedLine,"播放进度",5);
         meter.Margin=new Thickness(0,9,0,-6);
         now.Children.Add(meter);
         var times=new Grid{Opacity=.74};
@@ -177,6 +178,7 @@ sealed partial class Desktop
         cover.Width=cover.Height=size;
         now.Margin=new Thickness(0,top,0,0);
         title.Margin=new Thickness(0,Math.Clamp(h-top-size-194,12,42*scale),0,0);
+        stageMeter.Margin=new Thickness(0,Math.Clamp((h-570)*.09+9,9,26),0,-6);
         double right=Math.Max(32,w*.045);
         lyrics.View.Margin=new Thickness(0,88,right,74);
         nextPanel.Margin=new Thickness(22,90,right,82);
@@ -239,7 +241,7 @@ sealed partial class Desktop
 
     async void LocalRow(Grid host,Entry entry,TextBlock by,TextBlock duration,Grid line)
     {
-        if(entry.File is not {} file) return;
+        if(entry.Metadata!=null || entry.File is not {} file) return;
         bool Current()=>!stopped && ReferenceEquals(host.Tag,entry);
         try {
             var meta=await file.Properties.GetMusicPropertiesAsync();
@@ -265,17 +267,18 @@ sealed partial class Desktop
         line.ColumnDefinitions.Add(new ColumnDefinition());
         line.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         if(entry.Song is {Cover:not null} song) line.Children.Add(Thumb(song,40));
+        else if(entry.Metadata!=null && entry.File is {} localFile) line.Children.Add(LocalArt(localFile,40));
         else line.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(8),
             Background=Paint(0xffffff,selected?(byte)52:(byte)20),
             Child=selected?Symbol("\uE8D6",18):new TextBlock{Text=$"{i+1:00}",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
         var text=new StackPanel{Spacing=3};
         text.Children.Add(Label(entry.Song?.Name??entry.DisplayName,14,true));
-        var by=Label(entry.Song?.Artist??"本地音乐",12);
+        var by=Label(entry.Song?.Artist??entry.Metadata?.Artist??"本地音乐",12);
         by.Opacity=.65;
         text.Children.Add(by);
         Grid.SetColumn(text,1);
         line.Children.Add(text);
-        var duration=Label(entry.Song?.Duration??"",13);
+        var duration=Label(entry.Song?.Duration??entry.Metadata?.Duration??"",13);
         duration.Opacity=.68;
         Grid.SetColumn(duration,2);
         line.Children.Add(duration);

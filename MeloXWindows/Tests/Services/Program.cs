@@ -19,6 +19,17 @@ var allSongs=pages.Matches("");
 if(allSongs.Length!=246 || pages.Matches("曲245").Single().Id!=245 ||
     !SongCollection.PlayOrder(allSongs,true).OrderBy(s=>s.Id).SequenceEqual(allSongs)) throw new Exception("Full search");
 Console.WriteLine("Collection order, unavailable rows, paging, cancellation, full search and shuffle passed");
+var ordered=Netease.OrderedFavorites(JsonNode.Parse("""{"trackCount":3,"trackIds":[{"id":82},{"id":2},{"id":901}]}"""));
+if(ordered==null || !ordered.SequenceEqual(new long[]{82,2,901}) ||
+    Netease.OrderedFavorites(JsonNode.Parse("""{"trackCount":2,"trackIds":[{"id":2}]}"""))!=null) throw new Exception("Incomplete favorite order");
+pages.SetOrder(true);
+await pages.Ensure(100,default);
+if(pages.Matches("")[0].Id!=247 || pages.Matches("")[99].Id!=148) throw new Exception("Oldest");
+pages.SetOrder(false);
+await pages.Ensure(247,default);
+if(!pages.Matches("").SequenceEqual(allSongs)) throw new Exception("Restore natural order");
+if(Netease.StreamBadge(JsonNode.Parse("""{"data":[{"id":7,"level":"lossless","br":894000}]}""")!,7)!="无损" ||
+    Netease.StreamBadge(JsonNode.Parse("""{"data":[{"id":7,"level":"unknown"}]}""")!,7)!="") throw new Exception("Actual quality");
 var metadata=Netease.Parse(JsonNode.Parse("""[{"id":4,"name":"fixture","dt":124000,"al":{"picUrl":"http://p1.music.126.net/a.jpg"}},{"id":5,"name":"denied","picUrl":"https://p1.music.126.net.invalid/private","trackCount":50,"playCount":12345}]"""),Kind.Song);
 if(metadata[0].Duration!="2:04" || metadata[0].Cover!="https://p1.music.126.net/a.jpg" ||
     metadata[1] is not {Cover:null,Tracks:50,Plays:12345}) throw new Exception("Catalog metadata");

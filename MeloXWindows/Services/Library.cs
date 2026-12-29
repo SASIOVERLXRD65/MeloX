@@ -58,6 +58,7 @@ public sealed partial class Netease
     public async Task DeletePlaylist(Item playlist,CancellationToken ct)
     {
         Own(playlist);
+        if(playlist.SystemList) throw new ServiceError("系统收藏歌单不可删除");
         await WebCall("playlist/remove",new(){["ids"]=$"[{playlist.Id}]"},ct);
     }
 

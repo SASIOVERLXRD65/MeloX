@@ -26,7 +26,7 @@ sealed partial class Desktop
         menu.Items.Add(new MenuFlyoutItem{Text=user.Name,IsEnabled=false});
         menu.Items.Add(new MenuFlyoutItem{Text=api.MusicSessionAvailable?"音乐接口有会话 · 权限以播放响应为准":"仅官网有会话 · 音乐接口未获授权",IsEnabled=false});
         var lists=new MenuFlyoutItem{Text="我的歌单"};
-        lists.Click+=(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单");
+        lists.Click+=(_,_)=>MyLists();
         menu.Items.Add(lists);
         var logout=new MenuFlyoutItem{Text="退出登录并清空队列…"};
         logout.Click+=(_,_)=>ForgetLogin();
@@ -107,7 +107,10 @@ sealed partial class Desktop
             item.Click+=(_,_)=>action();
             menu.Items.Add(item);
         }
-        Option("我的歌单",()=>Load(ct=>api.MyPlaylists(ct),"我的歌单"));
+        Option("最近收藏优先",async ()=>await OrderFavorites(false));
+        Option("最早收藏优先",async ()=>await OrderFavorites(true));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Option("我的歌单",()=>MyLists());
         Option("播放队列",()=>{Page(false);Reveal(queue);});
 
         title.Flyout=menu;

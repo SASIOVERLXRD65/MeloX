@@ -70,6 +70,15 @@ sealed partial class Desktop
         return b;
     }
 
+    readonly TextBlock qualityDetails=Label("",13);
+    readonly Button qualityPill=ActionButton("",(_,_)=>{});
+    void SetQuality(string badge,string detail)
+    {
+        qualityDetails.Text=detail==""?"暂无音质信息":detail;
+        qualityPill.Content=badge;
+        qualityPill.Visibility=badge==""?Visibility.Collapsed:Visibility.Visible;
+    }
+
     void SetupViews(StackPanel side,Border panel)
     {
         browser=panel;
@@ -83,7 +92,31 @@ sealed partial class Desktop
         cover.Child=imageBox;
         now.Children.Add(cover);
         now.Children.Add(title);
-        now.Children.Add(artist);
+        var byline=new Grid{ColumnSpacing=10};
+        byline.ColumnDefinitions.Add(new ColumnDefinition());
+        byline.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        byline.Children.Add(artist);
+        qualityPill.FontSize=11;
+        qualityPill.MinHeight=0;
+        qualityPill.Padding=new Thickness(9,2,9,2);
+        qualityPill.CornerRadius=new CornerRadius(14);
+        qualityPill.Background=Paint(0xffffff,42);
+        qualityPill.Foreground=Paint(0xffffff);
+        qualityDetails.TextWrapping=TextWrapping.Wrap;
+        qualityDetails.MaxWidth=270;
+        qualityPill.Flyout=new Flyout{Content=qualityDetails};
+        AutomationProperties.SetName(qualityPill,"当前音质详情");
+        Grid.SetColumn(qualityPill,1);
+        byline.Children.Add(qualityPill);
+        now.Children.Add(byline);
+        SetQuality("","");
+        var specs=ActionButton("当前音质详情",(_,_)=>{});
+        var data=Label("",13);
+        data.TextWrapping=TextWrapping.Wrap;
+        data.MaxWidth=260;
+        data.SetBinding(TextBlock.TextProperty,new Microsoft.UI.Xaml.Data.Binding{Source=qualityDetails,Path=new PropertyPath("Text")});
+        specs.Flyout=new Flyout{Content=data};
+        side.Children.Add(specs);
         SetupStage();
         Grid.SetColumn(now,1);
         body.Children.Add(now);
@@ -258,8 +291,8 @@ sealed partial class Desktop
     void PresentTrack(Entry entry)
     {
         title.Text=entry.Song?.Name??entry.DisplayName;
-        artist.Text=entry.Song?.Artist??"本地音乐";
-        miniTitle.Text=entry.DisplayName;
+        artist.Text=entry.Song?.Artist??entry.Metadata?.Artist??"本地音乐";
+        miniTitle.Text=title.Text;
         miniLine.Text=artist.Text;
         artwork.Source=null;
         DefaultScene();

@@ -29,9 +29,28 @@ public sealed partial class Netease
         return rows?.OfType<JsonObject>().SelectMany(x=>Parse(new JsonArray(x["simpleSong"]?.DeepClone()),Kind.Song)).ToArray()??[];
     }
 
+    public static long[]? OrderedFavorites(JsonNode? playlist)
+    {
+        if(playlist?["trackIds"] is not JsonArray ids) return null;
+        var order=ids.OfType<JsonObject>().Select(x=>x["id"]?.GetValue<long>()??0).Where(id=>id>0).Distinct().ToArray();
+        int count=playlist["trackCount"]?.GetValue<int>()??-1;
+        return order.Length<count || (order.Length==0 && count!=0)?null:order;
+    }
+
     public async Task<long[]> FavoriteOrder(CancellationToken ct)
     {
-        var root=await Call("song/like/get",new(){["uid"]=RequireUser()},ct);
+        var owner=RequireUser();
+        // LibraryStore / NeteaseAPI.likedSongIDs: ordered track IDs, not metadata order.
+        try {
+            var favorites=(await MyPlaylists(ct)).FirstOrDefault(x=>x.SystemList && x.Creator==owner);
+            if(favorites!=null) {
+                var detail=await Call("v6/playlist/detail",new(){["id"]=favorites.Id,["n"]=0,["s"]=0},ct);
+                if(OrderedFavorites(detail["playlist"]) is {} ordered) return ordered;
+            }
+        } catch(HttpRequestException) when(!ct.IsCancellationRequested) {}
+          catch(ServiceError error) when(!error.SecurityCheck && !ct.IsCancellationRequested) {}
+        ct.ThrowIfCancellationRequested();
+        var root=await Call("song/like/get",new(){["uid"]=owner},ct);
         if(root["ids"] is not JsonArray ids) throw new ServiceError("未取得收藏列表");
         return ids.Select(i=>i?.GetValue<long>()??0).Where(i=>i>0).Distinct().ToArray();
     }
@@ -53,6 +72,14 @@ public sealed class SongCollection(long[] ids,Func<long[],CancellationToken,Task
 {
     readonly Dictionary<long,Item> details=new();
     int loaded;
+    public bool OldestFirst {get;private set;}
+    public void SetOrder(bool oldestFirst)
+    {
+        if(oldestFirst==OldestFirst) return;
+        ids=ids.Reverse().ToArray();
+        OldestFirst=oldestFirst;
+        loaded=0;
+    }
     public int Count=>ids.Length;
     public int Loaded=>loaded;
     public bool Complete=>loaded==Count;
@@ -68,7 +95,8 @@ public sealed class SongCollection(long[] ids,Func<long[],CancellationToken,Task
         while(loaded<Math.Min(count,Count)) {
             ct.ThrowIfCancellationRequested();
             var batch=ids.Skip(loaded).Take(100).ToArray();
-            var songs=await fetch(batch,ct);
+            var missing=batch.Where(id=>!details.ContainsKey(id)).ToArray();
+            var songs=missing.Length==0?Array.Empty<Item>():await fetch(missing,ct);
             ct.ThrowIfCancellationRequested();
             foreach(var song in songs) if(song.Kind==Kind.Song) details[song.Id]=song;
             loaded+=batch.Length;

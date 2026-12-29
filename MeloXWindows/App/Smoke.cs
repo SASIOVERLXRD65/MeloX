@@ -146,6 +146,8 @@ sealed partial class Desktop
         string strip=await Snapshot("strip-pause");
         transport.PreviewMark(false);
         artist.Text="MeloX · 440 Hz";
+        SetQuality("无损","请求 jymaster · 返回 lossless · 894 kbps");
+        if(artist.Text.Contains("kbps") || status.Text.Contains("jymaster") || (string)qualityPill.Content!="无损") throw new Exception("Quality badge");
         var timeline=new Timeline("[0,1500](0,500)窗(500,1000)前\n[1500,2000](1500,900)落(2400,1100)雨\n[3500,2000](3500,2000)天晴","");
         lyrics.Display(timeline,new Timeline("","[00:01.50]Rain falls"),new Timeline("","[00:01.50]luò yǔ"));
         lyrics.Update(2.7);
@@ -380,6 +382,10 @@ sealed partial class Desktop
             if(libraryFilter!.ActualWidth<300) throw new Exception("Pinned search width");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1200,768));
             captures+=await Snapshot("library");
+            await OrderFavorites(true);
+            if(visible[0].Id!=10) throw new Exception("Oldest first");
+            await OrderFavorites(false);
+            if(visible[0].Id!=9) throw new Exception("Latest first");
             libraryFilter!.Text="晨间";
             captures+=await Snapshot("library-search");
             if(FilteredSongs().Length!=1 || results.Items.Count!=1 || results.Items[0] is not Microsoft.UI.Xaml.Controls.ListViewItem {Tag:long id} || id!=9)
@@ -405,6 +411,7 @@ sealed partial class Desktop
             await ShowSongs(200);
             if(visible.Length!=5 || visible[0].Id!=201) throw new Exception("Playlist pagination");
             captures+=await Snapshot("playlist-detail");
+            captures+=await LibrarySmoke();
             Page(true);
             if(catalog.Visibility!=Visibility.Visible || quality.SelectedIndex!=0 || api.User!=null)
                 throw new InvalidOperationException("Unexpected startup state");

@@ -117,7 +117,7 @@ sealed partial class Desktop
             ActionButton("搜索",(_,_)=>{SearchLanding();}),
             ActionButton("发现歌单",(_,_)=>DiscoverPage("推荐")),
             ActionButton("每日推荐",(_,_)=>Load(ct=>api.Daily(ct),"每日推荐")),
-            ActionButton("我的歌单",(_,_)=>Load(ct=>api.MyPlaylists(ct),"我的歌单")),
+            ActionButton("我的歌单",(_,_)=>MyLists()),
             ActionButton("收藏歌曲",async (_,_)=>await OpenCollection()),
             ActionButton("播放队列",(_,_)=>{Page(false);Reveal(queue);}),
             quality
@@ -318,9 +318,8 @@ sealed partial class Desktop
                 results.Items.Add(new ListViewItem{Tag=item.Id,Content=grid,HorizontalContentAlignment=HorizontalAlignment.Stretch});
                 continue;
             } else {
+                if(item.Kind==Kind.Playlist) { results.Items.Add(PlaylistRow(item)); continue; }
                 row.Children.Add(ActionButton("查看",(_,_)=>OpenDetail(item)));
-                if(item.Kind==Kind.Playlist && item.Creator==api.User?.Id)
-                    row.Children.Add(ActionButton("删除",(_,_)=>DeleteList(item)));
             }
             row.Children.Add(new TextBlock{Text=item.DisplayName,VerticalAlignment=VerticalAlignment.Center,MaxWidth=380,
                 TextTrimming=TextTrimming.CharacterEllipsis});

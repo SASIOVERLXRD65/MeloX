@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace MeloX.Services;
 
 public enum Kind { Song=1, Album=10, Artist=100, Playlist=1000, Podcast=1009 }
-public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0,string? Cover=null,long Milliseconds=0,long Plays=0,long Tracks=0)
+public record Item(long Id, string Name, Kind Kind, string Artist="",long Creator=0,string? Cover=null,long Milliseconds=0,long Plays=0,long Tracks=0,bool SystemList=false)
 {
     public string Duration=>Milliseconds>0?$"{Milliseconds/60000}:{Milliseconds/1000%60:00}":"";
     public string DisplayName => Artist.Length==0 ? Name : $"{Name} · {Artist}";
@@ -265,7 +265,7 @@ public sealed partial class Netease : IDisposable
                 try { cover=MediaUri(pic.ToString()).AbsoluteUri; } catch(ServiceError) {}
             }
             result.Add(new(id,title,kind,artists,owner,cover,Math.Max(Count(item,"dt"),Count(item,"duration")),
-                Math.Max(Count(item,"playCount"),Count(item,"playcount")),Count(item,"trackCount")));
+                Math.Max(Count(item,"playCount"),Count(item,"playcount")),Count(item,"trackCount"),Count(item,"specialType")==5));
         }
         return result.ToArray();
     }
@@ -334,7 +334,10 @@ public sealed partial class Netease : IDisposable
     {
         var id=User?.Id??throw new ServiceError("请先扫码登录");
         var data=await Call("user/playlist",new(){["uid"]=id,["limit"]=2000,["offset"]=0,["includeVideo"]=true},ct);
-        return Parse(data["playlist"],Kind.Playlist);
+        var lists=Parse(data["playlist"],Kind.Playlist);
+        if(lists.Length>0 && lists[0].Creator==id && !lists.Any(x=>x.SystemList && x.Creator==id))
+            lists[0]=lists[0] with {SystemList=true};
+        return lists;
     }
 
     public async Task<Item[]> Daily(CancellationToken ct)
@@ -361,7 +364,7 @@ public sealed partial class Netease : IDisposable
         await Call("radio/like",new(){["alg"]="itembased",["trackId"]=id,["like"]=value,["time"]="3"},ct);
     }
 
-    public async Task<(Uri uri,string description)> Stream(long id,string level,CancellationToken ct)
+    public async Task<(Uri uri,string description,string badge)> Stream(long id,string level,CancellationToken ct)
     {
         if(!Levels.Contains(level) || id<=0) throw new ArgumentException();
         var fields=new JsonObject {["ids"]=$"[{id}]",["level"]=level,["encodeType"]="flac"};
@@ -382,8 +385,16 @@ public sealed partial class Netease : IDisposable
         catch(ServiceError error) when(User==null && !error.Message.Contains("试听")) {
             throw new ServiceError(error.Message+" · 未登录，可点头像登录");
         }
-        return (url,StreamDescription(root,id,level));
+        return (url,StreamDescription(root,id,level),StreamBadge(root,id));
     }
+
+    public static string QualityLabel(string? level)=>level switch {
+        "standard"=>"标准","exhigh"=>"极高","lossless"=>"无损","hires"=>"高解析",
+        "jyeffect"=>"高清环绕声","sky"=>"沉浸环绕声","jymaster"=>"超清母带",_=>""
+    };
+
+    internal static string StreamBadge(JsonNode root,long id)=>
+        QualityLabel((root["data"] as JsonArray)?.FirstOrDefault(r=>r?["id"]?.GetValue<long>()==id)?["level"]?.ToString());
 
     internal static string StreamDescription(JsonNode root,long id,string requested)
     {

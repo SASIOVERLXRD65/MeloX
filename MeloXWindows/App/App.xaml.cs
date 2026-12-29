@@ -155,7 +155,7 @@ sealed partial class Desktop : Window
         sidebar.Child=new ScrollViewer{Content=side};
         body.Children.Add(sidebar);
         side.Children.Add(new TextBlock { Text = "MeloX", FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
-        side.Children.Add(ActionButton("＋  添加本地音乐", Pick));
+        side.Children.Add(ActionButton("＋  添加本地音乐", async (_,_)=>await LocalMusic()));
         side.Children.Add(ActionButton("窗口按钮换边", (_,_) => {
             try {
                 Directory.CreateDirectory(folder);
@@ -264,18 +264,6 @@ sealed partial class Desktop : Window
 
     void Animate() => queue.ItemContainerTransitions = reduced ? new TransitionCollection() :
         new TransitionCollection { new EntranceThemeTransition(), new ReorderThemeTransition() };
-
-    async void Pick(object sender, RoutedEventArgs args)
-    {
-        Page(false);
-        try {
-            var picker = new FileOpenPicker();
-            WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
-            foreach (var ext in new[]{".wav",".flac",".mp3",".m4a",".aac"}) picker.FileTypeFilter.Add(ext);
-            foreach (var file in await picker.PickMultipleFilesAsync()) queue.Items.Add(new Entry(null,file));
-            if (queue.Items.Count > 0 && queue.SelectedIndex < 0) queue.SelectedIndex = 0;
-        } catch (Exception) { status.Text = "无法打开文件"; }
-    }
 
     void Next(int delta)
     {

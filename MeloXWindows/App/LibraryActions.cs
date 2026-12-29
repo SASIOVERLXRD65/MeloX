@@ -51,7 +51,7 @@ sealed partial class Desktop
         var ct=browse.Token;
         try {
             var id=await api.CreatePlaylist(name.Text,hidden.IsChecked==true,ct);
-            if(!ct.IsCancellationRequested) Load(token=>api.MyPlaylists(token),"我的歌单 · 已创建 "+id);
+            if(!ct.IsCancellationRequested) MyLists();
         } catch(Exception e){if(!ct.IsCancellationRequested) notice.Text=Message(e)+"，请刷新确认";}
     }
 
@@ -62,7 +62,7 @@ sealed partial class Desktop
         try {
             ct.ThrowIfCancellationRequested();
             await api.DeletePlaylist(item,ct);
-            if(!ct.IsCancellationRequested) Load(token=>api.MyPlaylists(token),"我的歌单");
+            if(!ct.IsCancellationRequested) MyLists();
         } catch(Exception e){if(!ct.IsCancellationRequested) notice.Text=Message(e)+"，请刷新确认";}
     }
 

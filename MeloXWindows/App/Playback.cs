@@ -18,9 +18,10 @@ sealed partial class Desktop
 {
     sealed class Entry(Item? song,StorageFile? file)
     {
+        public LocalTrack? Metadata {get;init;}
         public Item? Song {get;}=song;
         public StorageFile? File {get;}=file;
-        public string DisplayName => Song?.DisplayName ?? File?.DisplayName ?? "";
+        public string DisplayName => Song?.DisplayName ?? Metadata?.Name ?? File?.DisplayName ?? "";
     }
     record Saved(Item? Song,string? Path);
     record State(int Version,Saved[] Entries,int Current,double Seconds,double Volume,string Quality);
@@ -122,6 +123,7 @@ sealed partial class Desktop
         artwork.Source=null;
         if(full) DefaultScene();
         transport.SetCover(null);
+        SetQuality("","");
         transport.ClearProgress();
         ToolTipService.SetToolTip(status,null);
         title.Text=miniTitle.Text="MeloX";
@@ -134,7 +136,7 @@ sealed partial class Desktop
         var token=selection.Token;
         try {
             status.Text="正在加载…";
-            string description="";
+            string description="",badge="";
             MediaSource source;
             if(entry.File is {} file) {
                 lyrics.Show(file);
@@ -162,7 +164,8 @@ sealed partial class Desktop
             } else {
                 var stream=await api.Stream(entry.Song!.Id,(string)quality.SelectedItem,token);
                 token.ThrowIfCancellationRequested();
-                description=" · "+stream.description;
+                description=stream.description;
+                badge=stream.badge;
                 source=MediaSource.CreateFromUri(stream.uri);
             }
             if(stopped || token.IsCancellationRequested) {source.Dispose();return;}
@@ -170,7 +173,7 @@ sealed partial class Desktop
             var props=item.GetDisplayProperties();
             props.Type=MediaPlaybackType.Music;
             props.MusicProperties.Title=entry.Song?.Name??entry.DisplayName;
-            props.MusicProperties.Artist=entry.Song?.Artist??"";
+            props.MusicProperties.Artist=entry.Song?.Artist??entry.Metadata?.Artist??"";
             item.ApplyDisplayProperties(props);
             transport.Reset();
             resumeAt=position;
@@ -180,8 +183,8 @@ sealed partial class Desktop
             player.Play();
             _=CheckOpening(item,token);
             if(!ReferenceEquals(entry,probeEntry)) PresentTrack(entry);
-            status.Text=entry.DisplayName+description;
-            if(description!="") artist.Text+=description;
+            status.Text=entry.Metadata is {} tags?tags.Name+" · "+tags.Artist:entry.DisplayName;
+            SetQuality(badge,description.Trim(' ','·'));
         } catch(Exception ex) {
             if(!token.IsCancellationRequested && !stopped) {
                 FailPlayback(ex switch {
@@ -263,7 +266,9 @@ sealed partial class Desktop
                     catch(Exception) {continue;}
                 }
                 if(i==state.Current) selected=recovered.Count;
-                recovered.Add(new Entry(saved.Song,file));
+                LocalTrack? tags=null;
+                if(file!=null && saved.Song==null) {try {tags=await ReadTags(file);} catch(Exception) {}}
+                recovered.Add(new Entry(saved.Song,file){Metadata=tags});
             }
             if(stopped || token.IsCancellationRequested || queue.Items.Count>0) return;
             foreach(var entry in recovered) queue.Items.Add(entry);

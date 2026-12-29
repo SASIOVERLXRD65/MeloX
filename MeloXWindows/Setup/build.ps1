@@ -1,4 +1,4 @@
-param([string]$Label="C15-preview-x64",[switch]$IncludeUpgradeFixture)
+param([string]$Label="C16-preview-x64",[switch]$IncludeUpgradeFixture)
 $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {
