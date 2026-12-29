@@ -319,3 +319,5 @@ PlayerStore.swift:547、590、2068 → Catalog.cs、CollectionView.cs、HomeSect
 
 d844b81 · Windows 52558638875 安装回归通过，实测合成 120→120 BPM 混合 2.40 秒、B 从 0.280 秒开始，120→150 BPM 回退。AudioRender endpoints=0。随后按用户新增要求改全窗口 DJ 台：App/DjVinyl.cs 双唱盘以媒体位置驱动，Esc/返回只退出显示；App/LocalMusic.cs 开启 DJ 后从筛选和排序结果构建上下文，关闭后维持原有追加方式。新增安装版过滤本地曲库、分析时取消、重新点击、大小窗布局和返回断言。
 全窗口工作台中心同步切换实际圆角方封面，左右唱盘标签同源，普通状态栏及导航隐藏。WAV 的 RIFF id3/APIC 封面限长读取；安装测试把自制图写入合成 WAV 并检查中心解码图与选中项。无端点仅证明向播放器提交合成源及 UI/数据状态，不能证明转速、听感或物理屏幕刷新率。
+
+c0632c9 Windows CI 52560254922 通过。截图 18160703043，1028×760 与 824×612，均 scale=1，现场显示 0xC00D36FA（AudioRender endpoints=0）。勿把提交音源、切换 UI 或离线混音当作设备出声。切歌增量：DjSleeve.cs 采用两路对称增益交点切换中心封面和标题，Composition 位移/透明度 335ms，上一帧方向跟随反向跨界，减少动态直接替换；保留 PairTimeline 音频和歌词时钟。Smoke 额外注入合成时间点和快速连续切换，非硬件计时。

@@ -90,7 +90,13 @@ sealed partial class Desktop
         bool running=loaded && player.PlaybackSession.PlaybackState==MediaPlaybackState.Playing;
         if(djPlay.Pause!=running) djPlay.Pause=running;
         double time=loaded?player.PlaybackSession.Position.TotalSeconds:0;
-        int second=(int)TrackSeconds(time);
+        double local=TrackSeconds(time);
+        if(loaded && pair is {Dj:true} current && djData?.Plan is {} transition){
+            var lead=DominantSleeve(current.First,current.Second,transition,time);
+            if(lead!=centerEntry) SyncSleeve(lead);
+            local=current.Timeline.LocalSeconds(time,lead==current.Second);
+        }
+        int second=(int)local;
         if(second!=djSecond){djQuiet=QuietMotion();djSecond=second;djClock.Text=$"{second/60}:{second%60:00}";}
         if(!running || djQuiet) return;
         // 33 1/3 rpm. The B platter remains still until the first audible B frame.

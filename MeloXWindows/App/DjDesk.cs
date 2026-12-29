@@ -15,7 +15,7 @@ sealed partial class Desktop
     Entry? djA,djB;
     DjResult? djData;
     const uint Coral=0xff617c,Ice=0xb59afa;
-    readonly Viewbox djCover=new(){Width=150,Height=150};
+
     readonly Slider djVolume=new(){Minimum=0,Maximum=1,StepFrequency=.01,Opacity=0};
     Entry? centerEntry;
     bool djOpen;
@@ -102,7 +102,7 @@ sealed partial class Desktop
         djSwitch=Pill("开启自动 DJ",ToggleDj);
         djSwitch.Background=Wash(0xc51f45,0x91376f);
         djSwitch.HorizontalAlignment=HorizontalAlignment.Center;
-        mix.Children.Add(djCover);
+        mix.Children.Add(sleevesHost);
         var options=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10,HorizontalAlignment=HorizontalAlignment.Center};
         options.Children.Add(djClock);options.Children.Add(djSwitch);
         djInfo.Foreground=Paint(0xf1edf6);djInfo.FontSize=14;
@@ -143,7 +143,7 @@ sealed partial class Desktop
             djWaves.Height=small?46:Math.Clamp(studio.ActualHeight*.11,60,110);
             double size=Math.Clamp(Math.Min(studio.ActualWidth*.272,studio.ActualHeight*.36),96,410);
             foreach(var v in turntables) v.Width=v.Height=size;
-            djCover.Width=djCover.Height=Math.Clamp(Math.Min(size*.74,studio.ActualHeight*.23),88,240);
+            djCover.Width=djCover.Height=Math.Clamp(Math.Min(size*.74,studio.ActualHeight*.21),88,240);
             stack.Spacing=small?5:10;mix.Spacing=small?3:6;
             note.Visibility=small?Visibility.Collapsed:Visibility.Visible;
 
@@ -155,13 +155,8 @@ sealed partial class Desktop
         if(djPanel.Visibility!=Visibility.Visible) return;
 
         var selected=queue.SelectedItem as Entry;
-        if(centerEntry!=selected || djCover.Child==null){
-            centerEntry=selected;
-            Border cover=selected?.File is {} file?LocalArt(file,320):new Border{Width=320,Height=320,
-                Background=Wash(0x492d46,0x191625),Child=selected?.Song is {Cover:not null} song?CoverImage(song,640):Symbol("\uE8D6",54)};
-            cover.CornerRadius=new(28);
-            djCover.Child=cover;
-        }
+        SyncSleeve(pair is {Dj:true} current && djData?.Plan is {} plan && active!=null
+            ?DominantSleeve(current.First,current.Second,plan,player.PlaybackSession.Position.TotalSeconds):selected);
         bool same=djA!=null && (selected==djA || (selected==djB && pair is {Dj:true}));
         var a=same?djA:selected;
         var b=same?djB:null;

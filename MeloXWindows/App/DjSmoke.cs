@@ -109,9 +109,23 @@ sealed partial class Desktop
             Invoke(djSwitch);
             await Task.Delay(250);
             if(djEnabled || djPending || !djOpen || transport.View.Visibility!=Visibility.Collapsed) throw new Exception("DJ disable");
+            var a=(Entry)queue.Items[0];
+            var b=(Entry)queue.Items[1];
+            var transition=new MeloX.Audio.MixPlan(MeloX.Audio.MixKind.Smart,9.6,2.4,.28,1,1,MeloX.Audio.Fade.EqualPower,1);
+            SyncSleeve(DominantSleeve(a,b,transition,10.79));
+            int start=sleeveChanges;
+            SyncSleeve(DominantSleeve(a,b,transition,10.81));
+            SyncSleeve(DominantSleeve(a,b,transition,12));
+            if(centerEntry!=b || sleeveChanges!=start+1) throw new Exception("DJ dominant handoff");
+            SyncSleeve(a);SyncSleeve(b);
+            await Task.Delay(700);
+            if(centerEntry!=b || sleevesHost.Children.Count!=1) throw new Exception("DJ stale sleeve");
+            bool prior=reduced;
+            reduced=true;SyncSleeve(a);reduced=prior;
+            if(centerEntry!=a || sleevesHost.Children.Count!=1) throw new Exception("DJ reduced motion");
             ExitDj();
             if(djOpen || transport.View.Visibility!=Visibility.Visible || body.Visibility!=Visibility.Visible) throw new Exception("DJ return");
-            return report;
+            return report+" sleeve-midpoint/skip/reduced";
         } finally {
             pairStarted=null;StopTrack();
             editing=true;
