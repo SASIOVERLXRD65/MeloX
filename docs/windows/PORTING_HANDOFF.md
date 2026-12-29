@@ -278,3 +278,5 @@ Windows 52458935854 C17 升级 C18、安装版交互、卸载通过。volumeAPI=
 
 ### C19 普通队列检查点（接续 d8850c3）
 App/QueuePair.cs 在沉浸队列显示一次性 1s 操作，选择与下一首同为 PCM WAV、各至少 2 秒、同采样率/声道时从头播放。单曲循环不显示。对照 Apple AutoMixDeckTransitionController 交接，采用同一 MF 连续时间轴，Audio/TransitionClock.cs PairTimeline 按实际位置切换曲目及歌词时间，反向定位允许返回前曲。播放中改变相邻关系应停止双曲并保留当前曲内位置。普通点击播放仍单曲，固定交叉淡化不等于节拍匹配。App/QueuePairSmoke.cs 用三首自制 WAV 通过 UIA 调用实际按钮并检查释放。Tests/domain.sh 通过。待 Windows 检查，保留 C18。
+
+1e807d019de0cc6ba8d03110b8f47c0c8556e9da → Windows 52461967676 成功。实际安装版 UIA 队列命令 → MediaPlayer，144000 帧时间轴、生产任务停止释放通过。独立 MF 转码 144000 帧误差 1。日志 no verified device clock; AudioRender endpoints=0。无法证明队列真实出声、实机暂停/跨曲 seek/自然推进 C、编辑竞态。见 VERIFY_X64.md。保持 C18，未发布 C19，不将此次开发包用作升级发行。
