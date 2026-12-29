@@ -17,6 +17,29 @@ definitions:
           xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
         fi
         xcrun -sdk macosx metal --version
+    - &djPreflight
+      name: Verify Sonora DJ checkout and Xcode
+      script: |
+        set -euo pipefail
+        test "$CM_BRANCH" = dev/ios-dj
+        head=$(git rev-parse HEAD)
+        test "$head" = "${CM_COMMIT:-$head}"
+        mkdir reports
+        echo "$head" | tee reports/revision.txt
+        git diff --exit-code HEAD --stat
+        xcodebuild -version | grep -E '^Xcode 27\.2$'
+        # Xcode 27 on the M2 image may omit this optional component.
+        if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+          xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
+        fi
+        xcrun -sdk macosx metal --version
+    - &djTests
+      name: Exercise the two-deck PCM renderer and the DJ session on Apple silicon
+      script: |
+        set -euo pipefail
+        test "$(uname -m)" = arm64
+        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
+        bash Tests/DJ/run.sh 2>&1 | tee reports/dj-signals.log
     - &validate
       name: Signal and mood tests, Apple builds and playback regressions
       script: |
@@ -141,4 +164,74 @@ workflows:
     artifacts:
       - verified/MeloX-QuickEffects-Watch-unsigned.ipa
       - verified/MeloX-QuickEffects-Watch-unsigned.ipa.sha256
+      - reports/*
+
+  ios-dj-ui:
+    name: Sonora DJ - Now Playing on iPhone and iPad
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *djPreflight
+      - name: Open DJ, check the playback clock, pause, rotate, switch modes and return
+        script: |
+          set -euo pipefail
+          bash .github/scripts/check_quick_effects_ui.sh testDJFromNowPlaying 2>&1 | tee reports/dj-ui.log
+          git diff --exit-code HEAD --stat
+    artifacts:
+      - reports/*
+
+  ios-dj:
+    name: Sonora DJ - Apple audio and build validation
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *djPreflight
+      - *djTests
+      - *validate
+    artifacts:
+      - reports/*
+
+  ios-dj-watch-ipa:
+    name: Sonora DJ - Apple validation + unsigned Watch test IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: "27.2"
+    scripts:
+      - *djPreflight
+      - *djTests
+      - *validate
+      - name: Build the independent Sonora device variants
+        script: |
+          set -euo pipefail
+          revision=$(cat reports/validated-revision.txt)
+          test "$(git rev-parse HEAD)" = "$revision"
+          git diff --exit-code HEAD --stat
+          export MELOX_BUILD_BUNDLE_VARIANT=sonora RELEASE_NOTES_CURRENT_REF="$revision"
+          bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
+      - name: Inspect signatures, dependencies, companion IDs, DJ resources and SHA256
+        script: |
+          set -euo pipefail
+          revision=$(cat reports/validated-revision.txt)
+          test "$(git rev-parse HEAD)" = "$revision"
+          git diff --exit-code HEAD --stat
+          python3 .github/scripts/check_ipa_binaries.py \
+            build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee reports/binaries.log
+          python3 .github/scripts/check_sonora_dj_ipa.py "$revision" 2>&1 | tee reports/verification.log
+          (cd build && shasum -a 256 MeloX-iOS{,-no-watch}-unsigned.ipa > ../reports/both.sha256 \
+            && shasum -a 256 -c ../reports/both.sha256)
+          artifact=Sonora-DJ-Watch-unsigned.ipa
+          mkdir staging
+          cp build/MeloX-iOS-unsigned.ipa "staging/$artifact"
+          awk -v name="$artifact" '$2 == "MeloX-iOS-unsigned.ipa" { print $1 "  " name }' \
+            reports/both.sha256 > "staging/$artifact.sha256"
+          (cd staging && shasum -a 256 -c "$artifact.sha256")
+          mv staging verified
+    artifacts:
+      - verified/Sonora-DJ-Watch-unsigned.ipa
+      - verified/Sonora-DJ-Watch-unsigned.ipa.sha256
       - reports/*

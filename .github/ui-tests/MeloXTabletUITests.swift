@@ -59,7 +59,7 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertTrue(app.buttons["now-playing-favorite"].firstMatch.exists)
         more.tap()
         let menu = app.descendants(matching: .any)
-        let entry = menu["now-playing-dj"].firstMatch
+        let entry = menu["now-playing-dj-console"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         XCTAssertTrue(menu["playback-effects-open"].firstMatch.exists)
         entry.tap()

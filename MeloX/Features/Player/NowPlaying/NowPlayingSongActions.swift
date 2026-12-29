@@ -95,7 +95,7 @@ struct NowPlayingSongActions: View {
                 } label: {
                     Label("DJ 模式", systemImage: "opticaldisc")
                 }
-                .accessibilityIdentifier("now-playing-dj")
+                .accessibilityIdentifier("now-playing-dj-console")
             }
 
             Divider()
