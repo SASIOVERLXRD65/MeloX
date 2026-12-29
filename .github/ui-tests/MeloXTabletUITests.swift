@@ -51,13 +51,17 @@ final class MeloXTabletUITests: XCTestCase {
         let app = launch(page: "queue")
         let queue = app.buttons["queue-shuffle"].firstMatch
         let more = app.buttons["now-playing-more"].firstMatch
+        let favorite = app.buttons["now-playing-favorite"].firstMatch
         let done = app.buttons["playback-effects-done"].firstMatch
         let vocal = app.buttons["悦耳人声"].firstMatch
 
         func openEffects() {
             XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(favorite.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertLessThanOrEqual(favorite.frame.maxX, more.frame.minX, "Favorite must sit to the left of More.")
             more.tap()
             let menu = app.descendants(matching: .any)
+            XCTAssertFalse(menu["now-playing-menu-favorite"].firstMatch.exists)
             let effects = menu["playback-effects-open"].firstMatch
             XCTAssertTrue(effects.waitForExistence(timeout: 5))
             XCTAssertTrue(menu["playback-output-open"].firstMatch.exists)
