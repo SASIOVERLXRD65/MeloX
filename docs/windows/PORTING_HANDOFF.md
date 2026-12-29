@@ -254,3 +254,6 @@ C16 首轮 52453926809 在搜索文本变化事件之前断言失败，Windows �
 
 ### C17 续播和模式（接续 59dcd56）
 首次 52455329046 安装版中心偏差检查失败，改用单栏/跨栏真实排版和过渡，以封面中心坐标重新验收。智能随机对照 dev/pre-audio-controls、dev/audio-phase1-2、dev/audio-phase3 三分支同一 blob 808db501143f43578f63c5073e7dffeeb142d0bd 与 Tests/Playback/SmartShuffleChecks.swift 67c56f8a1352bd31e66260355beef484fb66e26d。MeloX/Core/Playback/Queue/{SmartShuffle,PlaybackQueue}.swift、Session/PlayerStore.swift:2068、Networking/NeteaseAPI.swift:555 → Audio/SmartShuffle.cs、App/{QueueOrder,Stage,Playback}.cs。保留当前位置前缀，最近 512 次实际开始、近 12 次、每轮末 12 候选和原打分。无实时 BPM 数据时省略速度项。右键打开策略与坐标选项，DPAPI 记忆，队列按相对位置呈现。∞ 为队尾获取登录后相似歌曲元数据，去重最多 25，测试不请求音源。循环关闭/列表/单曲。智能过渡禁用，仍缺双 deck。Linux 合成回归 1366 位置，300 次近似/跳跃/均衡 280/284/265，服务去重和应用类型检查通过。待 Windows 回归。
+
+### C17 交付 97c714963114546bd0ecfca398134a16afa365ab
+Windows 52456000777 安装、升级、启动和卸载通过，1024×768 收起后中心偏差 0.50 DIP，队列滚到底、模式切换、歌词手动保持和反向定位通过。32 帧原生视图采样约 3.895 秒。52456893707 发布 windows-c17-test-20261229-97c7149，公开下载 SHA256 dcb56e8a23eb8e8ee9ac563e7a772cf6021464eb0365f79fcc9c787a3d182d2d。端点数为 0。此提交只从滑杆属性验证联动，VolumeCheck 当时未调用，鼠标和键盘另验。
