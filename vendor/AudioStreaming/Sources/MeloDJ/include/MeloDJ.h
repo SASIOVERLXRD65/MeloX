@@ -19,6 +19,9 @@ typedef struct {
 } DJReadout;
 
 DJPCM *dj_pcm(void);
+int dj_reserve(DJPCM *, int frames);
+// Immutable references are created/released off the render thread. No copy of the samples.
+DJPCM *dj_share(DJPCM *);
 int dj_append(DJPCM *, const int16_t *stereo, int frames);
 int dj_envelope(const DJPCM *, float *peaks, int bins);
 void dj_dispose(DJPCM *);

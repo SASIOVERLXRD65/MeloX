@@ -8,9 +8,20 @@
     public private(set) var frames = 0
     public var duration: Double { Double(frames) / 44100 }
 
-    public init?() {
+    public init?(reserving frames: Int = 0) {
+      guard (0...44100 * 600).contains(frames) else { return nil }
       storage = dj_pcm()
+      if frames > 0 && dj_reserve(storage, Int32(frames)) == 0 { return nil }
       if storage == nil { return nil }
+    }
+    private init(_ pointer: OpaquePointer, frames: Int) {
+      storage = pointer
+      self.frames = frames
+    }
+    // Seals the decoded sample array and returns a separately mountable handle.
+    public func sharedCopy() -> DJBuffer? {
+      guard let pointer = dj_share(storage) else { return nil }
+      return DJBuffer(pointer, frames: frames)
     }
     deinit { dj_dispose(storage) }
     public func append(_ stereo: UnsafeBufferPointer<Int16>) -> Bool {

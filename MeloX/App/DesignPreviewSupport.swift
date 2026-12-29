@@ -21,7 +21,7 @@ enum MeloXDesignPreview {
                 id: 900_000 + index,
                 name: name,
                 artists: [Artist(id: 900_000, name: "MeloX")],
-                album: Album(id: 900_000 + index, name: "音乐时刻", picURL: covers[index % covers.count]),
+                album: Album(id: 900_000 + index, name: "音乐时刻", picURL: ProcessInfo.processInfo.environment["MELOX_DJ_SIGNAL"] == "1" ? nil : covers[index % covers.count]),
                 durationMS: 214_000
             )
         }

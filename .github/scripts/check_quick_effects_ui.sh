@@ -2,6 +2,11 @@
 # Run only the synthetic Now Playing fixture, once on each device family.
 set -euo pipefail
 mkdir -p reports
+test_method="${1:-testQuickEffectsRotation}"
+case "$test_method" in
+  testQuickEffectsRotation|testDJFromNowPlaying) ;;
+  *) echo "Unknown UI test"; exit 1;;
+esac
 xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
@@ -24,7 +29,7 @@ xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
   -destination "platform=iOS Simulator,id=$(head -1 reports/quick-effects-devices.txt)" \
   -destination "platform=iOS Simulator,id=$(tail -1 reports/quick-effects-devices.txt)" \
   -maximum-concurrent-test-simulator-destinations 1 -parallel-testing-enabled NO \
-  -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQuickEffectsRotation \
+  -only-testing:MeloXTabletUITests/MeloXTabletUITests/"$test_method" \
   -resultBundlePath "$scratch/QuickEffects.xcresult" CODE_SIGNING_ALLOWED=NO
 xcrun xcresulttool get test-results summary --path "$scratch/QuickEffects.xcresult" \
   | tee reports/quick-effects-summary.json

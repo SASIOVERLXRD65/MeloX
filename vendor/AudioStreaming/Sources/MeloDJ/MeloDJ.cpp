@@ -16,6 +16,8 @@ float pole(double frequency) { return 1 - std::exp(-2*pi*frequency/hz); }
 
 struct DJPCM {
     std::vector<int16_t> data;
+    std::atomic_uint owners{1};
+    std::atomic_bool sealed{false};
     int count() const { return int(data.size()/2); }
     float get(int channel, int i) const {
         return i >= 0 && i < count() ? data[2*i+channel] * (1.f/32768) : 0;
@@ -23,8 +25,18 @@ struct DJPCM {
 };
 
 DJPCM *dj_pcm() { return new(std::nothrow) DJPCM; }
+int dj_reserve(DJPCM *pcm, int frames) {
+    if (!pcm || pcm->sealed || frames<=0 || frames>hz*600) return 0;
+    try { pcm->data.reserve(2*frames); return 1; } catch (...) { return 0; }
+}
+DJPCM *dj_share(DJPCM *pcm) {
+    if (!pcm || !pcm->count()) return nullptr;
+    pcm->sealed=true;
+    pcm->owners.fetch_add(1, std::memory_order_relaxed);
+    return pcm;
+}
 int dj_append(DJPCM *pcm, const int16_t *samples, int frames) {
-    if (!pcm || !samples || frames <= 0 || frames > hz*600 - pcm->count()) return 0;
+    if (!pcm || pcm->sealed || !samples || frames <= 0 || frames > hz*600 - pcm->count()) return 0;
     try {
         pcm->data.insert(pcm->data.end(), samples, samples + frames*2);
         return 1;
@@ -40,7 +52,9 @@ int dj_envelope(const DJPCM *p, float *peaks, int bins) {
     }
     return 1;
 }
-void dj_dispose(DJPCM *p) { delete p; }
+void dj_dispose(DJPCM *p) {
+    if (p && p->owners.fetch_sub(1,std::memory_order_acq_rel)==1) delete p;
+}
 
 namespace {
 struct Strip {
@@ -83,7 +97,11 @@ struct Deck {
     }
     void speed(double value) {
         double next = limit(value,.92,1.08);
-        if (std::abs(next-rate) > .000001) { rate = next; resetPosition(pos); }
+        if (std::abs(next-rate) <= .000001) return;
+        // Keep phase history during a fader drag. Only crossing the native PCM
+        // bypass requires a fresh STFT seek and a short anti-click ramp.
+        if (rate == 1 || next == 1) resetPosition(pos);
+        rate = next;
     }
     // Ghost samples outside an active loop wrap back into it. At EOF use silence.
     float sample(int c, int i) const {
@@ -107,7 +125,11 @@ struct Deck {
             stretch.outputSeek(in,ahead);
             primed = true;
         }
-        remainder += n*rate;
+        // Follow the rate-dependent lookahead gradually after a live tempo
+        // change. At constant rate this correction is exactly zero.
+        double desired = pos + stretch.outputSeekLength(float(rate));
+        double error = desired - (feed+remainder);
+        remainder += n*rate + limit(error,-n*.015,n*.015);
         int consume = int(remainder);
         remainder -= consume;
         fill(consume);
@@ -190,7 +212,7 @@ struct DJAudio {
         unsigned end=reader.load(std::memory_order_acquire);
         while (collected != end) {
             auto &slot=queue[collected++ % capacity];
-            delete slot.pcm;
+            dj_dispose(slot.pcm);
             slot.pcm=nullptr;
         }
     }
@@ -291,8 +313,8 @@ struct DJAudio {
 DJAudio *dj_create() { try { return new DJAudio; } catch (...) { return nullptr; } }
 void dj_destroy(DJAudio *p) {
     if (!p) return;
-    for (auto &d:p->decks) delete d.pcm;
-    for (auto &c:p->queue) delete c.pcm;
+    for (auto &d:p->decks) dj_dispose(d.pcm);
+    for (auto &c:p->queue) dj_dispose(c.pcm);
     delete p;
 }
 int dj_mount(DJAudio *p,int s,DJPCM *pcm,double t) {

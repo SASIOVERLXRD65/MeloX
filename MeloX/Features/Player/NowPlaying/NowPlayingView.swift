@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
+    @Entry var djPresented: Binding<Bool> = .constant(false)
     @Entry var playbackEffectsPresented: Binding<Bool> = .constant(false)
 }
 
@@ -29,6 +30,7 @@ struct NowPlayingView: View {
     @State private var hasDisplayDivision = false
     @State private var viewportSize = CGSize.zero
     @State private var showsFullScreenLyrics = false
+    @State private var showsDJ = false
     @State private var showsPlaybackEffects = false
     @Namespace private var pageArtworkNamespace
 
@@ -144,6 +146,10 @@ struct NowPlayingView: View {
             }
         }
         // Rotation can replace the song header while the effects sheet is open.
+        .environment(\.djPresented, $showsDJ)
+        .fullScreenCover(isPresented: $showsDJ) {
+            DJStage()
+        }
         .environment(\.playbackEffectsPresented, $showsPlaybackEffects)
         .sheet(isPresented: $showsPlaybackEffects) {
             NavigationStack {

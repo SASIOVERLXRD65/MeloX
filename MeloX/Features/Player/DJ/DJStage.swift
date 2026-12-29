@@ -1,0 +1,328 @@
+import AVFAudio
+import AudioStreaming
+import Combine
+import SwiftUI
+import UIKit
+
+struct DJStage: View {
+  @Environment(PlayerStore.self) private var player
+  @Environment(LibraryStore.self) private var library
+  @Environment(NeteaseAPI.self) private var api
+  @Environment(DownloadStore.self) private var downloads
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var session: DJSession?
+
+  var body: some View {
+    ZStack {
+      Color(white: 0.043).ignoresSafeArea()
+      if let s = session {
+        if s.active {
+          DJConsole(session: s) {
+            s.stop()
+            dismiss()
+          }
+        } else {
+          VStack(spacing: 22) {
+            Image(systemName: s.failure == nil ? "opticaldisc" : "exclamationmark.circle")
+              .font(.system(size: 44, weight: .thin))
+              .symbolEffect(.pulse, isActive: !reduce && s.failure == nil)
+              .frame(width: 98, height: 98)
+              .glassEffect(.regular, in: .circle)
+            Text(s.failure ?? s.status).id(s.failure ?? s.status)
+              .multilineTextAlignment(.center)
+              .transition(.opacity)
+            Button(s.failure == nil ? "取消准备" : "返回播放器") {
+              s.stop()
+              dismiss()
+            }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("dj-cancel")
+          }
+          .padding()
+          .animation(reduce ? nil : .easeInOut(duration: 0.25), value: s.status)
+        }
+      }
+    }
+    .preferredColorScheme(.dark)
+    .tint(.white)
+    .onAppear {
+      guard session == nil else { return }
+      let owner = DJSession(player: player, library: library, api: api, downloads: downloads)
+      session = owner
+      owner.prepare()
+    }
+    .onDisappear { session?.stop() }
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+    ) { _ in
+      Task { await DJLocalCache.shared.clear() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) {
+      n in
+      if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        == AVAudioSession.InterruptionType.began.rawValue
+      {
+        session?.interrupt()
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) {
+      n in
+      if n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+      {
+        session?.interrupt()
+      }
+    }
+  }
+}
+
+enum DJStyle {
+  static func ink(_ s: Int) -> Color {
+    s == 0 ? Color(red: 1, green: 0.36, blue: 0.36) : Color(red: 0.24, green: 0.94, blue: 0.94)
+  }
+  static func name(_ s: Int) -> String { s == 0 ? "A" : "B" }
+  static func clock(_ t: Double) -> String { String(format: "%02d:%02d", Int(t) / 60, Int(t) % 60) }
+  static func bpm(_ grid: DJGrid?, rate: Double = 1) -> String {
+    guard let grid else { return "—" }
+    return String(format: "%.1f", grid.bpm * rate) + (grid.reliable ? "" : " ?")
+  }
+}
+
+private struct DJConsole: View {
+  let session: DJSession
+  let close: () -> Void
+  @State private var queueOpen = false
+  @State private var editing: DJEditor?
+  @State private var selected = 0
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  private var s: DJSession { session }
+  var body: some View {
+    GeometryReader { proxy in
+      let wide = proxy.size.width >= 700
+      let short = proxy.size.height < 620
+      let w = proxy.size.width
+      VStack(spacing: 6) {
+        header
+        if let step = s.tutorial {
+          HStack {
+            Text(["① 轻点任一轨的播放键", "② 按住黑胶前后转动，再松手", "③ 轻点 Hot Cue 设置或跳转", "④ 左右拖动中央混音推子"][step])
+              .font(.callout.weight(.medium))
+            Spacer()
+            Button("结束") { s.tutorial = nil }
+          }.padding(10).background(.thinMaterial, in: .rect(cornerRadius: 14))
+        }
+        if !short { timeline }
+        ScrollView {
+          VStack(spacing: 10) {
+            if short { timeline }
+            if wide {
+              let middle = min(308, max(214, w * 0.275))
+              let deckWidth = (w - middle - 52) / 2
+              let size = min(deckWidth - 50, max(172, proxy.size.height - 490))
+              HStack(alignment: .top, spacing: 12) {
+                deck(0, size: size).frame(maxWidth: .infinity)
+                DJMixerPanel(s: s).frame(width: middle)
+                deck(1, size: size).frame(maxWidth: .infinity)
+              }
+            } else {
+              Picker("选择轨道", selection: $selected) {
+                Text("A").tag(0)
+                Text("B").tag(1)
+              }.pickerStyle(.segmented)
+              deck(selected, size: max(110, min(305, w - 80))).id(selected)
+              DJMixerPanel(s: s)
+            }
+          }
+          .padding(.vertical, 6)
+        }.scrollIndicators(.hidden)
+        queue
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 4)
+    }
+    .buttonStyle(.plain)
+    .sheet(item: $editing) { item in DJCorrection(s: s, index: item.id) }
+  }
+
+  private var header: some View {
+    HStack(spacing: 6) {
+      Button(action: close) { Image(systemName: "chevron.left").frame(width: 36, height: 42) }
+        .accessibilityLabel("返回普通播放").accessibilityIdentifier("dj-exit")
+      Text("DJ").font(.title2.bold())
+      Spacer()
+      Picker("混音模式", selection: Binding(get: { s.automatic }, set: { s.mode($0) })) {
+        Text("自动").tag(true)
+        Text("手动").tag(false)
+      }.pickerStyle(.segmented).frame(maxWidth: 190).accessibilityIdentifier("dj-mode")
+      Spacer()
+      Button {
+        s.mode(false)
+        s.tutorial = s.tutorial == nil ? 0 : nil
+      } label: {
+        Image(systemName: "book").frame(width: 32, height: 42)
+      }
+      .accessibilityLabel("操作教程")
+      Button {
+        s.pause()
+      } label: {
+        Image(systemName: s.paused ? "play.fill" : "pause.fill").frame(width: 36, height: 42)
+      }.accessibilityLabel(s.paused ? "继续播放" : "暂停全部").accessibilityIdentifier("dj-pause")
+    }
+  }
+
+  private var timeline: some View {
+    VStack(spacing: 3) {
+      HStack(spacing: 16) {
+        ForEach(0..<2, id: \.self) { i in
+          let song = s.sides[i]?.song
+          HStack(spacing: 7) {
+            Text(DJStyle.name(i)).bold().foregroundStyle(DJStyle.ink(i))
+            ArtworkImage(url: song?.album?.artworkURL, cornerRadius: 4).frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(song?.name ?? "空轨").font(.subheadline.bold())
+              Text(song?.artistText ?? "").font(.caption).foregroundStyle(.secondary)
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+              editing = DJEditor(id: i)
+            } label: {
+              VStack(alignment: .trailing) {
+                Text("BPM").foregroundStyle(.secondary)
+                Text(DJStyle.bpm(s.grid(i), rate: s.meters?[i].rate ?? 1))
+              }.font(.caption.monospacedDigit())
+            }.disabled(song == nil).accessibilityLabel("校正 \(DJStyle.name(i)) 轨节拍")
+          }
+          .id(song?.id)
+          .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+          .animation(reduce ? nil : .easeInOut(duration: 0.25), value: song?.id)
+        }
+      }
+      ZStack {
+        VStack(spacing: 2) {
+          DJWave(s: s, index: 0)
+          DJWave(s: s, index: 1)
+        }
+        Rectangle().fill(.white).frame(width: 1).allowsHitTesting(false)
+      }.frame(height: 86)
+      HStack {
+        Text(s.loadingSide == nil ? s.note : s.status)
+          .foregroundStyle(.secondary).lineLimit(1)
+        Spacer()
+        if s.loadingSide != nil { Button("取消装载") { s.cancelLoad() } }
+        Text(
+          DJStyle.clock(s.meters?[s.dominant].time ?? 0) + " / "
+            + DJStyle.clock(s.sides[s.dominant]?.duration ?? 0)
+        ).accessibilityIdentifier("dj-clock")
+      }.font(.caption.monospacedDigit())
+    }
+  }
+
+  private func deck(_ index: Int, size: CGFloat) -> some View {
+    DJDeckPanel(s: s, index: index, diameter: size, edit: { editing = DJEditor(id: index) })
+  }
+
+  private var queue: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Divider()
+      HStack {
+        Button {
+          withAnimation(reduce ? nil : .snappy) { queueOpen.toggle() }
+        } label: {
+          Label("队列 \(s.queue.count)", systemImage: queueOpen ? "chevron.down" : "chevron.up")
+            .font(.subheadline.bold()).frame(minHeight: 42)
+        }.accessibilityIdentifier("dj-queue")
+        Spacer()
+        Picker("队列来源", selection: Binding(get: { s.source }, set: { s.select($0) })) {
+          ForEach(DJSession.Source.allCases, id: \.self) { type in Text(type.rawValue).tag(type) }
+        }.pickerStyle(.segmented).frame(maxWidth: 215)
+      }
+      if queueOpen {
+        if !s.queueNote.isEmpty { Text(s.queueNote).font(.caption).foregroundStyle(.secondary) }
+        ScrollView(.horizontal) {
+          LazyHStack(spacing: 12) {
+            ForEach(s.queue) { song in
+              Menu {
+                ForEach(0..<2, id: \.self) { i in
+                  Button("装入 " + DJStyle.name(i)) {
+                    s.mode(false)
+                    s.loadManual(song, side: i)
+                  }
+                  .disabled(s.meters?[i].playing == true || s.loadingSide != nil)
+                }
+              } label: {
+                HStack {
+                  ArtworkImage(url: song.album?.artworkURL, cornerRadius: 6).frame(
+                    width: 50, height: 50)
+                  VStack(alignment: .leading) {
+                    Text(song.name).bold().lineLimit(1)
+                    if let record = s.cached(song.id) {
+                      Text(DJStyle.bpm(record.start) + " BPM · " + (record.key ?? "调性未知"))
+                    } else {
+                      Text("未分析").foregroundStyle(.secondary)
+                    }
+                  }.font(.caption)
+                }.frame(width: 172, alignment: .leading)
+              }
+            }
+          }
+        }.frame(height: 58).accessibilityIdentifier("dj-upcoming")
+      }
+    }
+  }
+}
+
+private struct DJEditor: Identifiable { let id: Int }
+private struct DJCorrection: View {
+  let s: DJSession
+  let index: Int
+  @Environment(\.dismiss) private var dismiss
+  @State private var tempo = ""
+  @State private var anchor = 0.0
+  private var value: Double? { Double(tempo.replacingOccurrences(of: ",", with: ".")) }
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("BPM", text: $tempo).keyboardType(.decimalPad)
+          HStack {
+            ForEach([0.5, 2.0], id: \.self) { x in
+              Button(x < 1 ? "半速" : "倍速") {
+                if let value { tempo = String(format: "%.2f", value * x) }
+              }.buttonStyle(.bordered)
+            }
+          }
+          Stepper(
+            "首拍 \(anchor, specifier:"%.3f") 秒", value: $anchor,
+            in: 0...(s.sides[index]?.duration ?? 0), step: 0.005)
+          Button("标记当前位置") { anchor = s.meters?[index].time ?? 0 }
+        } header: {
+          Text("以播放头标记第一拍")
+        } footer: {
+          Text("输入 45–220 BPM。保存后按固定四拍小节覆盖整曲，切换至手动模式。")
+        }
+        Button("恢复自动分析") {
+          s.correct(index, bpm: nil, anchor: 0)
+          dismiss()
+        }
+      }.navigationTitle("校正节拍 · " + DJStyle.name(index))
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) {
+            Button("保存") {
+              s.correct(index, bpm: value, anchor: anchor)
+              dismiss()
+            }
+            .disabled(!(45...220).contains(value ?? 0) || anchor >= (s.sides[index]?.duration ?? 0))
+          }
+        }
+    }
+    .onAppear {
+      if let g = s.grid(index) {
+        tempo = String(format: "%.2f", g.bpm)
+        anchor = g.anchor
+      } else {
+        anchor = s.meters?[index].time ?? 0
+      }
+    }
+  }
+}

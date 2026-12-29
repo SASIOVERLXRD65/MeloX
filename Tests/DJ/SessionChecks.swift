@@ -1,0 +1,207 @@
+import AudioStreaming
+// Only Apple I/O, service and app dependencies are replaced. The production
+// DJSession, preference store, analysis, Swift bridge and PCM renderer run together.
+import Foundation
+
+nonisolated struct Song: Sendable {
+  var id: Int
+  var name: String { "Pulse \(id)" }
+  var musicSource: Int? { nil }
+  var isPodcastProgram: Bool { false }
+}
+struct PlaybackSource: Sendable {}
+final class LibraryStore {
+  var isLoggedIn = true
+  func favoriteSongsForPlayback() async throws -> [Song] {
+    (1...270).map { Song(id: $0) } + [Song(id: 170)]
+  }
+}
+final class NeteaseAPI {
+  func similarSongs(id: Int) async throws -> [Song] { [Song(id: 1), Song(id: 3), Song(id: 4)] }
+  func djPlaybackSource(for song: Song) async throws -> PlaybackSource {
+    if song.id == 9 { throw DJError.unavailable }
+    return PlaybackSource()
+  }
+}
+struct MusicSourceLibrary {
+  static let shared = Self()
+  func resolve(_ ref: Int) async throws -> PlaybackSource { throw DJError.unavailable }
+}
+struct LocalMusicLibrary {
+  static let shared = Self()
+  static let identifiers = Set<Int>()
+  func source(for id: Int) async throws -> PlaybackSource { throw DJError.unavailable }
+}
+final class DownloadStore {
+  func localPlaybackSource(songID: Int) -> PlaybackSource? { nil }
+}
+final class PlayerStore {
+  let queue = [1, 9, 2, 3, 4].map { Song(id: $0) }
+  var currentSong: Song? = Song(id: 1)
+  var unplayedQueueIndices: [Int] { Array(1..<queue.count) }
+  var isPlaying = true, isLoading = false, isListenTogetherSessionActive = false
+  var autoMixTransitionProgress: Double?
+  var volume = 1.0, seekRevision = 0
+  var toggles = 0
+  func togglePlayback() {
+    isPlaying.toggle()
+    toggles += 1
+  }
+  func estimatedProgress() -> Double { 1.75 }
+}
+nonisolated enum DJError: Error { case audio, busy, unavailable, changed }
+actor DJLoader {
+  func load(
+    _ song: Song, source: PlaybackSource, cached: DJRecord?,
+    progress: @escaping @MainActor @Sendable (String) -> Void
+  ) async throws -> DJPrepared {
+    try Task.checkCancellation()
+    let buffer = DJBuffer()!
+    var data = [Int16](repeating: 0, count: 2 * 44100 * 20)
+    for beat in 0..<40 {
+      let n = beat * 44100
+      for j in n..<(n + 400) { data[j] = beat % 4 == 0 ? 16000 : 6000 }
+    }
+    precondition(data.withUnsafeBufferPointer { buffer.append($0) })
+    let wave = buffer.waveform()
+    let g = DJGrid.measure(wave, tail: false, model: nil)
+    let record =
+      cached
+      ?? DJRecord(id: song.id, fingerprint: "pulses", head: g, tail: g, key: "Am", genre: "test")
+    return DJPrepared(buffer: buffer, waveform: wave, record: record)
+  }
+}
+
+@MainActor final class DJOutput {
+  static var current: DJOutput?
+  let mixer = DJMixer()!
+  init() throws {}
+  func start(volume: Double) throws { Self.current = self }
+  func suspend() {}
+  func stop() { Self.current = nil }
+  static func advance(_ session: DJSession, _ seconds: Double = 0.01) {
+    var left = [Float](repeating: 0, count: Int(44100 * seconds))
+    var right = left
+    current!.mixer.render(&left, &right, frames: Int32(left.count))
+    session.tick()
+  }
+}
+
+@main struct SessionTests {
+  @MainActor static func waitFor(_ ready: () -> Bool) async throws {
+    for _ in 0..<1000 {
+      if ready() { return }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    fatalError("Session did not settle")
+  }
+  @MainActor static func main() async throws {
+    let suite = UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    try Data([42]).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let cache = DJLocalCache(budget: 1024)
+    let pcm = DJBuffer(reserving: 100)!
+    let signal = [Int16](repeating: 900, count: 200)
+    precondition(signal.withUnsafeBufferPointer { pcm.append($0) })
+    let stamp = DJFileStamp(url: url, id: 42)!
+    let record = DJRecord(id: 42, fingerprint: "clip", head: nil, tail: nil)
+    await cache.put(stamp, buffer: pcm.sharedCopy()!, waveform: pcm.waveform(), fingerprint: "clip")
+    precondition(!signal.withUnsafeBufferPointer { pcm.append($0) })
+    let a = await cache.get(stamp, record: record)
+    let b = await cache.get(stamp, record: record)
+    let m = DJMixer()!
+    precondition(m.mount(0, a!.buffer) && m.mount(1, b!.buffer))
+    try Data([42, 43]).write(to: url)
+    let changed = await cache.get(DJFileStamp(url: url, id: 42)!, record: record)
+    await cache.clear()
+    let evicted = await cache.get(stamp, record: record)
+    precondition(changed == nil && evicted == nil)
+    m.set(.play(true))
+    var l = [Float](repeating: 0, count: 128)
+    var r = l
+    m.render(&l, &r, frames: 128)
+    precondition(l.max()! > 0)
+    print("PASS: immutable PCM, shared mounts, changed file miss, memory eviction while rendering")
+    let player = PlayerStore()
+    func session() -> DJSession {
+      DJSession(
+        player: player, library: LibraryStore(), api: NeteaseAPI(), downloads: DownloadStore(),
+        defaults: defaults)
+    }
+    let cancelled = session()
+    cancelled.prepare()
+    cancelled.stop()
+    await Task.yield()
+    precondition(player.isPlaying && player.toggles == 0)
+    let s = session()
+    s.prepare()
+    try await waitFor { s.active }
+    DJOutput.advance(s)
+    precondition(!player.isPlaying && player.toggles == 1 && s.meters!.armed)
+    precondition(s.sides[1]!.song.id == 2 && s.queue.map(\.id) == [3, 4])
+    precondition(abs(s.meters!.a.time - 1.76) < 0.0001)
+    s.select(.favorites)
+    try await waitFor { s.queue.count > 250 }
+    precondition(s.queue.contains { $0.id == 270 } && Set(s.queue.map(\.id)).count == s.queue.count)
+    precondition(!s.queue.contains { $0.id == 1 || $0.id == 2 || $0.id == 9 })
+    s.select(.smart)
+    DJOutput.advance(s, 16.5)
+    try await waitFor { s.sides[0]?.song.id == 3 }
+    DJOutput.advance(s)
+    precondition(s.dominant == 1 && s.meters!.armed)
+    DJOutput.advance(s, 12)
+    try await waitFor { s.sides[1]?.song.id == 4 }
+    DJOutput.advance(s)
+    precondition(s.dominant == 0 && s.meters!.handoffs == 2)
+    s.mode(false)
+    s.cue(0)
+    for i in 0..<8 { s.cue(0, pad: i) }
+    s.correct(0, bpm: 122, anchor: 0.1)
+    s.seek(2, 0)
+    DJOutput.advance(s)
+    s.loop(4, side: 0)
+    precondition(s.sides[0]!.loopBeats == 4)
+    s.cue(0, pad: 5)
+    DJOutput.advance(s)
+    precondition(abs(s.meters!.a.time - s.sides[0]!.record.pads[5]! - 0.01) < 0.001)
+    s.scratch(true, target: 1, side: 0)
+    s.scratch(true, target: 2, side: 1)
+    s.mode(true)
+    s.scratch(false, target: 1, side: 0)
+    DJOutput.advance(s, 0.05)
+    precondition(s.automatic && s.meters!.armed && s.meters!.a.time > 1.04)
+    s.stop()
+    precondition(player.isPlaying && player.toggles == 2 && player.queue.count == 5)
+    let restored = session().cached(3)!
+    precondition(restored.manual?.bpm == 122 && restored.pads.count == 8 && restored.cue != nil)
+    player.isPlaying = false
+    let paused = session()
+    paused.prepare()
+    try await waitFor { paused.active }
+    paused.stop()
+    precondition(!player.isPlaying && player.toggles == 2)
+    player.isPlaying = true
+    let interruption = session()
+    interruption.prepare()
+    try await waitFor { interruption.active }
+    DJOutput.advance(interruption)
+    interruption.mode(false)
+    interruption.scratch(true, target: 3, side: 0)
+    interruption.interrupt()
+    DJOutput.advance(interruption)
+    precondition(interruption.paused && interruption.interrupted)
+    interruption.pause()
+    DJOutput.advance(interruption, 0.12)
+    precondition(abs(interruption.meters!.a.time - 3.12) < 0.001)
+    player.seekRevision += 1
+    interruption.tick()
+    precondition(!interruption.active && !player.isPlaying && player.toggles == 3)
+    print("PASS: simultaneous platter release, interruption, seek takeover")
+    print(
+      "PASS: DJSession cancellation, failed source skip, full favorites, queue refill, cue persistence, transport restore"
+    )
+  }
+}

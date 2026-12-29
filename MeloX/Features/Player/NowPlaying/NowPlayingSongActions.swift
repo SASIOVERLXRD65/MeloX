@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NowPlayingSongActions: View {
     @Environment(\.openMusicRoute) private var openMusicRoute
+    @Environment(\.djPresented) private var djPresented
     @Environment(\.playbackEffectsPresented) private var playbackEffectsPresented
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryStore.self) private var library
@@ -87,6 +88,15 @@ struct NowPlayingSongActions: View {
                 Label("音效", systemImage: "slider.horizontal.3")
             }
             .accessibilityIdentifier("playback-effects-open")
+
+            if !song.isPodcastProgram && !player.isListenTogetherSessionActive {
+                Button {
+                    djPresented.wrappedValue = true
+                } label: {
+                    Label("DJ 模式", systemImage: "opticaldisc")
+                }
+                .accessibilityIdentifier("now-playing-dj")
+            }
 
             Divider()
             Button {

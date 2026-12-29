@@ -1,3 +1,4 @@
+import AudioStreaming
 import Foundation
 
 @main @MainActor struct Check {
@@ -58,6 +59,18 @@ import Foundation
     precondition(DJGrid(bpm: .nan, anchor: 0) == nil)
     precondition(DJMatch(reference: g, rate: 1, incoming: DJGrid(bpm: 60, anchor: 0)!)?.rate == 1)
     precondition(DJMatch(reference: g, rate: 1, incoming: DJGrid(bpm: 155, anchor: 0)!) == nil)
+    var catalog = DJCatalog()
+    catalog.save(DJRecord(id: 1, fingerprint: "a", head: g, tail: g, key: "Am", genre: "test"))
+    catalog.save(DJRecord(id: 2, fingerprint: "b", head: h, tail: h, key: "C", genre: "test"))
+    precondition(catalog[1]?.key == "8A" && catalog[2]?.key == "8B")
+    catalog.log(1, 4)
+    precondition(catalog.ranked([1, 3, 4, 3, 2, 9], after: 1, excluding: [9]) == [2, 4, 3])
+    catalog.save(DJRecord(id: 2, fingerprint: "c", head: nil, tail: nil))
+    precondition(catalog[2]?.start == nil && catalog[2]?.fingerprint == "c")
+    for i in 3...257 { catalog.save(DJRecord(id: i, fingerprint: String(i), head: nil, tail: nil)) }
+    precondition(catalog[1] == nil && catalog[2] != nil && catalog[257] != nil)
+    print(
+      "PASS: Camelot, pairing history, stable unknowns, deduplication, replacement and eviction")
     let m = DJMixer()!
     precondition(m.mount(0, a) && m.mount(1, b))
     precondition(!m.mount(0, a))

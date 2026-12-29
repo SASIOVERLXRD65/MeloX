@@ -266,6 +266,14 @@ actor AutoMixAudioAnalyzer {
         )
     }
 
+    // Called on the DJ loader's own analyzer. Reuse the existing feature extraction,
+    // Core ML validation and decoder without retaining a full song of activations.
+    func djWindow(_ request: AutoMixAnalysisRequest, tail: Bool) async throws -> AutoMixTrackAnalysis {
+        defer { cachedAnalyses.removeAll(keepingCapacity: true) }
+        let ms = Int((request.duration * 1000).rounded())
+        return try await analyze(request, region: tail ? .tail(durationMilliseconds: ms) : .head)
+    }
+
     func analyzePair(
         outgoing: AutoMixAnalysisRequest,
         incoming: AutoMixAnalysisRequest

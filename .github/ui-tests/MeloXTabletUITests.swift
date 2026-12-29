@@ -44,6 +44,71 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(visibleFeatured.map(\.maxX).max()), gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
+    func testDJFromNowPlaying() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["MELOX_DJ_SIGNAL"] = "1"
+        app.launchEnvironment["MELOX_UI_PAGE"] = "queue"
+        app.launch()
+        let queue = app.buttons["queue-shuffle"].firstMatch
+        let more = app.buttons["now-playing-more"].firstMatch
+        XCTAssertTrue(queue.waitForExistence(timeout: 20))
+        XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(app.buttons["now-playing-favorite"].firstMatch.exists)
+        more.tap()
+        let menu = app.descendants(matching: .any)
+        let entry = menu["now-playing-dj"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu["playback-effects-open"].firstMatch.exists)
+        entry.tap()
+        let exit = app.buttons["dj-exit"].firstMatch
+        let pause = app.buttons["dj-pause"].firstMatch
+        XCTAssertTrue(exit.wait(for: \.isHittable, toEqual: true, timeout: 90))
+        let clock = menu["dj-clock"].firstMatch
+        XCTAssertTrue(clock.waitForExistence(timeout: 5))
+        let previous = clock.label
+        func assertProgress(from label: String) {
+            let change = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", label), object: clock)
+            XCTAssertEqual(XCTWaiter.wait(for: [change], timeout: 5), .completed)
+        }
+        assertProgress(from: previous)
+        pause.tap()
+        XCTAssertTrue(pause.wait(for: \.label, toEqual: "继续播放", timeout: 5))
+        let manual = app.segmentedControls.buttons["手动"].firstMatch
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        manual.tap()
+        XCTAssertTrue(app.buttons["dj-play-0"].firstMatch.waitForExistence(timeout: 5))
+        let frozen = clock.label
+        capture("dj-manual-portrait", app: app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(manual.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertEqual(clock.label, frozen)
+        if app.frame.height >= 700 {
+            XCTAssertTrue(app.buttons["dj-play-1"].firstMatch.waitForExistence(timeout: 5))
+            let a = menu["dj-platter-0"].firstMatch
+            let b = menu["dj-platter-1"].firstMatch
+            XCTAssertTrue(a.exists && b.exists)
+            XCTAssertLessThan(a.frame.maxX, b.frame.minX)
+        }
+        capture("dj-manual-landscape", app: app)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(pause.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        pause.tap()
+        assertProgress(from: frozen)
+        let drawer = app.buttons["dj-queue"].firstMatch
+        drawer.tap()
+        XCTAssertTrue(menu["dj-upcoming"].firstMatch.waitForExistence(timeout: 5))
+        drawer.tap()
+        exit.tap()
+        XCTAssertTrue(exit.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(queue.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(more.isHittable)
+    }
+
     func testQuickEffectsRotation() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

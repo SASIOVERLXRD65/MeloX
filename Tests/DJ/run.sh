@@ -6,8 +6,19 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 echo "module MeloDJ { header \"$src/MeloDJ/include/MeloDJ.h\" export * }" > "$tmp/module.modulemap"
 cxxlib=-lstdc++
-if [[ $(uname) == Darwin ]]; then cxxlib=-lc++; fi
+if [[ $(uname) == Darwin ]]; then cxxlib=-lc++; export MACOSX_DEPLOYMENT_TARGET=15.0; fi
 clang++ -std=c++17 -O3 -Wall -Werror -I"$src/MeloDJ/include" -c "$src/MeloDJ/MeloDJ.cpp" -o "$tmp/dj.o"
 swiftc -parse-as-library -O -swift-version 6 -I "$tmp" "$src"/AudioStreaming/DJ/*.swift \
-  Tests/DJ/Checks.swift "$tmp/dj.o" "$cxxlib" -o "$tmp/checks"
-"$tmp/checks"
+  -whole-module-optimization -emit-module -emit-module-path "$tmp/AudioStreaming.swiftmodule" \
+  -module-name AudioStreaming -c -o "$tmp/bridge.o"
+for test in Checks SessionChecks; do
+  sources=("Tests/DJ/$test.swift")
+  if [[ $test == SessionChecks ]]; then
+    sources+=(-default-isolation MainActor MeloX/Features/Player/DJ/DJ{Session,LocalCache}.swift)
+  fi
+  swiftc -parse-as-library -O -swift-version 5 -I "$tmp" "${sources[@]}" \
+    "$tmp/bridge.o" "$tmp/dj.o" "$cxxlib" -o "$tmp/$test"
+  "$tmp/$test"
+done
+clang++ -std=c++17 -O3 -I"$src/MeloDJ/include" Tests/DJ/RenderStress.cpp "$tmp/dj.o" -o "$tmp/stress"
+"$tmp/stress"

@@ -381,10 +381,16 @@ final class NeteaseAPI {
         )
     }
 
+    func djPlaybackSource(for song: Song) async throws -> PlaybackSource {
+        try await playbackSource(id: song.id, quality: playbackQuality,
+                                 availability: song.audioAvailability, requiresFullTrack: true)
+    }
+
     private func playbackSource(
         id: Int,
         quality: MusicQuality,
-        availability: SongAudioAvailability
+        availability: SongAudioAvailability,
+        requiresFullTrack: Bool = false
     ) async throws -> PlaybackSource {
         do {
             for candidate in quality.playbackCandidates(
@@ -393,7 +399,7 @@ final class NeteaseAPI {
                 do {
                     return try await requestPlaybackSource(
                         id: id,
-                        quality: candidate
+                        quality: candidate, requiresFullTrack: requiresFullTrack
                     )
                 } catch is CancellationError {
                     throw CancellationError()
@@ -405,6 +411,7 @@ final class NeteaseAPI {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            guard !requiresFullTrack else { throw error }
             // YesPlayMusic 在未登录时使用网易云官方外链。iOS 先尝试上面的
             // HTTPS 化原始音源，仅在失败时保留这个官方兜底，避免静默卡在 00:00。
             guard settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -422,7 +429,7 @@ final class NeteaseAPI {
 
     private func requestPlaybackSource(
         id: Int,
-        quality: MusicQuality
+        quality: MusicQuality, requiresFullTrack: Bool
     ) async throws -> PlaybackSource {
         // Mirrors @neteaseapireborn/api/module/song_url_v1.js.
         var data: [String: Any] = [
@@ -438,6 +445,7 @@ final class NeteaseAPI {
             data: data
         )
         guard let source = response.data.first(where: { $0.id == id }),
+              !requiresFullTrack || source.freeTrialInfo == nil,
               let string = source.url,
               let url = securePlaybackURL(from: string) else {
             throw APIError.noPlayableSource

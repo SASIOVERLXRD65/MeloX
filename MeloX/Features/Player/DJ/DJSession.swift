@@ -1,0 +1,577 @@
+import AudioStreaming
+import Foundation
+import Observation
+
+struct DJSide {
+  let song: Song
+  let waveform: [Float]
+  let duration: Double
+  var record: DJRecord
+  var loopBeats = 0
+
+  func grid(at time: Double) -> DJGrid? {
+    if record.manual != nil { return record.manual }
+    if time <= 32 { return record.head }
+    if time >= duration - 32 { return record.tail }
+    // Do not extrapolate through a tempo change.
+    guard let a = record.head, let b = record.tail, a.reliable, b.reliable,
+      abs(a.bpm - b.bpm) < 0.1,
+      abs((b.anchor - a.anchor).remainder(dividingBy: a.bar)) < 0.05
+    else { return nil }
+    return a
+  }
+}
+
+@MainActor @Observable final class DJSession {
+  enum Source: String, CaseIterable {
+    case smart = "智能推荐"
+    case favorites = "我的喜欢"
+  }
+  let player: PlayerStore
+  private let library: LibraryStore
+  private let api: NeteaseAPI
+  private let downloads: DownloadStore
+  private let loader = DJLoader()
+  private let defaults: UserDefaults
+  private let storageKey = "sonora.dj.grids.v1"
+  private var catalog: DJCatalog
+  private var output: DJOutput?
+  @ObservationIgnored private var prepareTask: Task<Void, Never>?
+  @ObservationIgnored private var queueTask: Task<Void, Never>?
+  @ObservationIgnored private var polling: Task<Void, Never>?
+  private var resumeID: Int?
+  private var originalID: Int?
+  private var resumeAllowed = false
+  private var originalSeek = 0
+  @ObservationIgnored private var touches = [Int: Double]()
+  private var seen = Set<Int>()
+  private var skipped = Set<Int>()
+  private var smart = [Song]()
+  private var favorites: [Song]?
+  private var handoffs = 0
+  private var lead = 0
+
+  private(set) var active = false
+  private(set) var paused = false
+  private(set) var automatic = true
+  private(set) var status = "正在检查音源"
+  private(set) var failure: String?
+  private(set) var note = ""
+  private(set) var queueNote = ""
+  private(set) var loadingSide: Int?
+  private(set) var source = Source.smart
+  private(set) var queue = [Song]()
+  private(set) var sides: [DJSide?] = [nil, nil]
+  private(set) var meters: DJSnapshot?
+  private(set) var strips = [DJStrip(), DJStrip()]
+  private(set) var cross: Float = 0
+  var tutorial: Int?
+  var dominant: Int { meters?.dominant ?? 0 }
+  var interrupted = false
+  private var mixer: DJMixer? { output?.mixer }
+
+  init(
+    player: PlayerStore, library: LibraryStore, api: NeteaseAPI, downloads: DownloadStore,
+    defaults: UserDefaults = .standard
+  ) {
+    self.player = player
+    self.library = library
+    self.api = api
+    self.downloads = downloads
+    self.defaults = defaults
+    catalog =
+      defaults.data(forKey: storageKey).flatMap {
+        try? JSONDecoder().decode(DJCatalog.self, from: $0)
+      } ?? DJCatalog()
+  }
+
+  func prepare() {
+    guard prepareTask == nil, !active, let current = player.currentSong else { return }
+    originalID = current.id
+    smart = player.unplayedQueueIndices.compactMap {
+      player.queue.indices.contains($0) ? player.queue[$0] : nil
+    }
+    prepareTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        let first = try await load(current, side: 0)
+        try Task.checkCancellation()
+        let port = try DJOutput()
+        output = port
+        try install(first, song: current, side: 0)
+        rebuild()
+        let requestedRecommendation = queue.isEmpty && current.id > 0 && library.isLoggedIn
+        if requestedRecommendation {
+          status = "正在匹配下一首"
+          let extra = try? await api.similarSongs(id: current.id)
+          try Task.checkCancellation()
+          smart.append(contentsOf: extra ?? [])
+          rebuild()
+        }
+        try await fill(side: 1)
+        try Task.checkCancellation()
+        guard player.currentSong?.id == current.id, !player.isLoading,
+          !player.isListenTogetherSessionActive, player.autoMixTransitionProgress == nil
+        else { throw DJError.changed }
+        // Start a silent engine first. Cancellation or an unavailable route leaves the player alone.
+        try port.start(volume: player.volume)
+        let position = player.estimatedProgress()
+        originalSeek = player.seekRevision
+        if player.isPlaying {
+          resumeID = current.id
+          resumeAllowed = true
+          player.togglePlayback()
+        }
+        let t = position < first.buffer.duration - 1 ? max(0, position) : 0
+        send(.seek(t))
+        send(.play(true))
+        if sides[1] != nil { arm(out: 0, time: t, rate: 1) } else { note = "仅 A 轨可用，可从队列装入 B 轨" }
+        active = true
+        loadingSide = nil
+        prepareTask = nil
+        observe()
+        if !requestedRecommendation && library.isLoggedIn && current.id > 0 {
+          refreshSmart(current.id)
+        }
+      } catch {
+        guard !Task.isCancelled else { return }
+        output?.stop()
+        output = nil
+        failure = (error as? DJError)?.localizedDescription ?? "音源不可用，普通播放已保留。"
+        prepareTask = nil
+      }
+    }
+  }
+
+  func stop() {
+    prepareTask?.cancel()
+    prepareTask = nil
+    queueTask?.cancel()
+    queueTask = nil
+    polling?.cancel()
+    polling = nil
+    output?.stop()
+    output = nil
+    active = false
+    if resumeAllowed, let id = resumeID, player.currentSong?.id == id,
+      !player.isPlaying, !player.isLoading, !player.isListenTogetherSessionActive,
+      player.seekRevision == originalSeek
+    {
+      player.togglePlayback()
+    }
+    resumeID = nil
+    resumeAllowed = false
+  }
+
+  private func observe() {
+    polling = Task { [weak self] in
+      while !Task.isCancelled {
+        self?.tick()
+        try? await Task.sleep(for: .milliseconds(33))
+      }
+    }
+  }
+
+  func tick() {
+    guard let m = mixer, active else { return }
+    if player.isPlaying || player.currentSong?.id != originalID
+      || player.isListenTogetherSessionActive || player.seekRevision != originalSeek
+    {
+      resumeAllowed = false
+      stop()
+      failure = "普通播放器已接管音频。"
+      return
+    }
+    let state = m.snapshot
+    meters = state
+    if automatic { cross = state.cross }
+    guard handoffs != state.handoffs else { return }
+    handoffs = state.handoffs
+    let old = lead
+    lead = 1 - old
+    if let a = sides[old]?.song.id, let b = sides[lead]?.song.id {
+      seen.insert(a)
+      catalog.log(a, b)
+      persist()
+    }
+    guard automatic else { return }
+    note = "已接入下一首"
+    rebuild()
+    if library.isLoggedIn, source == .smart, let current = sides[lead]?.song.id, current > 0,
+      queue.count < 4
+    {
+      refreshSmart(current)
+    }
+    enqueueNext()
+  }
+
+  private func enqueueNext() {
+    guard active, automatic, loadingSide == nil, prepareTask == nil else { return }
+    if let loaded = sides[1 - lead], !seen.contains(loaded.song.id) { return }
+    guard !queue.isEmpty else {
+      note = "当前为最后一首"
+      return
+    }
+    let free = 1 - lead
+    loadingSide = free
+    prepareTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        try await fill(side: free)
+        try Task.checkCancellation()
+        if !automatic { return }
+        if let state = mixer?.snapshot, let track = sides[free], !skipped.contains(track.song.id),
+          !seen.contains(track.song.id)
+        {
+          arm(out: lead, time: state[lead].time, rate: state[lead].rate)
+        } else {
+          note = "未找到可接入的完整音源"
+        }
+      } catch { if Task.isCancelled { return } }
+      loadingSide = nil
+      prepareTask = nil
+    }
+  }
+
+  private func fill(side: Int) async throws {
+    // Do not stream an entire library on failures. Further candidates remain selectable.
+    for candidate in queue.prefix(4) {
+      try Task.checkCancellation()
+      do {
+        let prepared = try await load(candidate, side: side)
+        try Task.checkCancellation()
+        try install(prepared, song: candidate, side: side)
+        return
+      } catch {
+        try Task.checkCancellation()
+        skipped.insert(candidate.id)
+        queueNote = "已跳过不可用音源 · \(candidate.name)"
+        rebuild()
+      }
+    }
+  }
+
+  private func load(_ song: Song, side: Int) async throws -> DJPrepared {
+    try Task.checkCancellation()
+    guard !song.isPodcastProgram else { throw DJError.unavailable }
+    let prefix = side == 0 ? "A" : "B"
+    status = "\(prefix) · 正在确认播放权限"
+    let source: PlaybackSource
+    #if DEBUG && targetEnvironment(simulator)
+      if MeloXDesignPreview.isEnabled {
+        return try await loader.fixture(song)
+      }
+    #endif
+    if let ref = song.musicSource {
+      source = try await MusicSourceLibrary.shared.resolve(ref)
+    } else if LocalMusicLibrary.identifiers.contains(song.id) {
+      source = try await LocalMusicLibrary.shared.source(for: song.id)
+    } else if let local = downloads.localPlaybackSource(songID: song.id) {
+      source = local
+    } else {
+      source = try await api.djPlaybackSource(for: song)
+    }
+    try Task.checkCancellation()
+    return try await loader.load(song, source: source, cached: catalog[song.id]) {
+      [weak self] text in
+      guard !Task.isCancelled else { return }
+      self?.status = "\(prefix) · \(text)"
+    }
+  }
+
+  private func install(_ prepared: DJPrepared, song: Song, side: Int) throws {
+    guard mixer?.mount(side, prepared.buffer) == true else { throw DJError.busy }
+    if let old = sides[side] { seen.insert(old.song.id) }
+    sides[side] = DJSide(
+      song: song, waveform: prepared.waveform, duration: prepared.buffer.duration,
+      record: prepared.record)
+    catalog.save(prepared.record)
+    persist()
+    rebuild()
+  }
+
+  func loadManual(_ song: Song, side: Int) {
+    guard active, !automatic, loadingSide == nil, meters?[side].playing != true else {
+      note = "请先暂停要更换的轨道"
+      return
+    }
+    loadingSide = side
+    prepareTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        let data = try await load(song, side: side)
+        try Task.checkCancellation()
+        guard !automatic, mixer?.snapshot[side].playing != true else { throw DJError.busy }
+        try install(data, song: song, side: side)
+        note = "已装载 · \(song.name)"
+      } catch {
+        guard !Task.isCancelled else { return }
+        note = "未能装载，原轨道已保留"
+      }
+      loadingSide = nil
+      prepareTask = nil
+    }
+  }
+
+  func cancelLoad() {
+    prepareTask?.cancel()
+    prepareTask = nil
+    loadingSide = nil
+  }
+
+  private func persist() {
+    if let data = try? JSONEncoder().encode(catalog) { defaults.set(data, forKey: storageKey) }
+  }
+  func cached(_ id: Int) -> DJRecord? { catalog[id] }
+  private func rebuild() {
+    let pool = source == .smart ? smart : favorites ?? []
+    var byID = [Int: Song]()
+    var ids = [Int]()
+    for song in pool where !song.isPodcastProgram && byID[song.id] == nil {
+      byID[song.id] = song
+      ids.append(song.id)
+    }
+    let excluded = seen.union(skipped).union(sides.compactMap { $0?.song.id })
+    let standby = sides[1 - lead]?.song.id
+    let after = standby.flatMap { seen.contains($0) ? nil : $0 } ?? sides[lead]?.song.id ?? 0
+    queue = catalog.ranked(
+      ids, after: after,
+      excluding: excluded
+    ).compactMap { byID[$0] }
+  }
+
+  private func refreshSmart(_ id: Int) {
+    queueTask?.cancel()
+    queueNote = "正在匹配相似歌曲"
+    queueTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        let extra = try await api.similarSongs(id: id)
+        try Task.checkCancellation()
+        smart.append(contentsOf: extra)
+        queueNote = ""
+        rebuild()
+        if automatic && mixer?.snapshot.armed == false && !queue.isEmpty { enqueueNext() }
+      } catch { if !Task.isCancelled { queueNote = "推荐暂不可用，保留原播放队列" } }
+    }
+  }
+
+  func select(_ next: Source) {
+    queueTask?.cancel()
+    if automatic && loadingSide != nil { cancelLoad() }
+    source = next
+    queueNote = ""
+    rebuild()
+    if next == .smart {
+      if automatic && mixer?.snapshot.armed == false { enqueueNext() }
+      if let id = sides[dominant]?.song.id, id > 0, library.isLoggedIn { refreshSmart(id) }
+      return
+    }
+    guard library.isLoggedIn else {
+      queueNote = "请先登录以载入我的喜欢"
+      return
+    }
+    queueNote = "正在读取全部收藏"
+    queueTask = Task { [weak self] in
+      guard let self else { return }
+      do {
+        let songs = try await library.favoriteSongsForPlayback()
+        try Task.checkCancellation()
+        guard library.isLoggedIn else { return }
+        favorites = songs
+        rebuild()
+        queueNote = "已匹配 \(songs.count) 首收藏 · 已装载的轨道保持不变"
+        if automatic && mixer?.snapshot.armed == false && !queue.isEmpty { enqueueNext() }
+      } catch { if !Task.isCancelled { queueNote = "收藏读取失败，请重试" } }
+    }
+  }
+
+  private func send(_ action: DJMixer.Action, _ side: Int = 0) {
+    if mixer?.set(action, on: side) != true { note = "音频设备忙，请重试" }
+  }
+  private func arm(out: Int, time: Double, rate: Double) {
+    guard let a = sides[out], let b = sides[1 - out] else { return }
+    let plan = DJTransition(
+      out: a.record.end, rate: rate, time: time, duration: a.duration,
+      incoming: b.record.start, nextDuration: b.duration)
+    send(.schedule(plan), out)
+    note = plan.matched ? "首拍同步 · \(Int(plan.overlap.rounded())) 秒交接" : "未满足对拍条件 · 曲终顺序播放"
+  }
+
+  func mode(_ auto: Bool) {
+    guard auto != automatic else { return }
+    releasePlatters()
+    cancelLoad()
+    send(.cancel)
+    automatic = auto
+    if !auto {
+      note = "手动混音"
+      cross = meters?.cross ?? cross
+      return
+    }
+    tutorial = nil
+    lead = dominant
+    if sides[lead] == nil { lead = 1 - lead }
+    for s in 0...1 {
+      send(.loop(0, 0), s)
+      sides[s]?.loopBeats = 0
+      setStrip(DJStrip(), side: s)
+    }
+    send(.play(false), 1 - lead)
+    send(.cross(Float(lead)))
+    send(.play(true), lead)
+    if let state = meters, let next = sides[1 - lead], !seen.contains(next.song.id) {
+      arm(out: lead, time: state[lead].time, rate: state[lead].rate)
+    } else {
+      enqueueNext()
+    }
+  }
+  func pause() {
+    if paused && interrupted {
+      do {
+        try output?.start(volume: player.volume)
+        interrupted = false
+      } catch {
+        note = "设备尚未恢复"
+        return
+      }
+    }
+    releasePlatters()
+    paused.toggle()
+    send(.pause(paused))
+  }
+  func interrupt() {
+    guard active else {
+      if prepareTask != nil {
+        stop()
+        failure = "音频设备已变更，请确认后重新进入。"
+      }
+      return
+    }
+    releasePlatters()
+    resumeAllowed = false
+    interrupted = true
+    paused = true
+    send(.pause(true))
+    output?.suspend()
+    note = "输出已中断 · 请确认设备后继续"
+  }
+  func toggle(_ s: Int) {
+    if paused {
+      pause()
+      return
+    }
+    guard !automatic else { return }
+    send(.play(!(meters?[s].playing ?? false)), s)
+    advance(0)
+  }
+  func seek(_ t: Double, _ s: Int) {
+    guard let side = sides[s] else { return }
+    mode(false)
+    sides[s]?.loopBeats = 0
+    send(.seek(min(side.duration, max(0, t))), s)
+  }
+  func scratch(_ touching: Bool, target: Double, side s: Int) {
+    if touching {
+      guard !automatic, !paused, sides[s] != nil else { return }
+      touches[s] = target
+    } else if touches.removeValue(forKey: s) == nil {
+      return
+    }
+    sides[s]?.loopBeats = 0
+    send(.scratch(touching, target), s)
+    if !touching { advance(1) }
+  }
+  private func releasePlatters() {
+    for (side, time) in touches { send(.scratch(false, time), side) }
+    touches.removeAll()
+  }
+  func speed(_ rate: Double, side: Int) {
+    mode(false)
+    send(.speed(rate), side)
+  }
+  func setStrip(_ value: DJStrip, side: Int) {
+    strips[side] = value
+    send(.mix(value), side)
+  }
+  func setCross(_ value: Float) {
+    guard !automatic else { return }
+    cross = value
+    send(.cross(value))
+    advance(3)
+  }
+  func grid(_ s: Int) -> DJGrid? { sides[s]?.grid(at: meters?[s].time ?? 0) }
+  func sync(_ s: Int) {
+    guard let ref = grid(1 - s), let incoming = grid(s), let state = meters,
+      let match = DJMatch(reference: ref, rate: state[1 - s].rate, incoming: incoming)
+    else {
+      note = "请校正两轨首拍，速度差须在 ±8% 内"
+      return
+    }
+    mode(false)
+    sides[s]?.loopBeats = 0
+    send(.align(ref, incoming, match), s)
+    note = match.multiple == 1 ? "已同步小节相位" : "已按倍半速同步节拍"
+  }
+  func loop(_ beats: Int, side s: Int) {
+    guard let side = sides[s], let pos = meters?[s].time else { return }
+    if side.loopBeats == beats {
+      send(.loop(0, 0), s)
+      sides[s]?.loopBeats = 0
+      return
+    }
+    guard let grid = grid(s), grid.confidence >= 0.72 else {
+      note = "请先校正节拍"
+      return
+    }
+    let start = max(0, grid.anchor + floor((pos - grid.anchor) / grid.period) * grid.period)
+    let end = start + Double(beats) * grid.period
+    guard end <= side.duration else {
+      note = "余下长度不足"
+      return
+    }
+    mode(false)
+    send(.loop(start, end), s)
+    sides[s]?.loopBeats = beats
+  }
+  func cue(_ s: Int, pad: Int? = nil, replace: Bool = false) {
+    guard var record = sides[s]?.record, let position = meters?[s].time else { return }
+    let existing: Double?
+    if let pad { existing = record.pads[pad] } else { existing = record.cue }
+    if !replace, let existing {
+      seek(existing, s)
+      if pad != nil { advance(2) }
+      return
+    }
+    if let pad {
+      record.pads[pad] = replace ? nil : position
+      if !replace { advance(2) }
+    } else {
+      record.cue = position
+    }
+    update(record, s)
+  }
+  func correct(_ s: Int, bpm: Double?, anchor: Double) {
+    guard var record = sides[s]?.record else { return }
+    if let bpm {
+      guard let grid = DJGrid(bpm: bpm, anchor: anchor), anchor < (sides[s]?.duration ?? 0) else {
+        return
+      }
+      record.manual = grid
+    } else {
+      record.manual = nil
+    }
+    mode(false)
+    send(.loop(0, 0), s)
+    sides[s]?.loopBeats = 0
+    update(record, s)
+  }
+  private func update(_ record: DJRecord, _ s: Int) {
+    sides[s]?.record = record
+    catalog.save(record)
+    persist()
+  }
+  func advance(_ index: Int) {
+    if tutorial == index { tutorial = index == 3 ? nil : index + 1 }
+  }
+}
