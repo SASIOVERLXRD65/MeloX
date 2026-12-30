@@ -631,28 +631,34 @@ final class NeteaseAPI {
     }
 
     func accountProfile() async throws -> AccountProfile {
-        do {
-            let response: AccountResponse = try await client.eapi(
-                "/api/w/nuser/account/get",
-                authenticated: true
-            )
-            guard response.code == 200, let profile = response.profile else {
+        func fetch(_ path: String, legacy: Bool) async throws -> AccountProfile {
+            let response: AccountResponse
+            do {
+                response = try await client.eapi(path, authenticated: true)
+            } catch APIError.server(statusCode: 401, message: _) {
                 throw APIError.notLoggedIn
             }
+            // Only a confirmed sign-out should clear this account's cookie and cache.
+            if response.code == 301 || response.code == 401
+                || (legacy && response.code == 200 && response.hasNullAccount && response.profile == nil) {
+                throw APIError.notLoggedIn
+            }
+            try validate(responseCode: response.code)
+            guard let profile = response.profile, profile.id > 0 else { throw APIError.invalidResponse }
             return profile
+        }
+
+        do {
+            return try await fetch("/api/w/nuser/account/get", legacy: false)
         } catch is CancellationError {
             throw CancellationError()
+        } catch APIError.notLoggedIn {
+            throw APIError.notLoggedIn
         } catch {
             // 兼容旧账号接口；部分账号在 login_status 的 eapi 传输下
             // 只返回空 profile，仍应继续尝试原账号接口。
-            let response: AccountResponse = try await client.eapi(
-                "/api/nuser/account/get",
-                authenticated: true
-            )
-            guard response.code == 200, let profile = response.profile else {
-                throw APIError.notLoggedIn
-            }
-            return profile
+            try Task.checkCancellation()
+            return try await fetch("/api/nuser/account/get", legacy: true)
         }
     }
 
@@ -690,6 +696,11 @@ final class NeteaseAPI {
         userID: Int,
         likedPlaylistID: Int? = nil
     ) async throws -> [Int] {
+        func orderedUniqueIDs(_ ids: [Int]) -> [Int] {
+            var seen = Set<Int>()
+            return ids.filter { $0 > 0 && seen.insert($0).inserted }
+        }
+
         if let likedPlaylistID {
             do {
                 // Only request playlist metadata and ordered track IDs here.
@@ -698,9 +709,10 @@ final class NeteaseAPI {
                     id: likedPlaylistID,
                     trackLimit: 0
                 )
-                if !likedPlaylist.trackIDs.isEmpty
-                    || likedPlaylist.trackCount == 0 {
-                    return likedPlaylist.trackIDs.map(\.id)
+                // A truncated list of track IDs cannot drive full-library search.
+                let ids = orderedUniqueIDs(likedPlaylist.trackIDs.map(\.id))
+                if ids.count >= likedPlaylist.trackCount {
+                    return ids
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -717,7 +729,7 @@ final class NeteaseAPI {
             authenticated: true
         )
         try validate(responseCode: response.code)
-        return response.ids
+        return orderedUniqueIDs(response.ids)
     }
 
     func userPlaylists(userID: Int, limit: Int = 2_000) async throws -> [Playlist] {

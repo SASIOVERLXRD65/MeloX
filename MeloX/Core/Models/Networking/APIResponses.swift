@@ -127,6 +127,16 @@ struct LyricContent: Decodable {
 struct AccountResponse: Decodable {
     let code: Int
     let profile: AccountProfile?
+    let hasNullAccount: Bool
+
+    private enum CodingKeys: String, CodingKey { case code, profile, account }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        code = try data.decode(Int.self, forKey: .code)
+        profile = try data.decodeIfPresent(AccountProfile.self, forKey: .profile)
+        hasNullAccount = try data.contains(.account) && data.decodeNil(forKey: .account)
+    }
 }
 
 struct LikedSongsResponse: Decodable {

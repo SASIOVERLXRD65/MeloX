@@ -18,9 +18,10 @@ struct LibrarySongsView: View {
     @State private var locateErrorMessage: String?
 
     var body: some View {
+        let songs = displayedSongs
         ScrollViewReader { proxy in
             List {
-                if !displayedSongs.isEmpty {
+                if !songs.isEmpty {
                     Button(action: { playDisplayedSongs() }) {
                         HStack {
                             Label(
@@ -36,19 +37,19 @@ struct LibrarySongsView: View {
                             }
                         }
                     }
-                    .disabled(isPreparingPlayback)
+                    .disabled(isPreparingPlayback || isSearchIncomplete)
 
                     Button("ui.player.shuffle", systemImage: "shuffle") {
                         playDisplayedSongs(shuffled: true)
                     }
-                    .disabled(isPreparingPlayback || isPreparingSearchResults)
+                    .disabled(isPreparingPlayback || isSearchIncomplete)
 
                     if !isSearching {
                         heartModeButton
                     }
                 }
 
-                ForEach(displayedSongs) { song in
+                ForEach(songs) { song in
                     Button {
                         playDisplayedSongs(startingAt: song)
                     } label: {
@@ -108,20 +109,12 @@ struct LibrarySongsView: View {
             songToLocate = nil
             trackLocator.reset()
             await library.refresh(force: true)
-            if isSearching {
-                await prepareSearchResults(debounced: false)
-            }
         }
         .overlay {
-            emptyState
+            if songs.isEmpty { emptyState }
         }
-        .task(
-            id: LibrarySongSearchRequest(
-                query: normalizedSearchQuery,
-                reloadToken: searchReloadToken
-            )
-        ) {
-            await prepareSearchResults(debounced: true)
+        .task(id: searchRequest) {
+            await prepareSearchResults()
         }
         .alert(
             "ui.library.heart_mode_failed",
@@ -165,7 +158,7 @@ struct LibrarySongsView: View {
 
     private var currentSongID: Int? {
         guard let song = player.currentSong, library.contains(song: song),
-              !filterMusicCollectionTracks([song], query: normalizedSearchQuery).isEmpty else {
+              !filterFavoriteSongs([song], query: normalizedSearchQuery).isEmpty else {
             return nil
         }
         return song.id
@@ -189,12 +182,25 @@ struct LibrarySongsView: View {
         !normalizedSearchQuery.isEmpty
     }
 
+    private var searchRequest: LibrarySongSearchRequest {
+        // A query entered before the first page arrives must resume when refresh finishes.
+        LibrarySongSearchRequest(
+            query: normalizedSearchQuery,
+            reloadToken: searchReloadToken,
+            canLoadMore: library.phase != .loading && library.hasMoreFavoriteSongs
+        )
+    }
+
     private var isPreparingSearchResults: Bool {
-        searchPreparationID != nil
+        isSearching && (library.phase == .loading || searchPreparationID != nil)
+    }
+
+    private var isSearchIncomplete: Bool {
+        isSearching && (isPreparingSearchResults || library.hasMoreFavoriteSongs)
     }
 
     private var displayedSongs: [Song] {
-        filterMusicCollectionTracks(
+        filterFavoriteSongs(
             library.favoriteSongs,
             query: normalizedSearchQuery
         )
@@ -259,10 +265,14 @@ struct LibrarySongsView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if displayedSongs.isEmpty,
-           !isPreparingSearchResults,
-           !hasSearchLoadFailure {
-            if isSearching {
+        if !isPreparingSearchResults, !hasSearchLoadFailure {
+            if library.phase == .loading {
+                ProgressView("ui.library.loading")
+            } else if !library.hasCurrentFavoriteStatus, let message = library.favoriteSongsLoadMoreError {
+                ConnectionUnavailableView(message: message) {
+                    Task { await library.refresh(force: true) }
+                }
+            } else if isSearching {
                 ContentUnavailableView.search(text: normalizedSearchQuery)
             } else if !library.hasMoreFavoriteSongs {
                 ContentUnavailableView(
@@ -282,13 +292,11 @@ struct LibrarySongsView: View {
             && library.hasMoreFavoriteSongs
     }
 
-    private func prepareSearchResults(debounced: Bool) async {
-        guard isSearching else {
+    private func prepareSearchResults() async {
+        guard isSearching, searchRequest.canLoadMore else {
             searchPreparationID = nil
             return
         }
-
-        guard library.hasMoreFavoriteSongs else { return }
 
         let preparationID = UUID()
         searchPreparationID = preparationID
@@ -298,12 +306,10 @@ struct LibrarySongsView: View {
             }
         }
 
-        if debounced {
-            do {
-                try await Task.sleep(for: .milliseconds(300))
-            } catch {
-                return
-            }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+        } catch {
+            return
         }
 
         guard !Task.isCancelled else { return }
@@ -366,4 +372,5 @@ struct LibrarySongsView: View {
 private struct LibrarySongSearchRequest: Hashable {
     let query: String
     let reloadToken: Int
+    let canLoadMore: Bool
 }

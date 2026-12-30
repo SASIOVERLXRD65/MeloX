@@ -307,6 +307,10 @@ final class LibraryStore {
             } catch is CancellationError {
                 return
             } catch {
+                guard isCurrentRefresh(cookie) else { return }
+                if !hasCurrentFavoriteStatus {
+                    favoriteSongsLoadMoreError = error.localizedDescription
+                }
                 partialFailures.append(L10n.format("ui.library.error.favorite_songs", error.localizedDescription))
             }
 
@@ -363,26 +367,27 @@ final class LibraryStore {
             return
         }
 
-        guard hasMoreFavoriteSongs else { return }
+        guard hasMoreFavoriteSongs, hasCurrentFavoriteStatus else { return }
 
         let requestedOffset = favoriteSongsNextOffset
         let requestedIDs = favoriteSongIDs
         let loadID = UUID()
         let loadTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             await self.loadFavoriteSongsPage(
                 ids: requestedIDs,
                 offset: requestedOffset
             )
+            // Release the completed page before any joined search or locator resumes.
+            guard self.favoriteSongPageLoadID == loadID else { return }
+            self.favoriteSongPageLoadTask = nil
+            self.favoriteSongPageLoadID = nil
+            self.isLoadingMoreFavoriteSongs = false
         }
         favoriteSongPageLoadID = loadID
         favoriteSongPageLoadTask = loadTask
 
         await loadTask.value
-
-        guard favoriteSongPageLoadID == loadID else { return }
-        favoriteSongPageLoadTask = nil
-        favoriteSongPageLoadID = nil
     }
 
     func loadFavoriteSongForLocation(_ songID: Int) async -> Bool {
@@ -402,19 +407,25 @@ final class LibraryStore {
     }
 
     func loadRemainingFavoriteSongs() async {
-        while hasMoreFavoriteSongs {
+        let account = loadedCookie
+        while hasMoreFavoriteSongs, loadedCookie == account, hasCurrentFavoriteStatus {
             guard !Task.isCancelled else { return }
             let previousOffset = favoriteSongsNextOffset
+            let previousIDs = favoriteSongIDs
             await loadMoreFavoriteSongs()
-            guard favoriteSongsNextOffset > previousOffset else { return }
+            // A concurrent favorite edit invalidates the pending page and can shift the offset.
+            guard favoriteSongsNextOffset > previousOffset || favoriteSongIDs != previousIDs else { return }
         }
     }
 
     func favoriteSongsForPlayback() async throws -> [Song] {
+        let account = loadedCookie
         if let favoriteSongPageLoadTask {
             await favoriteSongPageLoadTask.value
         }
 
+        try Task.checkCancellation()
+        guard loadedCookie == account, hasCurrentFavoriteStatus else { throw CancellationError() }
         let requestedIDs = favoriteSongIDs
         let songs = try await api.songDetailsCollection(
             ids: requestedIDs,
@@ -422,11 +433,11 @@ final class LibraryStore {
         )
         try Task.checkCancellation()
 
-        if favoriteSongIDs == requestedIDs {
-            favoriteSongs = songs
-            favoriteSongsNextOffset = requestedIDs.count
-            favoriteSongsLoadMoreError = nil
-        }
+        guard loadedCookie == account, hasCurrentFavoriteStatus,
+              favoriteSongIDs == requestedIDs else { throw CancellationError() }
+        favoriteSongs = songs
+        favoriteSongsNextOffset = requestedIDs.count
+        favoriteSongsLoadMoreError = nil
         return songs
     }
 
@@ -436,7 +447,6 @@ final class LibraryStore {
     ) async {
         isLoadingMoreFavoriteSongs = true
         favoriteSongsLoadMoreError = nil
-        defer { isLoadingMoreFavoriteSongs = false }
 
         do {
             let page = try await api.songDetailsPage(
@@ -445,7 +455,8 @@ final class LibraryStore {
                 limit: favoriteSongPageSize
             )
             try Task.checkCancellation()
-            guard favoriteSongIDs == requestedIDs,
+            guard hasCurrentFavoriteStatus,
+                  favoriteSongIDs == requestedIDs,
                   favoriteSongsNextOffset == requestedOffset else {
                 return
             }
@@ -461,6 +472,8 @@ final class LibraryStore {
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled, hasCurrentFavoriteStatus,
+                  favoriteSongIDs == requestedIDs, favoriteSongsNextOffset == requestedOffset else { return }
             favoriteSongsLoadMoreError = error.localizedDescription
         }
     }

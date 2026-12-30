@@ -1,5 +1,19 @@
 import Foundation
 
+func filterFavoriteSongs(_ songs: [Song], query: String) -> [Song] {
+    let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard !terms.isEmpty else { return songs }
+    return songs.filter { song in
+        let fields = [song.name, song.artistText, song.album?.name].compactMap { $0 }
+        return terms.allSatisfy { term in
+            fields.contains {
+                $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                         locale: .current) != nil
+            }
+        }
+    }
+}
+
 func filterLibraryPlaylists(
     _ playlists: [Playlist],
     query: String

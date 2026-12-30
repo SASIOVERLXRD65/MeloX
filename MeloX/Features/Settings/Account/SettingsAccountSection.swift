@@ -87,6 +87,16 @@ struct SettingsAccountSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("ui.settings.account.open.hint")
+        } else if library.isLoggedIn, case .failed(let message) = library.phase {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("ui.common.retry") {
+                    Task { await library.refresh(force: true) }
+                }
+                .buttonStyle(.bordered)
+            }
         } else if library.isLoggedIn {
             HStack(spacing: 16) {
                 ProgressView()
