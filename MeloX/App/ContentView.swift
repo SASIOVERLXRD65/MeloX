@@ -28,6 +28,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(PlayerStore.self) private var player
+    @Environment(NeteaseAPI.self) private var api
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryStore.self) private var library
     @Environment(DownloadStore.self) private var downloads
@@ -179,7 +180,11 @@ struct ContentView: View {
                 await floatingLyrics.monitor()
             }
             .task(id: settings.cookie) {
+                player.historyRecorder.resumePending()
                 await library.refresh()
+            }
+            .onChange(of: api.hasNetworkPath) { _, connected in
+                if connected { player.historyRecorder.resumePending() }
             }
             .background(alignment: .topLeading) {
                 FloatingLyricsPictureInPictureSource(
@@ -222,6 +227,7 @@ struct ContentView: View {
             .onChange(of: scenePhase) { _, phase in
                 player.refreshLyricsNotification()
                 guard phase == .active else { return }
+                player.historyRecorder.resumePending()
                 player.refreshLyricsLiveActivity()
             }
             .onChange(of: floatingLyrics.restorationRequestID) {

@@ -58,6 +58,7 @@ final class NeteaseAPI {
     private let pathMonitor = NWPathMonitor()
 
     private(set) var isCellularData = false
+    private(set) var hasNetworkPath = false
 
     @ObservationIgnored
     let client: NeteaseDirectClient
@@ -75,8 +76,10 @@ final class NeteaseAPI {
         client = NeteaseDirectClient(settings: settings, session: session)
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let isCellular = path.usesInterfaceType(.cellular)
+            let connected = path.status == .satisfied
             Task { @MainActor [weak self] in
                 self?.isCellularData = isCellular
+                self?.hasNetworkPath = connected
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "MeloX.NetworkMonitor"))
@@ -758,7 +761,8 @@ final class NeteaseAPI {
             response = try await client.eapi(path, data: data, authenticated: true)
         }
         try validate(responseCode: response.code, message: response.message)
-        return response.data?.list.compactMap(\.data) ?? []
+        guard let data = response.data else { throw APIError.invalidResponse }
+        return data.list.compactMap(\.data)
     }
 
     func cloudSongs(limit: Int = 200, offset: Int = 0) async throws -> CloudMusicPage {

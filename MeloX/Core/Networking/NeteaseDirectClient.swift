@@ -326,6 +326,13 @@ final class NeteaseDirectClient {
         return value
     }
 
+    // Scope deferred writes to the exact login token used by authenticated
+    // eapi. A CSRF / device cookie by itself is not an account.
+    var playbackAccountKey: String? {
+        guard let token = nonEmpty(cookieValues["MUSIC_U"]) else { return nil }
+        return Data(SHA256.hash(data: Data(token.utf8))).base64EncodedString()
+    }
+
     private var cookieValues: [String: String] {
         let raw = settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return [:] }

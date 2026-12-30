@@ -2294,3 +2294,14 @@
 "ui.output.select" = "选择播放设备";
 "ui.output.airpods" = "AirPods 系统设置";
 "ui.output.guidance" = "佩戴兼容的 AirPods 后，在控制中心长按音量条，可切换聆听模式或调整对话感知。在「设置」中轻点 AirPods 名称，可调整自适应音频和个性化音量。可用选项因机型和固件而异。";
+
+"history.sync.pending" = "有 %d 条听歌记录待同步到网易云。";
+"history.sync.retry" = "重试待同步记录";
+"history.sync.received" = "网易云已接收上报，听歌排行以官方统计为准。";
+"history.sync.rejected" = "网易云拒绝了部分记录，请检查登录状态。";
+"history.sync.unknown" = "部分记录未收到明确回执，已停止重发以免重复。";
+"history.sync.full" = "待同步队列已满，部分记录未能保存。";
+"history.sync.check" = "核对网易云最近播放（歌曲 ID %@）";
+"history.sync.present" = "网易云最近播放中有这首歌，无法据此确认次数增加。";
+"history.sync.missing" = "网易云最近 100 首中暂未查到这首歌。";
+"history.sync.failed" = "读取网易云最近播放失败，请稍后再试。";

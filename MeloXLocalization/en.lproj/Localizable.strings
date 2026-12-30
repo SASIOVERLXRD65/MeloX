@@ -2294,3 +2294,14 @@
 "ui.output.select" = "Choose Playback Device";
 "ui.output.airpods" = "AirPods System Settings";
 "ui.output.guidance" = "While wearing compatible AirPods, touch and hold the volume control in Control Center for listening modes and Conversation Awareness. Tap your AirPods in Settings for Adaptive Audio and Personalized Volume. Options vary by model and firmware.";
+
+"history.sync.pending" = "%d playback events pending for NetEase.";
+"history.sync.retry" = "Retry pending events";
+"history.sync.received" = "NetEase acknowledged the report. Ranking counts are determined by NetEase.";
+"history.sync.rejected" = "NetEase rejected some events. Check your sign-in status.";
+"history.sync.unknown" = "Some receipts were unclear. These events will not be resent to avoid duplicates.";
+"history.sync.full" = "The queue is full. Some events could not be saved.";
+"history.sync.check" = "Check NetEase recent plays for song ID %@";
+"history.sync.present" = "The song is in recent plays. This does not confirm a new play count.";
+"history.sync.missing" = "This song was not found in the latest 100 plays.";
+"history.sync.failed" = "Could not read recent plays from NetEase. Try again later.";

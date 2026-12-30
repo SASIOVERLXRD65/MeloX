@@ -212,7 +212,7 @@ final class PlayerStore {
     private let persistence: PlaybackPersistence
 
     @ObservationIgnored
-    private let historyRecorder: PlaybackHistoryRecorder
+    let historyRecorder: PlaybackHistoryRecorder
 
     @ObservationIgnored
     private var loadGeneration = 0
@@ -302,7 +302,6 @@ final class PlayerStore {
         shuffleHistory = storage.loadShuffleHistory()
         historyRecorder = PlaybackHistoryRecorder(
             api: api,
-            settings: settings,
             onRecorded: onPlaybackRecorded
         )
         let engine = AudioPlaybackEngine(
@@ -586,6 +585,7 @@ final class PlayerStore {
             historySourceID = sourceID
         } else if let existingIndex = queue.firstIndex(where: { $0.id == song.id }) {
             _ = playbackQueue.select(index: existingIndex)
+            if let sourceID { historySourceID = sourceID }
         } else {
             playbackQueue.replace(with: [song], startingAt: 0, shuffleOrder: isShuffled ? [0] : nil)
             historySourceID = sourceID
@@ -1463,9 +1463,8 @@ final class PlayerStore {
     }
 
     private func handlePlaybackEnded() async {
-        recordCurrentPlayback(completed: true)
+        recordCurrentPlayback()
         if repeatMode == .one {
-            hasRecordedCurrentStart = false
             seek(to: 0)
             engine.play()
             return
@@ -1561,6 +1560,7 @@ final class PlayerStore {
                     self.isLoading = false
                 }
             case .loading:
+                self.historyRecorder.resetClock()
                 self.isPlaying = false
                 self.isLoading = true
             case .paused:
@@ -1592,8 +1592,10 @@ final class PlayerStore {
             self.updateNowPlayingState()
         }
         engine.onPlaybackEnded = { [weak self] in
+            guard let generation = self?.loadGeneration else { return }
             Task { @MainActor in
-                await self?.handlePlaybackEnded()
+                guard let self, generation == self.loadGeneration else { return }
+                await self.handlePlaybackEnded()
             }
         }
         engine.onFailure = { [weak self] error in
@@ -1647,6 +1649,7 @@ final class PlayerStore {
     private func handlePlaybackClockSample(
         _ sample: AudioPlaybackClockSample
     ) {
+        historyRecorder.observe(sample)
         let measuredProgress = clampedPlaybackPosition(
             sample.position
         )
@@ -2003,18 +2006,10 @@ final class PlayerStore {
         )
     }
 
-    private func recordCurrentPlayback(completed: Bool = false) {
-        guard hasRecordedCurrentStart,
-              let currentSong, currentSong.id > 0,
-              !currentSong.isPodcastProgram else {
-            return
-        }
-        historyRecorder.recordPlaybackDuration(
-            song: currentSong,
-            sourceID: historySourceID,
-            playbackTime: estimatedProgress(),
-            completed: completed
-        )
+    private func recordCurrentPlayback() {
+        guard hasRecordedCurrentStart, let currentSong else { return }
+        hasRecordedCurrentStart = false
+        historyRecorder.finish(song: currentSong)
     }
 
     private func recordCurrentPlaybackStartIfNeeded() {
@@ -2024,6 +2019,9 @@ final class PlayerStore {
         if shufflePreferences != nil { persistence.saveShuffleHistory(shuffleHistory) }
         if isShuffled { shuffle.remember(currentSong.cloudShuffleID) }
         guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        if MeloXDesignPreview.isEnabled { return }
+        #endif
         historyRecorder.recordRecentPlayback(
             song: currentSong,
             sourceID: historySourceID
@@ -2166,7 +2164,7 @@ final class PlayerStore {
             return
         }
 
-        recordCurrentPlayback(completed: true)
+        recordCurrentPlayback()
         guard playbackQueue.move(
             by: 1,
             wraps: repeatMode == .all
