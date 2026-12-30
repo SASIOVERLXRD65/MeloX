@@ -19,6 +19,7 @@ struct AlbumDetailContent: View {
         MusicCollectionDetailLayoutView(
             palette: palette,
             blurredBackdropImage: blurredBackdropImage,
+            extendsPhoneHeaderUnderToolbar: true,
             onRefresh: onRefresh
         ) {
             StandardMusicCollectionDetailHero(
@@ -30,6 +31,7 @@ struct AlbumDetailContent: View {
                 tracks: songs,
                 sourceID: album.id,
                 isSaved: isSubscribed,
+                isAlbumDetail: true,
                 onToggleSaved: onToggleSubscription
             )
 
@@ -39,6 +41,7 @@ struct AlbumDetailContent: View {
                 searchQuery: searchQuery,
                 sourceID: album.id,
                 albumArtworkURL: album.artworkURL(dimension: 160),
+                albumArtist: album.artistText,
                 loadingTitle: L10n.string("ui.album.loading"),
                 isLoading: isLoading,
                 failureMessage: failureMessage,

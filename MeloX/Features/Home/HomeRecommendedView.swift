@@ -117,13 +117,9 @@ struct HomeRecommendedView: View {
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 32) {
-                HomeQuickActionsView(
-                    activeAction: activeAction,
-                    perform: perform
-                )
-
+            LazyVStack(alignment: .leading, spacing: 28) {
                 if !hasRecommendationPayload {
+                    HomeQuickActionsView(activeAction: activeAction, perform: perform)
                     initialState
                         .frame(
                             maxWidth: .infinity,
@@ -131,10 +127,12 @@ struct HomeRecommendedView: View {
                         )
                         .padding(.horizontal)
                 } else {
-                    ForEach(feed.sections) { section in
-                        HomeRecommendationSectionView(
-                            section: section
-                        )
+                    if let featured = feed.sections.first {
+                        HomeRecommendationSectionView(section: featured)
+                    }
+                    HomeQuickActionsView(activeAction: activeAction, perform: perform)
+                    ForEach(Array(feed.sections.dropFirst())) { section in
+                        HomeRecommendationSectionView(section: section)
                     }
 
                     if feed.sections.isEmpty {

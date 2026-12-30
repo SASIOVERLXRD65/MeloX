@@ -107,6 +107,7 @@ struct MusicCollectionTrackContent: View {
     let searchQuery: String
     let sourceID: Int
     var albumArtworkURL: URL? = nil
+    var albumArtist: String? = nil
     let loadingTitle: String
     let isLoading: Bool
     let failureMessage: String?
@@ -141,6 +142,7 @@ struct MusicCollectionTrackContent: View {
                         searchQuery: searchQuery,
                         sourceID: sourceID,
                         albumArtworkURL: albumArtworkURL,
+                        albumArtist: albumArtist,
                         onPlaySong: onPlaySong,
                         onRemoveSong: onRemoveSong,
                         downloadSelection: downloadSelection,
@@ -175,6 +177,7 @@ struct StandardMusicCollectionDetailHero: View {
     let sourceID: Int
     let isSaved: Bool
     var isPreparingPlayback = false
+    var isAlbumDetail = false
     let onToggleSaved: () -> Void
     var onPlayAll: ((Bool) async -> Void)? = nil
 
@@ -203,7 +206,7 @@ struct StandardMusicCollectionDetailHero: View {
         VStack(spacing: 0) {
             ArtworkImage(url: artworkURL, cornerRadius: 12)
                 .containerRelativeFrame(.horizontal) { width, _ in
-                    min(width * 0.68, 300)
+                    min(width * (isAlbumDetail ? 0.70 : 0.68), 300)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
 
@@ -211,19 +214,19 @@ struct StandardMusicCollectionDetailHero: View {
                 .font(.title2.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.top, 24)
+                .padding(.top, isAlbumDetail ? 18 : 24)
                 .padding(.horizontal, 24)
 
             Text(subtitle)
-                .font(.title3)
+                .font(isAlbumDetail ? .title3.weight(.semibold) : .title3)
                 .lineLimit(1)
-                .padding(.top, 8)
+                .padding(.top, isAlbumDetail ? 5 : 8)
 
             Text(metadataText)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.top, 7)
+                .padding(.top, isAlbumDetail ? 5 : 7)
 
             MusicCollectionPrimaryActions(
                 tracks: tracks,
@@ -236,8 +239,8 @@ struct StandardMusicCollectionDetailHero: View {
                 .padding(.top, 17)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 26)
-        .padding(.bottom, 22)
+        .padding(.top, isAlbumDetail ? 64 : 26)
+        .padding(.bottom, isAlbumDetail ? 16 : 22)
     }
 }
 

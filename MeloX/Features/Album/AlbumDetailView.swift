@@ -73,6 +73,7 @@ struct AlbumDetailView: View {
             prompt: Text("ui.album.search_prompt")
         )
         .toolbarBackground(.hidden, for: .navigationBar)
+        .tint(.primary)
         .toolbarColorScheme(interfaceColorScheme, for: .navigationBar, .tabBar)
         .toolbar {
             if downloadsEnabled,
