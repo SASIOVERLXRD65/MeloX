@@ -29,6 +29,7 @@
 "ui.navigation.podcasts" = "Podcasts";
 "ui.navigation.recently_played" = "Recently Played";
 "ui.navigation.recommended" = "For You";
+"ui.navigation.dj" = "DJ Mode";
 "ui.navigation.search" = "Search";
 
 "ui.settings.appearance.option.dark" = "Dark";

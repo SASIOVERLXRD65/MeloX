@@ -12,6 +12,8 @@ swiftc -parse-as-library -O -swift-version 6 -I "$tmp" "$src"/AudioStreaming/DJ/
   -whole-module-optimization -emit-module -emit-module-path "$tmp/AudioStreaming.swiftmodule" \
   -module-name AudioStreaming -c -o "$tmp/bridge.o"
 python3 Tests/DJ/make_signals.py "$tmp"
+swiftc -parse-as-library -swift-version 5 -default-isolation MainActor Tests/DJ/NavigationChecks.swift MeloX/Core/Settings/Application/Navigation{Preferences,TabLayout}.swift MeloXShared/Navigation/OrderedNavigationItems.swift -o "$tmp/nav"
+"$tmp/nav"
 for test in Checks SessionChecks; do
   sources=("Tests/DJ/$test.swift")
   if [[ $test == SessionChecks ]]; then

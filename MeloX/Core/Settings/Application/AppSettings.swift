@@ -538,7 +538,7 @@ final class AppSettings {
     }
 
     var visibleTabs: [AppTab] {
-        navigationLayout[.tabBar].visibleItems.filter(isNavigationTabEnabled) + [.search]
+        AppTab.primary(navigationLayout[.tabBar].visibleItems.filter(isNavigationTabEnabled))
     }
 
     var launchTab: AppTab {

@@ -334,6 +334,8 @@ final class PlayerStore {
         hasRestoredPlayback = true
         #if DEBUG && targetEnvironment(simulator)
         if MeloXDesignPreview.isEnabled {
+            if MeloXDesignPreview.usesDJSignals,
+               ProcessInfo.processInfo.environment["MELOX_DJ_EMPTY"] == "1" { return }
             playbackQueue.replace(with: MeloXDesignPreview.songs, startingAt: 0)
             currentSong = playbackQueue.currentSong
             duration = Double(currentSong?.durationMS ?? 0) / 1_000

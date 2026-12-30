@@ -97,6 +97,7 @@ struct HomeView: View {
                 )
             }
         case .home,
+             .dj,
              .search:
             EmptyView()
         }

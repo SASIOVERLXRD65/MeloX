@@ -22,6 +22,51 @@ struct DJSide {
   }
 }
 
+/// An explicit load starts at the beginning. The player shortcut instead
+/// joins the current transport at the latest ordinary playback position.
+struct DJStart {
+  let first: Song
+  let second: Song?
+  let candidates: [Song]
+  let favorites: Bool
+  let manual: Bool
+}
+
+/// All scenes and presentation routes share one output. A view disappearing
+/// (including tab changes, rotation and entering full screen) never stops it.
+@MainActor @Observable final class DJWorkspace {
+  private let player: PlayerStore
+  private let library: LibraryStore
+  private let api: NeteaseAPI
+  private let downloads: DownloadStore
+  private(set) var session: DJSession?
+  private let defaults: UserDefaults
+
+  init(
+    player: PlayerStore, library: LibraryStore, api: NeteaseAPI, downloads: DownloadStore,
+    defaults: UserDefaults = .standard
+  ) {
+    self.defaults = defaults
+    self.player = player
+    self.library = library
+    self.api = api
+    self.downloads = downloads
+  }
+
+  func begin(_ selection: DJStart? = nil) {
+    guard session == nil else { return }
+    let owner = DJSession(
+      player: player, library: library, api: api, downloads: downloads, defaults: defaults)
+    session = owner
+    owner.prepare(selection)
+  }
+
+  func end() {
+    session?.stop()
+    session = nil
+  }
+}
+
 @MainActor @Observable final class DJSession {
   enum Source: String, CaseIterable {
     case smart = "智能推荐"
@@ -141,17 +186,28 @@ struct DJSide {
       } ?? DJCatalog()
   }
 
-  func prepare() {
+  func prepare(_ selection: DJStart? = nil) {
     guard prepareTask == nil, !active else { return }
-    guard let current = player.currentSong else {
+    guard let current = selection?.first ?? player.currentSong else {
       failure = "当前没有可装入的歌曲。"
       return
     }
     started = ProcessInfo.processInfo.systemUptime
     trace("开始准备")
-    originalID = current.id
+    originalID = player.currentSong?.id
+    originalSeek = player.seekRevision
+    let originallyPlaying = player.isPlaying
     smart = player.unplayedQueueIndices.compactMap {
       player.queue.indices.contains($0) ? player.queue[$0] : nil
+    }
+    if let selection {
+      automatic = !selection.manual
+      if selection.favorites {
+        favorites = selection.candidates
+        source = .favorites
+      } else {
+        smart = selection.candidates
+      }
     }
     prepareTask = Task { [weak self] in
       guard let self else { return }
@@ -163,7 +219,9 @@ struct DJSide {
         output = port
         try install(first, song: current, side: 0)
         rebuild()
-        let requestedRecommendation = queue.isEmpty && recommendationID(for: current) != nil
+        let requestedRecommendation =
+          automatic && source == .smart && selection?.second == nil
+          && queue.isEmpty && recommendationID(for: current) != nil
         if requestedRecommendation {
           status = "正在匹配下一首"
           let extra = try? await DJWork.limit(.seconds(12)) { [api] in
@@ -173,31 +231,44 @@ struct DJSide {
           appendRecommendations(extra ?? [])
           rebuild()
         }
-        try await fill(side: 1)
+        if let second = selection?.second {
+          guard second.id != current.id else { throw DJError.unavailable }
+          let prepared = try await load(second, side: 1)
+          try Task.checkCancellation()
+          try install(prepared, song: second, side: 1)
+        } else if automatic {
+          try await fill(side: 1)
+        }
         try Task.checkCancellation()
-        guard player.currentSong?.id == current.id, !player.isLoading,
+        guard player.currentSong?.id == originalID, player.seekRevision == originalSeek,
+          player.isPlaying == originallyPlaying, !player.isLoading,
           !player.isListenTogetherSessionActive, player.autoMixTransitionProgress == nil
         else { throw DJError.changed }
         // Start a silent engine first. Cancellation or an unavailable route leaves the player alone.
         status = "正在启动音频输出"
         try port.start(volume: player.volume)
-        let position = player.estimatedProgress()
-        originalSeek = player.seekRevision
-        if player.isPlaying {
-          resumeID = current.id
+        let position = selection == nil ? player.estimatedProgress() : 0
+        if player.isPlaying, let originalID {
+          resumeID = originalID
           resumeAllowed = true
           player.togglePlayback()
         }
         let t = position < first.buffer.duration - 1 ? max(0, position) : 0
         send(.seek(t))
         send(.play(true))
-        if sides[1] != nil { arm(out: 0, time: t, rate: 1) } else { note = "仅 A 轨可用，可从队列装入 B 轨" }
+        if !automatic {
+          note = "手动混音"
+        } else if sides[1] != nil {
+          arm(out: 0, time: t, rate: 1)
+        } else {
+          note = "仅 A 轨可用，可从队列装入 B 轨"
+        }
         active = true
         trace("双轨输出已启动")
         loadingSide = nil
         prepareTask = nil
         observe()
-        if !requestedRecommendation, let id = recommendationID(for: current) {
+        if source == .smart, !requestedRecommendation, let id = recommendationID(for: current) {
           refreshSmart(id)
         }
       } catch {
@@ -525,7 +596,9 @@ struct DJSide {
     queueTask = Task { [weak self] in
       guard let self else { return }
       do {
-        let extra = try await api.similarSongs(id: id)
+        let extra = try await DJWork.limit(.seconds(12)) { [api] in
+          try await api.similarSongs(id: id)
+        }
         try Task.checkCancellation()
         appendRecommendations(extra)
         queueNote = ""
@@ -555,7 +628,9 @@ struct DJSide {
     queueTask = Task { [weak self] in
       guard let self else { return }
       do {
-        let songs = try await library.favoriteSongsForPlayback()
+        let songs = try await DJWork.limit(.seconds(45)) { [library] in
+          try await library.favoriteSongsForPlayback()
+        }
         try Task.checkCancellation()
         guard library.isLoggedIn else {
           queueNote = "请先登录以载入我的喜欢"
@@ -661,7 +736,7 @@ struct DJSide {
     sides[s]?.loopBeats = 0
     if send(.scratch(touching, target), s) && !touching { advance(1) }
   }
-  private func releasePlatters() {
+  func releasePlatters() {
     for (side, time) in touches { send(.scratch(false, time), side) }
     touches.removeAll()
   }

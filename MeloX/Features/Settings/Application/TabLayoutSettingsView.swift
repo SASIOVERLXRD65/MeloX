@@ -64,10 +64,12 @@ private struct NavigationPageList: View {
 
             if placement == .tabBar {
                 Section {
-                    LabeledContent {
-                        Text("ui.settings.tab_layout.always_visible")
-                    } label: {
-                        Label(AppTab.search.title, systemImage: AppTab.search.systemImage)
+                    ForEach([AppTab.dj, .search]) { tab in
+                        LabeledContent {
+                            Text("ui.settings.tab_layout.always_visible")
+                        } label: {
+                            Label(tab.title, systemImage: tab.systemImage)
+                        }
                     }
                 }
             }

@@ -34,6 +34,8 @@ struct ContentView: View {
     @Environment(LyricsStore.self) private var lyrics
     @Environment(FloatingLyricsController.self) private var floatingLyrics
 
+    @Environment(DJWorkspace.self) private var dj
+    @State private var previousTab: AppTab?
     @State private var selectedTab: AppTab
     @State private var search = SearchTabState()
     @State private var navigationPaths = Dictionary(
@@ -200,7 +202,8 @@ struct ContentView: View {
                       navigationTabs.contains(settings.lastSelectedTab) else { return }
                 selectedTab = settings.lastSelectedTab
             }
-            .onChange(of: selectedTab) { _, tab in
+            .onChange(of: selectedTab) { previous, tab in
+                if tab == .dj { previousTab = previous }
                 settings.lastSelectedTab = tab
             }
             .onChange(of: navigationTabs) { _, tabs in
@@ -363,30 +366,23 @@ struct ContentView: View {
 
     @ViewBuilder
     private var playerAwareTabView: some View {
-        if player.currentSong != nil {
-            if #available(iOS 26.1, *) {
-                tabs
-                    .tabViewBottomAccessory(
-                        isEnabled: !isTabViewBottomAccessorySuppressed
-                    ) {
-                        miniPlayer
-                    }
-            } else {
-                tabs
-                    .tabViewBottomAccessory {
-                        if !isTabViewBottomAccessorySuppressed {
-                            miniPlayer
-                        }
-                    }
-            }
+        let enabled = !isTabViewBottomAccessorySuppressed && selectedTab != .dj
+            && (player.currentSong != nil || dj.session?.active == true)
+        if #available(iOS 26.1, *) {
+            tabs.tabViewBottomAccessory(isEnabled: enabled) { miniPlayer }
         } else {
-            tabs
+            tabs.tabViewBottomAccessory {
+                if enabled { miniPlayer }
+            }
         }
     }
 
     @ViewBuilder
     private var miniPlayer: some View {
-        if usesTabletNavigation {
+        if let session = dj.session, session.active {
+            DJAccessory(session: session, showConsole: { selectedTab = .dj },
+                        showPlayer: { presentPlayer() })
+        } else if usesTabletNavigation {
             TabletMiniPlayerView(
                 artworkTransitionID: playerTransitionID,
                 artworkTransitionNamespace: playerTransitionNamespace,
@@ -496,7 +492,7 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .tabBarMinimizeBehavior(usesTabletNavigation ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(usesTabletNavigation || selectedTab == .dj ? .never : .onScrollDown)
         .environment(\.musicUsesSidebar, usesTabletNavigation)
         .environment(\.musicNavigationNamespace, musicNavigationNamespace)
     }
@@ -505,7 +501,7 @@ struct ContentView: View {
         NavigationStack(path: navigationPathBinding(for: tab)) {
             tabRoot(for: tab)
                 .toolbar {
-                    primaryToolbar(for: tab)
+                    if tab != .dj { primaryToolbar(for: tab) }
                 }
                 .navigationDestination(for: ContentRoute.self) { route in
                     contentDestination(for: route)
@@ -539,6 +535,13 @@ struct ContentView: View {
             ExploreView()
         case .library:
             LibraryView()
+        case .dj:
+            DJStage(fromPlayer: false) {
+                let target = previousTab.flatMap { navigationTabs.contains($0) ? $0 : nil }
+                selectedTab = target ?? navigationTabs.first(where: { $0 != .dj }) ?? .search
+            }
+            .toolbar(usesTabletNavigation ? .automatic : .hidden, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .tabBar)
         case .search:
             SearchView(search: search)
                 .modifier(SearchTabConfiguration(search: search))

@@ -6,23 +6,20 @@ import SwiftUI
 import UIKit
 
 struct DJStage: View {
-  @Environment(PlayerStore.self) private var player
-  @Environment(LibraryStore.self) private var library
-  @Environment(NeteaseAPI.self) private var api
-  @Environment(DownloadStore.self) private var downloads
-  @Environment(\.dismiss) private var dismiss
+  @Environment(DJWorkspace.self) private var workspace
   @Environment(\.accessibilityReduceMotion) private var reduce
-  @State private var session: DJSession?
+  let fromPlayer: Bool
+  let goBack: () -> Void
+  @State private var expanded = false
 
   var body: some View {
     ZStack {
       Color(white: 0.043).ignoresSafeArea()
-      if let s = session {
+      if let s = workspace.session {
         if s.active {
-          DJConsole(session: s) {
-            s.stop()
-            dismiss()
-          }
+          DJConsole(
+            session: s, immersive: fromPlayer, resize: fromPlayer ? nil : { expanded = true },
+            close: finish)
         } else {
           RadialGradient(
             colors: [Color(red: 0.11, green: 0.19, blue: 0.24).opacity(0.8), .clear],
@@ -41,9 +38,16 @@ struct DJStage: View {
               .accessibilityIdentifier(s.failure == nil ? "dj-stage" : "dj-failure")
               .multilineTextAlignment(.center)
               .transition(.opacity)
-            Button(s.failure == nil ? "取消准备" : "返回播放器") {
-              s.stop()
-              dismiss()
+            if s.failure == nil {
+              TimelineView(.periodic(from: s.stageBegan, by: 1)) { tick in
+                Text(DJStyle.clock(max(0, tick.date.timeIntervalSince(s.stageBegan))))
+                  .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                  .accessibilityIdentifier("dj-stage-elapsed")
+              }
+            }
+            Button(s.failure == nil ? "取消准备" : (fromPlayer ? "返回播放器" : "重新选曲")) {
+              workspace.end()
+              if fromPlayer { goBack() }
             }
             .buttonStyle(.glass)
             .accessibilityIdentifier("dj-cancel")
@@ -52,44 +56,100 @@ struct DJStage: View {
           .frame(maxWidth: 410)
           .animation(reduce ? nil : .easeInOut(duration: 0.25), value: s.failure ?? s.status)
         }
+      } else if !fromPlayer {
+        DJStartPage(goBack: goBack)
       }
     }
-    .preferredColorScheme(.dark)
+    .environment(\.colorScheme, .dark)
     .tint(.white)
-    .onAppear {
-      guard session == nil else { return }
-      let owner = DJSession(player: player, library: library, api: api, downloads: downloads)
-      session = owner
-      owner.prepare()
+    .fullScreenCover(isPresented: $expanded) {
+      ZStack {
+        Color(white: 0.043).ignoresSafeArea()
+        if let s = workspace.session, s.active {
+          DJConsole(session: s, immersive: true, resize: { expanded = false }, close: finish)
+        }
+      }
+      .preferredColorScheme(.dark)
+      .tint(.white)
     }
-    .onDisappear { session?.stop() }
-    .onReceive(
-      NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
-    ) { _ in
-      Task { await DJLocalCache.shared.clear() }
+    .onChange(of: workspace.session?.active) { _, playing in
+      if playing != true { expanded = false }
     }
-    .onReceive(
-      NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(
-        on: RunLoop.main)
-    ) {
-      n in
-      if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-        == AVAudioSession.InterruptionType.began.rawValue
-      {
-        session?.interrupt()
+    .onChange(of: workspace.session == nil) { _, empty in
+      if fromPlayer && empty { goBack() }
+    }
+  }
+
+  private func finish() {
+    expanded = false
+    workspace.end()
+    goBack()
+  }
+}
+
+struct DJAccessory: View {
+  let session: DJSession
+  let showConsole: () -> Void
+  let showPlayer: () -> Void
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Button(action: showConsole) {
+        HStack(spacing: 9) {
+          Image(systemName: "opticaldisc").font(.title2)
+          Text("DJ").font(.headline)
+          Text(session.sides[session.dominant]?.song.name ?? "混音台")
+            .font(.subheadline).lineLimit(1)
+          Spacer(minLength: 0)
+        }.contentShape(Rectangle())
+      }.accessibilityIdentifier("dj-restore")
+      Button(action: session.pause) {
+        Image(systemName: session.paused ? "play.fill" : "pause.fill")
+          .frame(width: 40, height: 42)
+      }.accessibilityLabel(session.paused ? "继续混音" : "暂停混音")
+      if session.player.currentSong != nil {
+        Button(action: showPlayer) {
+          Image(systemName: "music.note.list").frame(width: 40, height: 42)
+        }.accessibilityLabel("普通播放器")
       }
     }
-    .onReceive(
-      NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(
-        on: RunLoop.main)
-    ) {
-      n in
-      if n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-        == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
-      {
-        session?.interrupt()
+    .padding(.horizontal, 14)
+    .buttonStyle(.plain)
+  }
+}
+
+// Keep route and interruption handling alive while the console is offscreen.
+struct DJAudioEvents: ViewModifier {
+  let workspace: DJWorkspace
+  func body(content: Content) -> some View {
+    content
+      .onReceive(
+        NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+      ) { _ in
+        Task { await DJLocalCache.shared.clear() }
       }
-    }
+      .onReceive(
+        NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(
+          on: RunLoop.main)
+      ) {
+        n in
+        if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+          == AVAudioSession.InterruptionType.began.rawValue
+        {
+          workspace.session?.interrupt()
+        }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(
+          on: RunLoop.main)
+      ) {
+        n in
+        if n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+          == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        {
+          workspace.session?.interrupt()
+        }
+      }
   }
 }
 
@@ -109,6 +169,8 @@ enum DJStyle {
 
 private struct DJConsole: View {
   let session: DJSession
+  let immersive: Bool
+  let resize: (() -> Void)?
   let close: () -> Void
   @State private var queueOpen = false
   @State private var editing: DJEditor?
@@ -175,14 +237,27 @@ private struct DJConsole: View {
       .padding(.vertical, 4)
     }
     .buttonStyle(.plain)
+    .onDisappear { s.releasePlatters() }
     .sheet(item: $editing) { item in DJCorrection(s: s, index: item.id) }
   }
 
   private var header: some View {
     HStack(spacing: 6) {
-      Button(action: close) { Image(systemName: "chevron.left").frame(width: 36, height: 42) }
-        .accessibilityLabel("返回普通播放").accessibilityIdentifier("dj-exit")
-      Text("DJ").font(.title2.bold())
+      Button(action: close) { Image(systemName: "xmark").frame(width: 34, height: 42) }
+        .accessibilityLabel("结束混音并返回").accessibilityIdentifier("dj-exit")
+      if let resize {
+        Button(action: resize) {
+          Image(
+            systemName: immersive
+              ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+          )
+          .frame(width: 32, height: 42)
+        }
+        .accessibilityLabel(immersive ? "收起全屏" : "全屏混音")
+        .accessibilityIdentifier(immersive ? "dj-collapse" : "dj-expand")
+      } else {
+        Text("DJ").font(.title2.bold())
+      }
       Spacer()
       Picker("混音模式", selection: Binding(get: { s.automatic }, set: { s.mode($0) })) {
         Text("自动").tag(true)

@@ -16,7 +16,12 @@ final class NavigationTabLayout {
         }
         // Earlier releases stored a single placement for each page.
         let separatedIDs = defaults.stringArray(forKey: "melox.navigation.separatedLibraryPages")
-        let separated = Set(separatedIDs?.compactMap(LibraryPage.init(rawValue:)) ?? [.cloud])
+        // New installs fit Home / Explore / DJ / Library / Search. Respect
+        // pre-existing page placements, including a separate Cloud tab.
+        let legacy = ["homeTabOrder", "tabOrder"].contains {
+            defaults.object(forKey: "melox.navigation." + $0) != nil
+        }
+        let separated = Set(separatedIDs?.compactMap(LibraryPage.init(rawValue:)) ?? (legacy ? [.cloud] : []))
         let separatedPages = LibraryPage.availableCases.filter(separated.contains)
         let home = Self.legacyHomeOrder(
             defaults.stringArray(forKey: "melox.navigation.homeTabOrder")?.compactMap(AppTab.init(rawValue:))
@@ -53,8 +58,8 @@ final class NavigationTabLayout {
     }
 
     private static func defaultSections(stored: [String: [String: [String]]]) -> [AppPagePlacement: OrderedNavigationItems<AppTab>] {
-        sections(home: [.recommended, .music, .podcasts], library: LibraryPage.availableCases.filter { $0 != .cloud },
-                 tabBar: [.home, .explore, .library, .libraryCloud], stored: stored)
+        sections(home: [.recommended, .music, .podcasts], library: LibraryPage.availableCases,
+                 tabBar: [.home, .explore, .library], stored: stored)
     }
 
     private static func sections(home: [AppTab], library: [LibraryPage], tabBar: [AppTab],

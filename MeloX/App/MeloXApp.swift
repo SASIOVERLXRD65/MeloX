@@ -11,6 +11,7 @@ struct MeloXApp: App {
     @State private var cloud: CloudMusicStore
     @State private var downloads: DownloadStore
     @State private var player: PlayerStore
+    @State private var dj: DJWorkspace
     @State private var phoneWatchSync: PhoneWatchSyncService
     @State private var listenTogether: ListenTogetherStore
     @State private var lyrics: LyricsStore
@@ -76,6 +77,9 @@ struct MeloXApp: App {
         _cloud = State(initialValue: cloud)
         _downloads = State(initialValue: downloads)
         _player = State(initialValue: player)
+        _dj = State(initialValue: DJWorkspace(
+            player: player, library: library, api: api, downloads: downloads
+        ))
         _phoneWatchSync = State(initialValue: phoneWatchSync)
         _listenTogether = State(initialValue: listenTogether)
         _lyrics = State(initialValue: lyrics)
@@ -96,6 +100,8 @@ struct MeloXApp: App {
                 .environment(cloud)
                 .environment(downloads)
                 .environment(player)
+                .environment(dj)
+                .modifier(DJAudioEvents(workspace: dj))
                 .environment(listenTogether)
                 .environment(lyrics)
                 .environment(floatingLyrics)

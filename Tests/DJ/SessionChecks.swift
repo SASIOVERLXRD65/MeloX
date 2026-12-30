@@ -141,11 +141,75 @@ actor DJLoader {
     print("PASS: stalled reader timeout, explicit cancellation and successful fresh read")
   }
 
+  @MainActor static func checkWorkspace(_ defaults: UserDefaults) async throws {
+    let player = PlayerStore()
+    let library = LibraryStore()
+    library.isLoggedIn = false
+    let workspace = DJWorkspace(
+      player: player, library: library, api: NeteaseAPI(),
+      downloads: DownloadStore(), defaults: defaults)
+    player.currentSong = nil
+    player.isPlaying = false
+    let songs = [2, 3, 4, 2].map { Song(id: $0) }
+    let start = DJStart(
+      first: songs[0], second: songs[2], candidates: songs,
+      favorites: false, manual: true)
+    workspace.begin(start)
+    workspace.end()
+    await Task.yield()
+    precondition(player.toggles == 0 && workspace.session == nil && DJOutput.current == nil)
+    workspace.begin(start)
+    let s = workspace.session!
+    workspace.begin()
+    try await waitFor { s.active || s.failure != nil }
+    precondition(s.active && !s.automatic && s.sides.map { $0?.song.id } == [2, 4])
+    precondition(s.queue.map(\.id) == [3] && player.currentSong == nil)
+    DJOutput.advance(s, 0.2)
+    precondition(!s.meters!.armed && abs(s.meters!.a.time - 0.2) < 0.001)
+    let port = DJOutput.current
+    workspace.begin(start)
+    DJOutput.advance(s, 0.3)
+    precondition(workspace.session === s && DJOutput.current === port)
+    precondition(abs(s.meters!.a.time - 0.5) < 0.001)
+    s.mode(true)
+    DJOutput.advance(s, 0.1)
+    precondition(s.automatic && s.meters!.armed)
+    workspace.end()
+    precondition(player.toggles == 0 && DJOutput.current == nil)
+    player.currentSong = Song(id: 1)
+    player.isPlaying = true
+    let original = player.queue.map(\.id)
+    workspace.begin(
+      DJStart(
+        first: songs[0], second: Song(id: 9), candidates: songs,
+        favorites: false, manual: true))
+    try await waitFor { workspace.session?.failure != nil }
+    workspace.end()
+    precondition(player.isPlaying && player.toggles == 0)
+    workspace.begin(start)
+    try await waitFor { workspace.session?.active == true }
+    DJOutput.advance(workspace.session!)
+    precondition(!player.isPlaying && workspace.session!.meters!.a.time < 0.02)
+    workspace.end()
+    precondition(player.isPlaying && player.toggles == 2 && player.currentSong?.id == 1)
+    precondition(player.queue.map(\.id) == original)
+    workspace.begin(start)
+    player.seekRevision += 1
+    try await waitFor { workspace.session?.failure != nil }
+    workspace.end()
+    precondition(player.isPlaying && player.toggles == 2)
+    print(
+      "PASS: empty player, explicit A/B, shared session clock, cancel, unavailable B, seek and restore"
+    )
+  }
+
   @MainActor static func main() async throws {
     try await checkDeadline()
     let suite = UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
+    try await checkWorkspace(defaults)
+    defaults.removePersistentDomain(forName: suite)
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
     try Data([42]).write(to: url)
     defer { try? FileManager.default.removeItem(at: url) }

@@ -15,6 +15,7 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityVoiceOverEnabled)
     private var accessibilityVoiceOverEnabled
     @Environment(PlayerStore.self) private var player
+    @Environment(DJWorkspace.self) private var dj
     @Environment(AppSettings.self) private var settings
     @Environment(LyricsStore.self) private var lyricsStore
 
@@ -146,9 +147,15 @@ struct NowPlayingView: View {
             }
         }
         // Rotation can replace the song header while the effects sheet is open.
-        .environment(\.djPresented, $showsDJ)
+        .environment(\.djPresented, Binding(
+            get: { showsDJ },
+            set: { presented in
+                if presented { dj.begin() }
+                showsDJ = presented
+            }
+        ))
         .fullScreenCover(isPresented: $showsDJ) {
-            DJStage()
+            DJStage(fromPlayer: true) { showsDJ = false }
         }
         .environment(\.playbackEffectsPresented, $showsPlaybackEffects)
         .sheet(isPresented: $showsPlaybackEffects) {

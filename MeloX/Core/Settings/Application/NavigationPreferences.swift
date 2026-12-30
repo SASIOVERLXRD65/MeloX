@@ -16,6 +16,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case libraryDownloads
     case libraryCloud
     case libraryHistory
+    case dj
     case search
 
     var id: String { rawValue }
@@ -37,6 +38,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .libraryDownloads: L10n.string("ui.navigation.downloads")
         case .libraryCloud: L10n.string("ui.navigation.cloud")
         case .libraryHistory: L10n.string("ui.navigation.recently_played")
+        case .dj: L10n.string("ui.navigation.dj")
         case .search: L10n.string("ui.navigation.search")
         }
     }
@@ -58,6 +60,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .libraryDownloads: "arrow.down.circle"
         case .libraryCloud: "icloud"
         case .libraryHistory: "clock"
+        case .dj: "opticaldisc"
         case .search: "magnifyingglass"
         }
     }
@@ -79,6 +82,7 @@ enum AppTab: String, CaseIterable, Identifiable {
              .podcasts,
              .explore,
              .library,
+             .dj,
              .search:
             nil
         }
@@ -110,9 +114,17 @@ enum AppTab: String, CaseIterable, Identifiable {
              .libraryPlaylists,
              .libraryAlbums,
              .libraryArtists,
+             .dj,
              .search:
             nil
         }
+    }
+
+    // Pinned tabs do not rewrite the user's ordering or consume stored slots.
+    static func primary(_ configured: [AppTab]) -> [AppTab] {
+        var tabs = configured.filter { $0 != .dj && $0 != .search }
+        tabs.insert(.dj, at: min(2, tabs.count))
+        return tabs + [.search]
     }
 
     static let movablePrimaryContentPages: [AppTab] = [
