@@ -212,6 +212,7 @@ struct NowPlayingSongActions: View {
                             systemImage: "music.note.list"
                         )
                     }
+                    .accessibilityIdentifier("now-playing-open-album")
                 }
                 if let artist = song.artists.first, song.artists.count == 1 {
                     Button {

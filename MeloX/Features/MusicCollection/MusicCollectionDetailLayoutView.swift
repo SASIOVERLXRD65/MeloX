@@ -71,6 +71,7 @@ struct AdaptiveMusicCollectionHero: View {
     let sourceID: Int
     let isSaved: Bool
     var isPreparingPlayback = false
+    var isAlbumDetail = false
     let onToggleSaved: () -> Void
     var onPlayAll: ((Bool) async -> Void)? = nil
 
@@ -92,7 +93,7 @@ struct AdaptiveMusicCollectionHero: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 24)
+        .padding(.vertical, isAlbumDetail ? 12 : 24)
     }
 
     private var artwork: some View {
@@ -106,7 +107,7 @@ struct AdaptiveMusicCollectionHero: View {
     }
 
     private var information: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: isAlbumDetail ? 5 : 8) {
             Text(title)
                 .font(.title2.weight(.bold))
                 .lineLimit(3)
@@ -121,10 +122,10 @@ struct AdaptiveMusicCollectionHero: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if metrics.usesWideHeader {
+            if metrics.usesWideHeader && !isAlbumDetail {
                 Spacer(minLength: 16)
             }
-            if let descriptionText {
+            if !isAlbumDetail, let descriptionText {
                 ExpandablePlaylistDescription(description: descriptionText, horizontalPadding: 0)
                     .padding(.top, 12)
             }
@@ -137,8 +138,12 @@ struct AdaptiveMusicCollectionHero: View {
                 onPlayAll: onPlayAll
             )
             .padding(.top, 8)
+            if isAlbumDetail, let descriptionText {
+                ExpandablePlaylistDescription(description: descriptionText, horizontalPadding: 0)
+                    .padding(.top, 8)
+            }
         }
-        .padding(.top, metrics.usesWideHeader ? 24 : 0)
+        .padding(.top, metrics.usesWideHeader && !isAlbumDetail ? 24 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

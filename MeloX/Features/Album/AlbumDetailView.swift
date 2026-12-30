@@ -366,6 +366,14 @@ struct AlbumDetailView: View {
     private func load(
         waitingForNavigationTransition: Bool = false
     ) async {
+        #if DEBUG && targetEnvironment(simulator)
+        if MeloXDesignPreview.usesPlayerSignals, id == MeloXDesignPreview.playerAlbum.id {
+            album = MeloXDesignPreview.playerAlbum
+            songs = MeloXDesignPreview.playerSongs
+            phase = .loaded
+            return
+        }
+        #endif
         trackLocator.reset()
         let transitionDelay = navigationTransitionDelay(
             isEnabled: waitingForNavigationTransition

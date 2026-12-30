@@ -127,15 +127,16 @@ struct HomeRecommendedView: View {
                         )
                         .padding(.horizontal)
                 } else {
-                    if let featured = feed.sections.first {
+                    let sections = feed.sections
+                    if let featured = sections.first {
                         HomeRecommendationSectionView(section: featured)
                     }
                     HomeQuickActionsView(activeAction: activeAction, perform: perform)
-                    ForEach(Array(feed.sections.dropFirst())) { section in
+                    ForEach(sections.dropFirst()) { section in
                         HomeRecommendationSectionView(section: section)
                     }
 
-                    if feed.sections.isEmpty {
+                    if sections.isEmpty {
                         ContentUnavailableView(
                             "ui.home.no_personalized_recommendations",
                             systemImage: "sparkles",

@@ -516,6 +516,12 @@ struct PlaylistDetailView: View {
         waitingForNavigationTransition: Bool = false
     ) async {
         #if DEBUG && targetEnvironment(simulator)
+        if MeloXDesignPreview.usesPlayerSignals, id == MeloXDesignPreview.playerPlaylist.id {
+            playlist = MeloXDesignPreview.playerPlaylist
+            loadedTrackOffset = MeloXDesignPreview.playerSongs.count
+            phase = .loaded
+            return
+        }
         if MeloXDesignPreview.isEnabled, id == MeloXDesignPreview.toplist.id {
             playlist = MeloXDesignPreview.toplist
             loadedTrackOffset = MeloXDesignPreview.toplist.tracks.count

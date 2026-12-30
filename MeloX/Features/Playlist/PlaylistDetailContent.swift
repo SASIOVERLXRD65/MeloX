@@ -194,6 +194,7 @@ struct StandardMusicCollectionDetailHero: View {
                 sourceID: sourceID,
                 isSaved: isSaved,
                 isPreparingPlayback: isPreparingPlayback,
+                isAlbumDetail: isAlbumDetail,
                 onToggleSaved: onToggleSaved,
                 onPlayAll: onPlayAll
             )
@@ -209,12 +210,16 @@ struct StandardMusicCollectionDetailHero: View {
                     min(width * (isAlbumDetail ? 0.70 : 0.68), 300)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+                .accessibilityElement(children: .ignore)
+                .accessibilityHidden(false)
+                .accessibilityLabel(L10n.format("ui.song.artwork_accessibility", title))
+                .accessibilityIdentifier("collection-detail-artwork")
 
             Text(title)
                 .font(.title2.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.top, isAlbumDetail ? 18 : 24)
+                .padding(.top, isAlbumDetail ? 14 : 24)
                 .padding(.horizontal, 24)
 
             Text(subtitle)
@@ -236,10 +241,10 @@ struct StandardMusicCollectionDetailHero: View {
                 onToggleSaved: onToggleSaved,
                 onPlayAll: onPlayAll
             )
-                .padding(.top, 17)
+            .padding(.top, isAlbumDetail ? 12 : 17)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, isAlbumDetail ? 64 : 26)
+        .padding(.top, isAlbumDetail ? 6 : 26)
         .padding(.bottom, isAlbumDetail ? 16 : 22)
     }
 }

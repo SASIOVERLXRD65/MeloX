@@ -13,6 +13,9 @@ struct PlaylistTrackList: View {
     var highlightedSongID: Int?
 
     var body: some View {
+        let presentation = CollectionTrackPresentation(
+            albumArtist: albumArtist, prefersArtwork: settings.showsCollectionTrackArtwork
+        )
         let keywords = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let entries = tracks.enumerated().filter { keywords.isEmpty || musicCollectionTrackMatches($0.element, keywords: keywords) }
         let visibleTracks = keywords.isEmpty ? tracks : entries.map(\.element)
@@ -28,9 +31,8 @@ struct PlaylistTrackList: View {
                         tracks: visibleTracks,
                         sourceID: sourceID,
                         index: index,
-                        showsArtwork: albumArtist == nil && settings.showsCollectionTrackArtwork,
+                        presentation: presentation,
                         albumArtworkURL: albumArtworkURL,
-                        albumArtist: albumArtist,
                         downloadSelection: downloadSelection,
                         onPlaySong: keywords.isEmpty ? onPlaySong : nil,
                         onRemoveSong: onRemoveSong,
@@ -43,7 +45,7 @@ struct PlaylistTrackList: View {
                             .overlay(Color.primary.opacity(0.12))
                             .padding(
                                 .leading,
-                                (albumArtist != nil ? 44 : (settings.showsCollectionTrackArtwork ? 80 : 72))
+                                (presentation.isAlbum ? 48 : (presentation.showsArtwork ? 80 : 72))
                                     + (isSelectingDownloads ? 36 : 0)
                             )
                             .padding(.trailing, 20)
@@ -63,9 +65,10 @@ private struct PlaylistTrackRow: View {
     let tracks: [Song]
     let sourceID: Int
     let index: Int
-    let showsArtwork: Bool
+    let presentation: CollectionTrackPresentation
     let albumArtworkURL: URL?
-    let albumArtist: String?
+    private var showsArtwork: Bool { presentation.showsArtwork }
+    private var isAlbum: Bool { presentation.isAlbum }
     let downloadSelection: MusicCollectionDownloadCoordinator?
     let onPlaySong: ((Song) async -> Void)?
     let onRemoveSong: ((Song) -> Void)?
@@ -123,14 +126,14 @@ private struct PlaylistTrackRow: View {
                     }
 
                     trackNumberOrPlaybackStatus
-                        .frame(width: albumArtist != nil ? 20 : (showsArtwork ? 28 : 40))
+                        .frame(width: isAlbum ? 20 : (showsArtwork ? 28 : 40))
 
                     VStack(alignment: .leading, spacing: 3) {
                         song.markedTitle
                             .font(.body)
                             .lineLimit(1)
 
-                        if !usesWideTrackColumns && (albumArtist == nil || song.artistText != albumArtist) {
+                        if !usesWideTrackColumns && presentation.showsArtist(song.artistText) {
                             Text(song.artistText)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -140,17 +143,20 @@ private struct PlaylistTrackRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     if usesWideTrackColumns {
-                        Text(song.artistText)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .frame(width: detailMetrics.viewport.width * 0.25, alignment: .leading)
+                        if presentation.showsArtist(song.artistText) {
+                            Text(song.artistText)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .frame(width: detailMetrics.viewport.width * 0.25, alignment: .leading)
+                        }
                         Text(song.durationText)
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 48, alignment: .trailing)
                     }
                 }
+                .frame(minHeight: isAlbum ? 44 : nil)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -172,7 +178,7 @@ private struct PlaylistTrackRow: View {
                 }
             }
 
-            if albumArtist == nil { FavoriteSongIndicator(song: song) }
+            if !isAlbum { FavoriteSongIndicator(song: song) }
 
             if !isSelectingDownloads {
                 Menu {
@@ -254,7 +260,7 @@ private struct PlaylistTrackRow: View {
                         Label("ui.common.share", systemImage: "square.and.arrow.up")
                     }
                 } label: {
-                    if albumArtist != nil {
+                    if isAlbum {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
@@ -269,13 +275,14 @@ private struct PlaylistTrackRow: View {
                             .contentShape(.rect)
                     }
                 }
-                .modifier(AlbumTrackMenuStyle(isAlbum: albumArtist != nil))
+                .modifier(AlbumTrackMenuStyle(isAlbum: isAlbum))
                 .accessibilityLabel(L10n.format("ui.song.more_actions", song.name))
+                .accessibilityIdentifier("collection-menu-\(song.id)")
             }
         }
-        .padding(.leading, albumArtist != nil ? 16 : 20)
+        .padding(.leading, isAlbum ? 16 : 20)
         .padding(.trailing, 8)
-        .padding(.vertical, albumArtist != nil ? 0 : (showsArtwork ? 4 : 11))
+        .padding(.vertical, isAlbum ? 0 : (showsArtwork ? 4 : 11))
         .background(
             isHighlighted ? Color.accentColor.opacity(0.16)
                 : isCurrentSong ? Color.primary.opacity(0.10) : .clear
@@ -309,20 +316,22 @@ private struct PlaylistTrackRow: View {
                         .font(.caption.weight(.bold))
                 }
             }
-            .frame(width: showsArtwork ? 26 : 32, height: showsArtwork ? 26 : 32)
+            .frame(width: statusSize, height: statusSize)
         } else {
             Text(
                 (index + 1).formatted(
                     .number.locale(L10n.locale)
                 )
             )
-                .font(albumArtist != nil ? .subheadline.monospacedDigit() : (showsArtwork ? .body.weight(.semibold) : .title3))
+                .font(isAlbum ? .subheadline.monospacedDigit() : (showsArtwork ? .body.weight(.semibold) : .title3))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
     }
+
+    private var statusSize: CGFloat { isAlbum ? 20 : (showsArtwork ? 26 : 32) }
 
     private var usesWideTrackColumns: Bool {
         detailMetrics.usesAdaptiveHeader

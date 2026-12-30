@@ -26,6 +26,7 @@ struct HomeRecommendationSectionView: View {
                     HomePlaylistCard(playlist: playlist)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("home-playlist-\(playlist.id)")
                 .musicMatchedTransitionSource(for: route)
             }
         }

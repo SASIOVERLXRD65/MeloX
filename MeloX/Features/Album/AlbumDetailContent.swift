@@ -19,7 +19,6 @@ struct AlbumDetailContent: View {
         MusicCollectionDetailLayoutView(
             palette: palette,
             blurredBackdropImage: blurredBackdropImage,
-            extendsPhoneHeaderUnderToolbar: true,
             onRefresh: onRefresh
         ) {
             StandardMusicCollectionDetailHero(
