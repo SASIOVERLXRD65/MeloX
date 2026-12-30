@@ -1,0 +1,41 @@
+name: Sonora history fix IPA only
+on:
+  push:
+    branches: [build/sonora-history-7ff0220]
+    paths: ['.github/workflows/sonora-history-ipa.yml']
+permissions:
+  contents: read
+jobs:
+  ipa:
+    if: github.event.repository.private == false
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: '7ff022043778b8ed13529db624551a4afe528506'
+          persist-credentials: false
+      - name: Verify source and Xcode
+        run: |
+          test "$(git rev-parse HEAD)" = '7ff022043778b8ed13529db624551a4afe528506'
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version | tee xcode-version.txt
+          grep -Fx 'Xcode 27.2' xcode-version.txt
+          if ! xcrun --find metal >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
+      - name: Build and verify unsigned IPA
+        run: |
+          bash build_ios_unsigned.sh
+          python3 .github/scripts/check_ipa_binaries.py build/MeloX-iOS{,-no-watch}-unsigned.ipa
+          python3 .github/scripts/check_sonora_dj_ipa.py '7ff022043778b8ed13529db624551a4afe528506'
+          shasum -a 256 build/*.ipa | tee build/SHA256.txt
+          git rev-parse HEAD > build/SOURCE-REVISION.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sonora-history-unsigned-7ff022043778b8ed13529db624551a4afe528506
+          path: |
+            build/*.ipa
+            build/SHA256.txt
+            build/SOURCE-REVISION.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
