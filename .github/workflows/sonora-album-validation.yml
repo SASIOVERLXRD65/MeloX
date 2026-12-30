@@ -1,0 +1,32 @@
+name: Sonora album layout validation
+on:
+  push:
+    branches: [dev/ios-dj]
+    paths:
+      - 'MeloX/Features/Album/**'
+      - 'MeloX/Features/Playlist/**'
+      - 'MeloX/Features/Home/**'
+      - '.github/workflows/sonora-album-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          if ! xcrun --find metal >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
+      - name: Build and validate unsigned iOS and Watch packages
+        run: bash build_ios_unsigned.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sonora-album-layout-unsigned
+          path: |
+            build/MeloX-iOS-unsigned.ipa
+            build/MeloX-iOS-no-watch-unsigned.ipa
+          if-no-files-found: error
