@@ -15,7 +15,7 @@ python3 Tests/DJ/make_signals.py "$tmp"
 for test in Checks SessionChecks; do
   sources=("Tests/DJ/$test.swift")
   if [[ $test == SessionChecks ]]; then
-    sources+=(-default-isolation MainActor MeloX/Features/Player/DJ/DJ{Session,LocalCache}.swift)
+    sources+=(-default-isolation MainActor MeloX/Features/Player/DJ/DJ{Session,LocalCache,Work}.swift)
   fi
   swiftc -parse-as-library -O -swift-version 5 -I "$tmp" "${sources[@]}" \
     "$tmp/bridge.o" "$tmp/dj.o" "$cxxlib" -o "$tmp/$test"

@@ -52,6 +52,26 @@ int dj_envelope(const DJPCM *p, float *peaks, int bins) {
     }
     return 1;
 }
+int dj_beat_window(const DJPCM *pcm, int firstFrame, float *mono, int count) {
+    if (!pcm || !mono || firstFrame < 0 || firstFrame >= pcm->count() || count <= 0 ||
+        count > 32*22050 || count > (pcm->count()-firstFrame+1)/2) return 0;
+    // 31-tap Hamming windowed half-band sinc, normalized to unity at DC.
+    // Even taps except the centre are zero. Read both sides of the centre
+    // frame so head and tail downbeats have no extra filter delay.
+    constexpr float weights[] = {0.5008082269f, 0.3156195633f, -0.0969383328f, 0.0490989606f, -0.0267850358f, 0.0140938879f, -0.0067300914f, 0.0029373316f, -0.0017003969f};
+    for (int i=0; i<count; ++i) {
+        const int n=firstFrame + 2*i;
+        auto mix = [&](int j) { return (pcm->get(0,j)+pcm->get(1,j))*.5f; };
+        float sample = mix(n)*weights[0];
+        for (int j=1; j<=8; ++j) {
+            const int d = 2*j-1;
+            sample += (mix(n-d)+mix(n+d))*weights[j];
+        }
+        mono[i]=sample;
+    }
+    return 1;
+}
+
 void dj_dispose(DJPCM *p) {
     if (p && p->owners.fetch_sub(1,std::memory_order_acq_rel)==1) delete p;
 }

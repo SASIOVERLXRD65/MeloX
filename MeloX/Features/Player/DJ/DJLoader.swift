@@ -49,8 +49,25 @@ nonisolated private final class DJDownloadLimit: NSObject, URLSessionDownloadDel
   }
 }
 
+// Single-owner handoff from the media queue. The decoder no longer writes
+// to the buffer by the time it crosses into the analysis actor.
+nonisolated private struct DJDecoded: @unchecked Sendable {
+  let buffer: DJBuffer
+  let signature: String
+  let directWave: Bool
+}
+
+nonisolated private final class DJAssetInput: @unchecked Sendable {
+  let asset: AVURLAsset
+  let track: AVAssetTrack
+  init(asset: AVURLAsset, track: AVAssetTrack) {
+    self.asset = asset
+    self.track = track
+  }
+}
+
 actor DJLoader {
-  private let analyzer = AutoMixAudioAnalyzer()
+  private var analyzer: AutoMixAudioAnalyzer?
 
   func load(
     _ song: Song, source: PlaybackSource, cached: DJRecord?,
@@ -85,24 +102,66 @@ actor DJLoader {
     }
     try Task.checkCancellation()
     // Only a resolved local file qualifies for reuse. Do not retain a remote download.
+    await progress("正在检查本地缓存")
     let identity = staging == nil ? DJFileStamp(url: url, id: song.id) : nil
     if let identity, let cached, let hit = await DJLocalCache.shared.get(identity, record: cached) {
+      await progress("已载入本地缓存")
       return hit
     }
-    await progress("正在读取波形")
-    let asset = AVURLAsset(url: url)
-    guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
-      throw DJError.unavailable
+    let localURL = url
+    let decoded: DJDecoded
+    await progress("正在检查音频格式与 PCM 数据")
+    let direct = try await DJWork.read { token -> DJDecoded? in
+      defer { withExtendedLifetime(source.folderAccess) {} }
+      var hash = SHA256()
+      do {
+        guard
+          let buffer = try DJWaveFile.read(
+            localURL, check: token.check,
+            consume: { data, _, _ in
+              hash.update(data: data)
+            })
+        else { return nil }
+        return DJDecoded(buffer: buffer, signature: Self.digest(hash), directWave: true)
+      } catch DJWaveFile.ReadError.duration { throw DJError.length } catch is DJWaveFile.ReadError {
+        throw DJError.incomplete
+      }
     }
-    let length = try await asset.load(.duration).seconds
-    guard (3...600).contains(length) else { throw DJError.length }
-    let (buffer, signature) = try decode(asset, track: track, duration: length)
+    try Task.checkCancellation()
+    if let direct {
+      decoded = direct
+      await progress("已读取 WAV · \(direct.buffer.frames) 帧")
+    } else {
+      await progress("正在打开音轨")
+      let asset = AVURLAsset(url: url)
+      guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+        throw DJError.unavailable
+      }
+      try Task.checkCancellation()
+      await progress("正在确认时长")
+      let length = try await asset.load(.duration).seconds
+      guard (3...600).contains(length) else { throw DJError.length }
+      let input = DJAssetInput(asset: asset, track: track)
+      await progress("正在解码音频")
+      decoded = try await DJWork.read { token in
+        defer { withExtendedLifetime(source.folderAccess) {} }
+        return try Self.decode(input, duration: length, token: token)
+      }
+      guard abs(decoded.buffer.duration - length) < 1.5 else { throw DJError.incomplete }
+      await progress("已解码 · \(decoded.buffer.frames) 帧")
+    }
+    let buffer = decoded.buffer
+    let signature = decoded.signature
     try Task.checkCancellation()
     let duration = buffer.duration
-    guard duration >= 3, abs(duration - length) < 1.5,
+    guard (3...600).contains(duration),
       song.durationMS <= 0 || duration >= Double(song.durationMS) / 1000 - 3
     else { throw DJError.incomplete }
+    await progress("正在生成双轨波形")
     let wave = buffer.waveform()
+    guard !wave.isEmpty else { throw DJError.incomplete }
+    try Task.checkCancellation()
+    await progress("正在校验分析缓存")
     if let identity, identity == DJFileStamp(url: url, id: song.id),
       let frozen = buffer.sharedCopy()
     {
@@ -113,20 +172,18 @@ actor DJLoader {
     if let cached, cached.fingerprint == signature {
       return DJPrepared(buffer: buffer, waveform: wave, record: cached)
     }
-    let request = AutoMixAnalysisRequest(
-      songID: song.id,
-      source: PlaybackSource(url: url, bitrate: source.bitrate, format: source.format),
-      duration: duration, isDownloaded: true)
+    if analyzer == nil { analyzer = AutoMixAudioAnalyzer() }
     await progress("正在分析开头节拍")
-    let start = try await measure(request, wave: wave, tail: false)
+    let start = try await measure(buffer, wave: wave, tail: false)
     var end = start
     if duration > 32 {
       await progress("正在分析结尾节拍")
-      end = try await measure(request, wave: wave, tail: true)
+      end = try await measure(buffer, wave: wave, tail: true)
     }
+    await progress("正在整理节拍与音轨信息")
     var key: String?
     var genre: String?
-    if let metadata = try? await asset.load(.metadata) {
+    if !decoded.directWave, let metadata = try? await AVURLAsset(url: url).load(.metadata) {
       for value in metadata {
         let name = value.identifier?.rawValue.lowercased() ?? ""
         if name.hasSuffix("tkey") || name.hasSuffix("initialkey") {
@@ -143,11 +200,18 @@ actor DJLoader {
     return DJPrepared(buffer: buffer, waveform: wave, record: record)
   }
 
-  private func measure(_ request: AutoMixAnalysisRequest, wave: [Float], tail: Bool) async throws
-    -> DJGrid?
-  {
+  private func measure(_ buffer: DJBuffer, wave: [Float], tail: Bool) async throws -> DJGrid? {
     var model: DJGrid.Model?
-    if let a = try? await analyzer.djWindow(request, tail: tail), a.finalAllZeroSegmentCount == 0 {
+    let samples = buffer.beatWindow(tail: tail)
+    let offset = tail ? max(0, buffer.duration - 32) : 0
+    try Task.checkCancellation()
+    if let analyzer, !samples.isEmpty,
+      let a = try? await DJWork.limit(
+        .seconds(10),
+        {
+          try await analyzer.djWindow(samples: samples, regionStart: offset)
+        }), a.finalAllZeroSegmentCount == 0
+    {
       let down = a.downbeats.filter { a.downbeatActivation(at: $0) >= 0.15 }
       model = DJGrid.Model(bpm: a.bpm, confidence: a.confidence, beats: a.beats, downbeats: down)
     }
@@ -157,12 +221,17 @@ actor DJLoader {
     return grid
   }
 
-  private func decode(_ asset: AVURLAsset, track: AVAssetTrack, duration: Double) throws -> (
-    DJBuffer, String
-  ) {
-    let reader = try AVAssetReader(asset: asset)
+  private nonisolated static func digest(_ hash: SHA256) -> String {
+    hash.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  private nonisolated static func decode(
+    _ input: DJAssetInput, duration: Double, token: DJReadCancellation
+  ) throws -> DJDecoded {
+    let reader = try AVAssetReader(asset: input.asset)
+    try token.onCancel { reader.cancelReading() }
     let output = AVAssetReaderTrackOutput(
-      track: track,
+      track: input.track,
       outputSettings: [
         AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 2,
         AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
@@ -171,13 +240,16 @@ actor DJLoader {
     guard reader.canAdd(output),
       let pcm = DJBuffer(reserving: Int(min(duration + 1.5, 600) * 44100))
     else { throw DJError.audio }
+    output.alwaysCopiesSampleData = false
     reader.add(output)
+    try token.check()
     guard reader.startReading() else { throw DJError.unavailable }
     defer { if reader.status == .reading { reader.cancelReading() } }
     var hash = SHA256()
-    while let sample = output.copyNextSampleBuffer() {
-      defer { CMSampleBufferInvalidate(sample) }
-      try Task.checkCancellation()
+    while reader.status == .reading {
+      try token.check()
+      guard let sample = output.copyNextSampleBuffer() else { break }
+      try token.check()
       guard let description = CMSampleBufferGetFormatDescription(sample),
         let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
         format.mSampleRate == 44100, format.mChannelsPerFrame == 2,
@@ -203,6 +275,6 @@ actor DJLoader {
       }
     }
     guard reader.status == .completed else { throw DJError.incomplete }
-    return (pcm, hash.finalize().map { String(format: "%02x", $0) }.joined())
+    return DJDecoded(buffer: pcm, signature: digest(hash), directWave: false)
   }
 }

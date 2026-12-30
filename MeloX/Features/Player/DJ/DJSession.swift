@@ -31,7 +31,10 @@ struct DJSide {
   private let library: LibraryStore
   private let api: NeteaseAPI
   private let downloads: DownloadStore
-  private let loader = DJLoader()
+  @ObservationIgnored private var loader = DJLoader()
+  @ObservationIgnored private var requestID = UUID()
+  @ObservationIgnored private var started = ProcessInfo.processInfo.systemUptime
+  private(set) var stageBegan = Date()
   private let defaults: UserDefaults
   private let storageKey = "sonora.dj.grids.v1"
   private var catalog: DJCatalog
@@ -58,10 +61,26 @@ struct DJSide {
   private(set) var automatic = true
   private(set) var status = "正在检查音源" {
     didSet {
-      #if DEBUG && targetEnvironment(simulator)
-        if MeloXDesignPreview.usesDJSignals { print("[DJ fixture] " + status) }
-      #endif
+      stageBegan = Date()
+      trace(status)
     }
+  }
+  // Only synthetic simulator runs write a trace, never user paths or account details.
+  private func trace(_ event: String) {
+    #if DEBUG && targetEnvironment(simulator)
+      guard MeloXDesignPreview.usesDJSignals else { return }
+      let now = ProcessInfo.processInfo.systemUptime
+      let line = String(format: "[DJ %.3f +%.3fs] ", now, now - started) + event + "\n"
+      print(line, terminator: "")
+      let url = URL.cachesDirectory.appendingPathComponent("SonoraDJ-steps.log")
+      if let file = try? FileHandle(forWritingTo: url) {
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: Data(line.utf8))
+      } else {
+        try? Data(line.utf8).write(to: url)
+      }
+    #endif
   }
   private(set) var failure: String?
   private(set) var note = ""
@@ -128,6 +147,8 @@ struct DJSide {
       failure = "当前没有可装入的歌曲。"
       return
     }
+    started = ProcessInfo.processInfo.systemUptime
+    trace("开始准备")
     originalID = current.id
     smart = player.unplayedQueueIndices.compactMap {
       player.queue.indices.contains($0) ? player.queue[$0] : nil
@@ -145,7 +166,9 @@ struct DJSide {
         let requestedRecommendation = queue.isEmpty && recommendationID(for: current) != nil
         if requestedRecommendation {
           status = "正在匹配下一首"
-          let extra = try? await api.similarSongs(id: current.id)
+          let extra = try? await DJWork.limit(.seconds(12)) { [api] in
+            try await api.similarSongs(id: current.id)
+          }
           try Task.checkCancellation()
           appendRecommendations(extra ?? [])
           rebuild()
@@ -170,6 +193,7 @@ struct DJSide {
         send(.play(true))
         if sides[1] != nil { arm(out: 0, time: t, rate: 1) } else { note = "仅 A 轨可用，可从队列装入 B 轨" }
         active = true
+        trace("双轨输出已启动")
         loadingSide = nil
         prepareTask = nil
         observe()
@@ -180,7 +204,12 @@ struct DJSide {
         guard !Task.isCancelled else { return }
         output?.stop()
         output = nil
-        failure = (error as? DJError)?.localizedDescription ?? "音源不可用，普通播放已保留。"
+        if error is DJDeadline {
+          failure = status + "超时，请检查音源后重试。"
+        } else {
+          failure = (error as? DJError)?.localizedDescription ?? "音源不可用，普通播放已保留。"
+        }
+        trace("准备失败 · " + status)
         #if DEBUG && targetEnvironment(simulator)
           if MeloXDesignPreview.usesDJSignals {
             let e = error as NSError
@@ -194,6 +223,8 @@ struct DJSide {
   }
 
   func stop() {
+    trace("退出或取消")
+    requestID = UUID()
     prepareTask?.cancel()
     prepareTask = nil
     queueTask?.cancel()
@@ -250,6 +281,7 @@ struct DJSide {
     if retryRetirement { reconcileStandby() }
     guard handoffs != state.handoffs else { return }
     handoffs = state.handoffs
+    trace("完成交接 " + String(handoffs))
     let old = lead
     lead = 1 - old
     if let a = sides[old]?.song.id, let b = sides[lead]?.song.id {
@@ -307,6 +339,10 @@ struct DJSide {
         return
       } catch {
         try Task.checkCancellation()
+        if error is DJDeadline {
+          queueNote = status + "超时，可重试"
+          return
+        }
         skipped.insert(candidate.id)
         queueNote = "已跳过不可用音源 · \(candidate.name)"
         rebuild()
@@ -319,12 +355,33 @@ struct DJSide {
     guard !song.isPodcastProgram else { throw DJError.unavailable }
     let prefix = side == 0 ? "A" : "B"
     status = "\(prefix) · 正在确认播放权限"
-    let source = try await resolve(song)
-    try Task.checkCancellation()
-    return try await loader.load(song, source: source, cached: catalog[song.id]) {
-      [weak self] text in
-      guard !Task.isCancelled else { return }
-      self?.status = "\(prefix) · \(text)"
+    let id = UUID()
+    requestID = id
+    defer { if requestID == id { requestID = UUID() } }
+    do {
+      let source = try await DJWork.limit(.seconds(30)) { [weak self] in
+        guard let self else { throw CancellationError() }
+        return try await self.resolve(song)
+      }
+      try Task.checkCancellation()
+      let update: @MainActor @Sendable (String) -> Void = { [weak self] text in
+        guard let self, self.requestID == id, !Task.isCancelled else { return }
+        self.status = "\(prefix) · \(text)"
+      }
+      let record = catalog[song.id]
+      let budget: Duration = source.url.isFileURL ? .seconds(36) : .seconds(120)
+      let prepared = try await DJWork.limit(budget) { [loader] in
+        try await loader.load(song, source: source, cached: record, progress: update)
+      }
+      try Task.checkCancellation()
+      trace(prefix + " · 准备完成")
+      return prepared
+    } catch is DJDeadline {
+      if requestID == id {
+        loader = DJLoader()
+        trace("超时 · " + status)
+      }
+      throw DJDeadline()
     }
   }
 
@@ -386,6 +443,7 @@ struct DJSide {
     if canLoadNext { enqueueNext() }
   }
   func cancelLoad() {
+    requestID = UUID()
     if loadingSide != nil { note = "已取消装载" }
     prepareTask?.cancel()
     prepareTask = nil

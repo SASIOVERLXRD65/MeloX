@@ -25,6 +25,8 @@ int dj_reserve(DJPCM *, int frames);
 DJPCM *dj_share(DJPCM *);
 int dj_append(DJPCM *, const int16_t *stereo, int frames);
 int dj_envelope(const DJPCM *, float *peaks, int bins);
+// Off-render only. Centered FIR, 44.1 kHz stereo to 22.05 kHz mono.
+int dj_beat_window(const DJPCM *, int firstFrame, float *mono, int count);
 void dj_dispose(DJPCM *);
 DJAudio *dj_create(void);
 void dj_destroy(DJAudio *);

@@ -266,12 +266,13 @@ actor AutoMixAudioAnalyzer {
         )
     }
 
-    // Called on the DJ loader's own analyzer. Reuse the existing feature extraction,
-    // Core ML validation and decoder without retaining a full song of activations.
-    func djWindow(_ request: AutoMixAnalysisRequest, tail: Bool) async throws -> AutoMixTrackAnalysis {
-        defer { cachedAnalyses.removeAll(keepingCapacity: true) }
-        let ms = Int((request.duration * 1000).rounded())
-        return try await analyze(request, region: tail ? .tail(durationMilliseconds: ms) : .head)
+    // DJ already has the decoded sample clock. Do not reopen the asset for
+    // each window, or let a result for a previous file with the same ID leak in.
+    func djWindow(samples: [Float], regionStart: TimeInterval) throws -> AutoMixTrackAnalysis {
+        guard !samples.isEmpty,
+              samples.count <= BeatNetFeatureExtractor.sampleRate * Int(BeatNetFeatureExtractor.windowDuration)
+        else { throw AutoMixAnalysisError.invalidAudioBuffer }
+        return try analyzeWindow(samples, regionStart: regionStart)
     }
 
     func analyzePair(
@@ -404,6 +405,12 @@ actor AutoMixAudioAnalyzer {
                 max(request.duration - regionStart, 0)
             )
         )
+        let analysis = try analyzeWindow(samples, regionStart: regionStart)
+        cachedAnalyses[cacheKey] = analysis
+        return analysis
+    }
+
+    private func analyzeWindow(_ samples: [Float], regionStart: TimeInterval) throws -> AutoMixTrackAnalysis {
         try Task.checkCancellation()
         let features = featureExtractor.extract(from: samples)
         let activations = try predict(features.values)
@@ -431,7 +438,6 @@ actor AutoMixAudioAnalyzer {
             analyzedSegmentCount: 1,
             regionStart: regionStart
         )
-        cachedAnalyses[cacheKey] = analysis
         return analysis
     }
 

@@ -31,6 +31,14 @@
       frames += stereo.count / 2
       return true
     }
+    public func beatWindow(tail: Bool) -> [Float] {
+      let start = tail ? max(0, frames - 32 * 44100) : 0
+      let count = min(32 * 22050, (frames - start + 1) / 2)
+      guard let storage, count > 0 else { return [] }
+      var samples = [Float](repeating: 0, count: count)
+      guard dj_beat_window(storage, Int32(start), &samples, Int32(count)) != 0 else { return [] }
+      return samples
+    }
     public func waveform() -> [Float] {
       var samples = [Float](repeating: 0, count: (frames * 2 + 440) / 441)
       let count = Int32(samples.count)

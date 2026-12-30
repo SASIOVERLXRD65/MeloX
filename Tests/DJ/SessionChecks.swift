@@ -9,7 +9,7 @@ nonisolated struct Song: Sendable {
   var musicSource: Int? { nil }
   var isPodcastProgram: Bool { false }
 }
-struct PlaybackSource: Sendable {}
+nonisolated struct PlaybackSource: Sendable { let url = URL(fileURLWithPath: "/test-signal.wav") }
 final class LibraryStore {
   var isLoggedIn = true
   var list = (1...270).map { Song(id: $0) } + [Song(id: 170)]
@@ -103,7 +103,46 @@ actor DJLoader {
     }
     fatalError("Session did not settle")
   }
+  @MainActor static func checkDeadline() async throws {
+    // Deliberately block a media worker. Timing out must not join that worker.
+    let gate = DispatchSemaphore(value: 0)
+    let clock = ContinuousClock()
+    let start = clock.now
+    do {
+      _ = try await DJWork.limit(.milliseconds(100)) {
+        try await DJWork.read { token in
+          try token.onCancel { gate.signal() }
+          _ = gate.wait(timeout: .now() + 3)
+          return 42
+        }
+      }
+      fatalError("Late media result reached the caller")
+    } catch is DJDeadline {}
+    precondition(start.duration(to: clock.now) < .seconds(2))
+    let waiting = Task {
+      try await DJWork.limit(.seconds(10)) {
+        try await Task.sleep(for: .seconds(5))
+        return 1
+      }
+    }
+    await Task.yield()
+    waiting.cancel()
+    do {
+      _ = try await waiting.value
+      fatalError("Cancellation ignored")
+    } catch is CancellationError {}
+    let retry = try await DJWork.limit(.seconds(2)) {
+      try await DJWork.read { token in
+        try token.check()
+        return 7
+      }
+    }
+    precondition(retry == 7)
+    print("PASS: stalled reader timeout, explicit cancellation and successful fresh read")
+  }
+
   @MainActor static func main() async throws {
+    try await checkDeadline()
     let suite = UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }

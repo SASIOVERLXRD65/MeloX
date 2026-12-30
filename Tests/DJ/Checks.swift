@@ -57,15 +57,34 @@ import Foundation
     let filenames = ["01-Pulse-120.wav", "02-Pulse-125.wav", "03-Pulse-118.wav", "04-NoGrid.wav"]
     let tempos = [120.0, 125.0, 118.0, 0.0]
     let offsets = [0.215, 0.45, 0.13, 0.0]
+    var buffers = [DJBuffer]()
     var heads = [DJGrid?]()
     var tails = [DJGrid?]()
     for (index, name) in filenames.enumerated() {
-      let data = try Data(contentsOf: URL(fileURLWithPath: folder).appendingPathComponent(name))
+      let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+      let data = try Data(contentsOf: url)
       precondition(data.starts(with: "RIFF".utf8) && data.count > 44)
-      let buffer = DJBuffer(reserving: (data.count - 44) / 4)!
-      var samples = [Int16](repeating: 0, count: (data.count - 44) / 2)
-      _ = samples.withUnsafeMutableBytes { data.copyBytes(to: $0, from: 44..<data.count) }
-      precondition(samples.withUnsafeBufferPointer { buffer.append($0) })
+      var pcm = Data()
+      guard
+        let buffer = try DJWaveFile.read(
+          url, check: {},
+          consume: { part, current, total in
+            pcm.append(part)
+            precondition(current == pcm.count / 4 && total == (data.count - 44) / 4)
+          })
+      else { fatalError("WAV fell through") }
+      precondition(pcm == data.dropFirst(44))
+      buffers.append(buffer)
+      let first = buffer.beatWindow(tail: false)
+      let last = buffer.beatWindow(tail: true)
+      precondition(first.count == min(32 * 22050, buffer.frames / 2) && first.count == last.count)
+      if index == 0 {
+        let attack = first.firstIndex { abs($0) > 0.01 }!
+        precondition(abs(Double(attack) / 22050 - offsets[0]) < 0.002)
+        let tailOffset = last.firstIndex { abs($0) > 0.01 }!
+        precondition(abs(attack - tailOffset) < 2)
+        try verifyWaveContainer(data, folder: folder)
+      }
       let envelope = buffer.waveform()
       let head = DJGrid.measure(envelope, tail: false, model: nil)
       let tail = DJGrid.measure(envelope, tail: true, model: nil)
@@ -82,17 +101,64 @@ import Foundation
       }
     }
     var rate = 1.0
+    let engine = DJMixer()!
+    precondition(engine.mount(0, buffers[0]) && engine.set(.play(true)))
     for i in 0..<3 {
       let plan = DJTransition(
         out: tails[i], rate: rate, time: 9, duration: 36, incoming: heads[i + 1],
         nextDuration: i == 2 ? 8 : 36)
       precondition(plan.matched == (i < 2))
+      let side = i % 2
+      precondition(engine.mount(1 - side, buffers[i + 1]))
+      precondition(engine.set(.schedule(plan), on: side))
+      let elapsed = engine.snapshot[side].time
+      let seconds = (plan.start - elapsed) / rate + plan.overlap + 0.1
+      let signal = render(engine, Int(seconds * 44100))
+      let state = engine.snapshot
+      precondition(state.handoffs == i + 1 && state[1 - side].playing && !state[side].playing)
+      precondition(signal.map(abs).max()! > 0.05)
       rate = plan.rate
     }
+    let low = tone(1000).beatWindow(tail: false).dropFirst(32).dropLast(32)
+    let high = tone(16000).beatWindow(tail: false).dropFirst(32).dropLast(32)
+    precondition(low.map(abs).max()! > 0.6 && high.map(abs).max()! < 0.015)
+    print(
+      "PASS: real WAV reader, sample bytes, BeatNet input band/offsets, four files and three handoffs"
+    )
     print(
       "PASS: import fixtures, three independent head/tail grids, two matched plans, final unmetered fallback"
     )
   }
+  static func verifyWaveContainer(_ data: Data, folder: String) throws {
+    let temp = URL(fileURLWithPath: folder).appendingPathComponent("check-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temp) }
+    var padded = data
+    padded.insert(contentsOf: Array("JUNK".utf8) + [1, 0, 0, 0, 99, 0], at: 12)
+    let size = UInt32(padded.count - 8).littleEndian
+    withUnsafeBytes(of: size) { padded.replaceSubrange(4..<8, with: $0) }
+    try padded.write(to: temp)
+    let decoded = try DJWaveFile.read(temp, check: {}, consume: { _, _, _ in })
+    precondition(decoded?.duration == 36)
+    var read = 0
+    do {
+      _ = try DJWaveFile.read(
+        temp, check: { if read > 0 { throw CancellationError() } },
+        consume: { _, n, _ in read = n })
+      fatalError("Cancellation ignored")
+    } catch is CancellationError {}
+    precondition(read > 0 && read < 44100 * 36)
+    try data.dropLast().write(to: temp)
+    do {
+      _ = try DJWaveFile.read(temp, check: {}, consume: { _, _, _ in })
+      fatalError("Accepted truncated wave")
+    } catch DJWaveFile.ReadError.malformed {}
+    var other = data
+    other[22] = 1
+    try other.write(to: temp)
+    let fallback = try DJWaveFile.read(temp, check: {}, consume: { _, _, _ in })
+    precondition(fallback == nil)
+  }
+
   static func checkStretchedLoop() {
     for rate in [0.92, 1.08] {
       let m = DJMixer()!
