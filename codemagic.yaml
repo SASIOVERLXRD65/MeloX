@@ -235,3 +235,47 @@ workflows:
       - verified/Sonora-DJ-Watch-unsigned.ipa
       - verified/Sonora-DJ-Watch-unsigned.ipa.sha256
       - reports/*
+ 
+  sonora-current-ipa-only:
+    name: Sonora - Pinned player update IPA only (free M2)
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: "27.2"
+    scripts:
+      - name: Select exact source and verify Xcode
+        script: |
+          set -euo pipefail
+          test "$CM_BRANCH" = build/sonora-codemagic-8c5df01
+          revision=8c5df01cf80229643ed1f28775e1e7dc100982f9
+          if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$revision"
+          fi
+          git checkout --detach "$revision"
+          test "$(git rev-parse HEAD)" = "$revision"
+          git diff --exit-code HEAD --stat
+          mkdir -p reports
+          echo "$revision" | tee reports/SOURCE-REVISION.txt
+          xcodebuild -version | grep -E '^Xcode 27\.2$'
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+      - name: Build and verify both unsigned device variants
+        script: |
+          set -euo pipefail
+          revision=$(cat reports/SOURCE-REVISION.txt)
+          test "$(git rev-parse HEAD)" = "$revision"
+          export MELOX_BUILD_BUNDLE_VARIANT=sonora RELEASE_NOTES_CURRENT_REF="$revision"
+          bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
+          python3 .github/scripts/check_ipa_binaries.py build/MeloX-iOS{,-no-watch}-unsigned.ipa
+          python3 .github/scripts/check_sonora_dj_ipa.py "$revision"
+          mkdir -p verified
+          cp build/MeloX-iOS-unsigned.ipa verified/Sonora-Watch-unsigned.ipa
+          cp build/MeloX-iOS-no-watch-unsigned.ipa verified/Sonora-no-watch-unsigned.ipa
+          cp reports/SOURCE-REVISION.txt verified/
+          (cd verified && shasum -a 256 *.ipa | tee SHA256.txt && shasum -a 256 -c SHA256.txt)
+    artifacts:
+      - verified/*.ipa
+      - verified/SHA256.txt
+      - verified/SOURCE-REVISION.txt
+      - reports/build.log
