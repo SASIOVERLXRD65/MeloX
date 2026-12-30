@@ -95,7 +95,7 @@ final class MeloXTabletUITests: XCTestCase {
         let exit = app.buttons["dj-exit"].firstMatch
         let pause = app.buttons["dj-pause"].firstMatch
         let outcome = menu.matching(NSPredicate(
-            format: "identifier IN %@", ["dj-failure", "dj-exit"])).firstMatch
+            format: "identifier IN %@", ["dj-failure", "dj-exit"] as NSArray)).firstMatch
         step("preparing")
         if !outcome.waitForExistence(timeout: 90) {
             step("failed-preparing", screenshot: true)

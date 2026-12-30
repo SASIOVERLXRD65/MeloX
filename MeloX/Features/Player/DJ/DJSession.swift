@@ -75,12 +75,35 @@ struct DJSide {
   private(set) var cross: Float = 0
   var tutorial: Int?
   var dominant: Int { meters?.dominant ?? 0 }
+  var standby: Int? {
+    guard automatic, retirement == nil, !retryRetirement, loadingSide == nil,
+      let state = meters, state.armed, state.handoffs == handoffs,
+      state[1 - lead].loaded, sides[1 - lead] != nil
+    else { return nil }
+    return 1 - lead
+  }
+  var canLoadNext: Bool {
+    guard active, automatic, retirement == nil, !retryRetirement, loadingSide == nil,
+      meters?.armed != true, !queue.isEmpty, !interrupted
+    else { return false }
+    if let song = sides[1 - lead]?.song { return seen.contains(song.id) }
+    return true
+  }
+  var localQueueOnly: Bool {
+    source == .smart && recommendationID(for: sides[dominant]?.song) == nil
+  }
   var interrupted = false
   private var canRecommend: Bool {
     #if DEBUG && targetEnvironment(simulator)
       if MeloXDesignPreview.isEnabled { return false }
     #endif
     return library.isLoggedIn
+  }
+  private func recommendationID(for song: Song?) -> Int? {
+    guard canRecommend, let song, song.id > 0, song.musicSource == nil,
+      !LocalMusicLibrary.identifiers.contains(song.id)
+    else { return nil }
+    return song.id
   }
   private var mixer: DJMixer? { output?.mixer }
 
@@ -119,7 +142,7 @@ struct DJSide {
         output = port
         try install(first, song: current, side: 0)
         rebuild()
-        let requestedRecommendation = queue.isEmpty && current.id > 0 && canRecommend
+        let requestedRecommendation = queue.isEmpty && recommendationID(for: current) != nil
         if requestedRecommendation {
           status = "正在匹配下一首"
           let extra = try? await api.similarSongs(id: current.id)
@@ -150,8 +173,8 @@ struct DJSide {
         loadingSide = nil
         prepareTask = nil
         observe()
-        if !requestedRecommendation && canRecommend && current.id > 0 {
-          refreshSmart(current.id)
+        if !requestedRecommendation, let id = recommendationID(for: current) {
+          refreshSmart(id)
         }
       } catch {
         guard !Task.isCancelled else { return }
@@ -237,9 +260,7 @@ struct DJSide {
     guard automatic else { return }
     note = "已接入下一首"
     rebuild()
-    if canRecommend, source == .smart, let current = sides[lead]?.song.id, current > 0,
-      queue.count < 4
-    {
+    if source == .smart, queue.count < 4, let current = recommendationID(for: sides[lead]?.song) {
       refreshSmart(current)
     }
     enqueueNext()
@@ -361,7 +382,11 @@ struct DJSide {
     }
   }
 
+  func loadNext() {
+    if canLoadNext { enqueueNext() }
+  }
   func cancelLoad() {
+    if loadingSide != nil { note = "已取消装载" }
     prepareTask?.cancel()
     prepareTask = nil
     loadingSide = nil
@@ -461,7 +486,7 @@ struct DJSide {
     rebuild()
     reconcileStandby()
     if next == .smart {
-      if let id = sides[dominant]?.song.id, id > 0, canRecommend { refreshSmart(id) }
+      if let id = recommendationID(for: sides[dominant]?.song) { refreshSmart(id) }
       return
     }
     guard canRecommend else {
@@ -488,15 +513,19 @@ struct DJSide {
     }
   }
 
-  private func send(_ action: DJMixer.Action, _ side: Int = 0) {
-    if mixer?.set(action, on: side) != true { note = "音频设备忙，请重试" }
+  @discardableResult private func send(_ action: DJMixer.Action, _ side: Int = 0) -> Bool {
+    guard mixer?.set(action, on: side) == true else {
+      note = "音频设备忙，请重试"
+      return false
+    }
+    return true
   }
   private func arm(out: Int, time: Double, rate: Double) {
     guard let a = sides[out], let b = sides[1 - out] else { return }
     let plan = DJTransition(
       out: a.record.end, rate: rate, time: time, duration: a.duration,
       incoming: b.record.start, nextDuration: b.duration)
-    send(.schedule(plan), out)
+    guard send(.schedule(plan), out) else { return }
     note = plan.matched ? "首拍同步 · \(Int(plan.overlap.rounded())) 秒交接" : "未满足对拍条件 · 曲终顺序播放"
   }
 
@@ -536,8 +565,7 @@ struct DJSide {
       }
     }
     releasePlatters()
-    paused.toggle()
-    send(.pause(paused))
+    if send(.pause(!paused)) { paused.toggle() }
   }
   func interrupt() {
     guard active else {
@@ -556,9 +584,8 @@ struct DJSide {
     note = "输出已中断 · 请确认设备后继续"
   }
   func toggle(_ s: Int) {
-    guard !automatic, !paused else { return }
-    send(.play(!(meters?[s].playing ?? false)), s)
-    advance(0)
+    guard !automatic, !paused, sides[s] != nil, retirement?.side != s else { return }
+    if send(.play(!(mixer?.snapshot[s].playing ?? false)), s) { advance(0) }
   }
   func seek(_ t: Double, _ s: Int) {
     guard let side = sides[s] else { return }
@@ -574,8 +601,7 @@ struct DJSide {
       return
     }
     sides[s]?.loopBeats = 0
-    send(.scratch(touching, target), s)
-    if !touching { advance(1) }
+    if send(.scratch(touching, target), s) && !touching { advance(1) }
   }
   private func releasePlatters() {
     for (side, time) in touches { send(.scratch(false, time), side) }
@@ -591,8 +617,8 @@ struct DJSide {
   }
   func setCross(_ value: Float) {
     guard !automatic else { return }
+    guard cross != value, send(.cross(value)) else { return }
     cross = value
-    send(.cross(value))
     advance(3)
   }
   func grid(_ s: Int) -> DJGrid? { sides[s]?.grid(at: meters?[s].time ?? 0) }
@@ -605,14 +631,14 @@ struct DJSide {
     }
     mode(false)
     sides[s]?.loopBeats = 0
-    send(.align(ref, incoming, match), s)
+    guard send(.align(ref, incoming, match), s) else { return }
     note = match.multiple == 1 ? "已同步小节相位" : "已按倍半速同步节拍"
   }
   func loop(_ beats: Int, side s: Int) {
     guard let side = sides[s], let pos = meters?[s].time else { return }
+    guard [4, 8, 16].contains(beats) else { return }
     if side.loopBeats == beats {
-      send(.loop(0, 0), s)
-      sides[s]?.loopBeats = 0
+      if send(.loop(0, 0), s) { sides[s]?.loopBeats = 0 }
       return
     }
     guard let grid = grid(s), grid.confidence >= 0.72 else {
@@ -626,13 +652,17 @@ struct DJSide {
       return
     }
     mode(false)
-    send(.loop(start, end), s)
-    sides[s]?.loopBeats = beats
+    if send(.loop(start, end), s) { sides[s]?.loopBeats = beats }
   }
   func cue(_ s: Int, pad: Int? = nil, replace: Bool = false) {
     guard var record = sides[s]?.record, let position = meters?[s].time else { return }
     let existing: Double?
-    if let pad { existing = record.pads[pad] } else { existing = record.cue }
+    if let pad {
+      guard (0..<8).contains(pad) else { return }
+      existing = record.pads[pad]
+    } else {
+      existing = record.cue
+    }
     if !replace, let existing {
       seek(existing, s)
       if pad != nil { advance(2) }

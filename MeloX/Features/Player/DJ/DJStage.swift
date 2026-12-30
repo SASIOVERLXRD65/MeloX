@@ -24,13 +24,20 @@ struct DJStage: View {
             dismiss()
           }
         } else {
+          RadialGradient(
+            colors: [Color(red: 0.11, green: 0.19, blue: 0.24).opacity(0.8), .clear],
+            center: .center, startRadius: 30, endRadius: 320
+          ).ignoresSafeArea().allowsHitTesting(false)
           VStack(spacing: 22) {
             Image(systemName: s.failure == nil ? "opticaldisc" : "exclamationmark.circle")
               .font(.system(size: 44, weight: .thin))
               .symbolEffect(.pulse, isActive: !reduce && s.failure == nil)
               .frame(width: 98, height: 98)
               .glassEffect(.regular, in: .circle)
+              .accessibilityHidden(true)
             Text(s.failure ?? s.status).id(s.failure ?? s.status)
+              .font(.subheadline.weight(.medium))
+              .foregroundStyle(.white.opacity(0.9))
               .accessibilityIdentifier(s.failure == nil ? "dj-stage" : "dj-failure")
               .multilineTextAlignment(.center)
               .transition(.opacity)
@@ -42,7 +49,8 @@ struct DJStage: View {
             .accessibilityIdentifier("dj-cancel")
           }
           .padding()
-          .animation(reduce ? nil : .easeInOut(duration: 0.25), value: s.status)
+          .frame(maxWidth: 410)
+          .animation(reduce ? nil : .easeInOut(duration: 0.25), value: s.failure ?? s.status)
         }
       }
     }
@@ -128,29 +136,39 @@ private struct DJConsole: View {
           }.padding(10).background(.thinMaterial, in: .rect(cornerRadius: 14))
         }
         if !short { timeline }
-        ScrollView {
-          VStack(spacing: 10) {
-            if short { timeline }
-            if wide {
-              let middle = min(308, max(214, w * 0.275))
-              let deckWidth = (w - middle - 52) / 2
-              let size = min(deckWidth - 50, max(172, proxy.size.height - 490))
-              HStack(alignment: .top, spacing: 12) {
-                deck(0, size: size).frame(maxWidth: .infinity)
-                DJMixerPanel(s: s).frame(width: middle)
-                deck(1, size: size).frame(maxWidth: .infinity)
+        ScrollViewReader { scroller in
+          ScrollView {
+            VStack(spacing: 10) {
+              if short { timeline }
+              if wide {
+                let middle = min(308, max(214, w * 0.275))
+                let deckWidth = (w - middle - 52) / 2
+                let size = min(deckWidth - 50, max(172, proxy.size.height - 490))
+                HStack(alignment: .top, spacing: 12) {
+                  deck(0, size: size).frame(maxWidth: .infinity)
+                  DJMixerPanel(s: s).frame(width: middle)
+                  deck(1, size: size).frame(maxWidth: .infinity)
+                }
+              } else {
+                Picker("选择轨道", selection: $selected) {
+                  Text("A").tag(0)
+                  Text("B").tag(1)
+                }.pickerStyle(.segmented)
+                deck(selected, size: max(110, min(305, w - 80))).id(selected)
+                DJMixerPanel(s: s)
               }
-            } else {
-              Picker("选择轨道", selection: $selected) {
-                Text("A").tag(0)
-                Text("B").tag(1)
-              }.pickerStyle(.segmented)
-              deck(selected, size: max(110, min(305, w - 80))).id(selected)
-              DJMixerPanel(s: s)
             }
-          }
-          .padding(.vertical, 6)
-        }.scrollIndicators(.hidden)
+            .padding(.vertical, 6)
+          }.scrollIndicators(.hidden)
+            .onChange(of: s.tutorial) { _, step in
+              guard let step else { return }
+              let target = DJGuideTarget.anchor(
+                step, step == 3 ? 0 : (wide ? s.dominant : selected))
+              withAnimation(reduce ? nil : .easeInOut(duration: 0.25)) {
+                scroller.scrollTo(target, anchor: .center)
+              }
+            }
+        }
         queue
       }
       .padding(.horizontal, 12)
@@ -173,11 +191,17 @@ private struct DJConsole: View {
       Spacer()
       Button {
         s.mode(false)
-        s.tutorial = s.tutorial == nil ? 0 : nil
+        if s.tutorial == nil {
+          queueOpen = false
+          selected = s.dominant
+          s.tutorial = 0
+        } else {
+          s.tutorial = nil
+        }
       } label: {
         Image(systemName: "book").frame(width: 32, height: 42)
       }
-      .accessibilityLabel("操作教程")
+      .accessibilityLabel("操作教程").accessibilityIdentifier("dj-tutorial")
       Button {
         s.pause()
       } label: {
@@ -224,7 +248,11 @@ private struct DJConsole: View {
         Text(s.loadingSide == nil ? s.note : s.status)
           .foregroundStyle(.secondary).lineLimit(1)
         Spacer()
-        if s.loadingSide != nil { Button("取消装载") { s.cancelLoad() } }
+        if s.loadingSide != nil {
+          Button("取消装载") { s.cancelLoad() }
+        } else if s.canLoadNext {
+          Button("继续选曲") { s.loadNext() }.accessibilityIdentifier("dj-load-next")
+        }
         let clock =
           DJStyle.clock(s.meters?[s.dominant].time ?? 0) + " / "
           + DJStyle.clock(s.sides[s.dominant]?.duration ?? 0)
@@ -254,8 +282,30 @@ private struct DJConsole: View {
           ForEach(DJSession.Source.allCases, id: \.self) { type in Text(type.rawValue).tag(type) }
         }.pickerStyle(.segmented).frame(maxWidth: 215)
       }
-      if !s.queueNote.isEmpty && (queueOpen || s.queue.isEmpty) {
-        Text(s.queueNote).font(.caption).foregroundStyle(.secondary)
+      if queueOpen || (s.queue.isEmpty && !s.queueNote.isEmpty) {
+        HStack(spacing: 8) {
+          if let index = s.standby, let track = s.sides[index] {
+            Text(
+              (s.meters?.blending == true ? "交接中 " : "待接入 ") + DJStyle.name(index) + " · "
+                + track.song.name
+            )
+            .foregroundStyle(DJStyle.ink(index))
+            .accessibilityIdentifier("dj-standby")
+          }
+          if !s.queueNote.isEmpty {
+            Text(s.queueNote).foregroundStyle(.secondary)
+          } else if s.localQueueOnly {
+            Text("按当前队列匹配").foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 0)
+          if s.source == .favorites {
+            Button {
+              s.select(.favorites)
+            } label: {
+              Image(systemName: "arrow.clockwise").frame(width: 36, height: 30)
+            }.accessibilityLabel("刷新我的喜欢")
+          }
+        }.font(.caption).lineLimit(1)
       }
       if queueOpen {
         ScrollView(.horizontal) {

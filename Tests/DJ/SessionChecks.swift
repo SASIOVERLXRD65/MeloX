@@ -171,8 +171,13 @@ actor DJLoader {
     s.correct(0, bpm: 122, anchor: 0.1)
     s.seek(2, 0)
     DJOutput.advance(s)
-    s.loop(4, side: 0)
-    precondition(s.sides[0]!.loopBeats == 4)
+    for beats in [16, 8, 4] {
+      s.loop(beats, side: 0)
+      DJOutput.advance(s)
+      precondition(s.sides[0]!.loopBeats == beats)
+      let rendered = s.meters!.a.loopEnd - s.meters!.a.loopStart
+      precondition(abs(rendered - Double(beats) * 60 / 122) < 1e-6)
+    }
     s.cue(0, pad: 5)
     DJOutput.advance(s)
     precondition(abs(s.meters!.a.time - s.sides[0]!.record.pads[5]! - 0.01) < 0.001)
@@ -199,10 +204,10 @@ actor DJLoader {
     x.prepare()
     try await waitFor { x.active }
     DJOutput.advance(x)
-    precondition(x.meters!.armed && x.sides[1]?.song.id == 2)
+    precondition(x.meters!.armed && x.standby == 1 && x.sides[1]?.song.id == 2)
     x.select(.favorites)
     DJOutput.advance(x)
-    precondition(!x.meters!.armed && x.sides[1] == nil && x.meters!.a.playing)
+    precondition(!x.meters!.armed && x.standby == nil && x.sides[1] == nil && x.meters!.a.playing)
     precondition(x.queue.isEmpty && x.source == .favorites)
     likes.delay = false
     try await waitFor { x.loadingSide == nil && x.sides[1]?.song.id == 401 }
@@ -251,6 +256,44 @@ actor DJLoader {
     precondition(!player.isPlaying && player.toggles == 2)
     print(
       "PASS: delayed, empty and cancelled favorites, standby switch, live blend and manual-to-auto")
+    likes.list = [501, 502].map { Song(id: $0) }
+    let manual = session(likes)
+    manual.prepare()
+    try await waitFor { manual.active }
+    DJOutput.advance(manual)
+    manual.select(.favorites)
+    try await waitFor { manual.queue.first?.id == 501 }
+    DJOutput.advance(manual)
+    precondition(manual.loadingSide == 1)
+    manual.cancelLoad()
+    precondition(manual.canLoadNext && manual.sides[1] == nil)
+    manual.loadNext()
+    try await waitFor { manual.sides[1]?.song.id == 501 }
+    DJOutput.advance(manual)
+    precondition(manual.standby == 1 && !manual.canLoadNext && manual.meters!.armed)
+    manual.mode(false)
+    manual.tutorial = 0
+    manual.toggle(0)
+    DJOutput.advance(manual)
+    precondition(manual.tutorial == 1 && !manual.meters!.a.playing)
+    manual.scratch(true, target: 0.5, side: 0)
+    DJOutput.advance(manual)
+    precondition(manual.tutorial == 1 && manual.meters!.a.scratching)
+    manual.scratch(false, target: 0.5, side: 0)
+    DJOutput.advance(manual)
+    precondition(manual.tutorial == 2 && !manual.meters!.a.scratching)
+    manual.cue(0, pad: 8)
+    precondition(manual.tutorial == 2)
+    manual.cue(0, pad: 7)
+    precondition(manual.tutorial == 3 && manual.sides[0]!.record.pads[7] == 0.5)
+    manual.setCross(manual.cross)
+    precondition(manual.tutorial == 3)
+    manual.toggle(1)
+    manual.setCross(1)
+    DJOutput.advance(manual, 0.1)
+    precondition(manual.tutorial == nil && manual.dominant == 1 && manual.meters!.cross == 1)
+    manual.stop()
+    print("PASS: stop/retry loading, 4/8/16 rendered loops, tutorial and dominant clock")
     player.isPlaying = true
     let interruption = session()
     interruption.prepare()

@@ -84,6 +84,10 @@ struct DJWave: View {
   }
 }
 
+enum DJGuideTarget: Hashable {
+  case anchor(Int, Int)
+}
+
 struct DJDeckPanel: View {
   let s: DJSession
   let index: Int
@@ -98,7 +102,7 @@ struct DJDeckPanel: View {
     VStack(spacing: 9) {
       HStack(spacing: 4) {
         DJPlatter(s: s, index: index, size: diameter)
-          .guide(s.tutorial == 1)
+          .guide(s.tutorial == 1).id(DJGuideTarget.anchor(1, index))
         if !s.automatic && side != nil {
           let rate = position?.rate ?? 1
           VStack {
@@ -138,10 +142,12 @@ struct DJDeckPanel: View {
             } label: {
               Image(systemName: playing ? "pause.fill" : "play.fill")
                 .frame(maxWidth: .infinity, minHeight: 42)
-            }.padSurface(tint, active: true).guide(s.tutorial == 0)
-              .disabled(s.paused)
-              .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
-              .accessibilityIdentifier("dj-play-\(index)")
+            }.padSurface(tint, active: true).guide(s.tutorial == 0).id(
+              DJGuideTarget.anchor(0, index)
+            )
+            .disabled(s.paused)
+            .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
+            .accessibilityIdentifier("dj-play-\(index)")
             Button(side.record.cue == nil ? "＋CUE" : "CUE") { s.cue(index) }
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(
                 tint, active: side.record.cue != nil
@@ -192,7 +198,7 @@ struct DJDeckPanel: View {
               }
               .accessibilityIdentifier("dj-pad-\(index)-\(slot)")
             }
-          }.guide(s.tutorial == 2)
+          }.guide(s.tutorial == 2).id(DJGuideTarget.anchor(2, index))
         }
       } else {
         Text("从队列选择歌曲装入").foregroundStyle(.secondary)
@@ -333,7 +339,7 @@ struct DJMixerPanel: View {
           .disabled(s.automatic).accessibilityLabel("交叉推子")
           .accessibilityIdentifier("dj-cross")
         Text("B").foregroundStyle(DJStyle.ink(1))
-      }.guide(s.tutorial == 3)
+      }.guide(s.tutorial == 3).id(DJGuideTarget.anchor(3, 0))
     }
     .padding(10)
     .background(.white.opacity(0.03), in: .rect(cornerRadius: 16))
