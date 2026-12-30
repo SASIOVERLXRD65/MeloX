@@ -1414,6 +1414,7 @@
 "ui.player.automix_off" = "关闭自动混音";
 "ui.player.automix_on" = "开启自动混音";
 "ui.player.add_to_queue" = "添加到播放列表";
+"ui.player.remove_from_queue" = "从队列中移除";
 "ui.sleep_timer.title" = "定时关闭";
 "ui.sleep_timer.active" = "定时关闭（已开启）";
 "ui.sleep_timer.reset" = "重新设置";

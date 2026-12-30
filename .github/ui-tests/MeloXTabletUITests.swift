@@ -441,6 +441,21 @@ final class MeloXTabletUITests: XCTestCase {
         hit(toggle)
     }
 
+    func testSonoraRemoveUpcomingTrack() {
+        continueAfterFailure = false
+        let app = launchPlayer(page: "queue")
+        let removed = app.buttons["queue-track-900001-0"].firstMatch
+        let next = app.buttons["queue-track-900002-0"].firstMatch
+        XCTAssertTrue(removed.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        removed.press(forDuration: 0.8)
+        hit(app.descendants(matching: .any)["queue-remove-item"].firstMatch)
+        XCTAssertTrue(removed.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["晨光"].firstMatch.exists)
+        hit(next)
+        XCTAssertTrue(app.staticTexts["暮色"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(next.waitForNonExistence(timeout: 5))
+    }
+
     func testQuickEffectsRotation() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

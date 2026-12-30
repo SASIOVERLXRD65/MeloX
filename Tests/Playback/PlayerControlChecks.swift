@@ -51,6 +51,21 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
     var hasRecordedCurrentStart = false
     enum Command { case play, pause }
     var onListenTogetherTransport: ((Command, Int?) -> Void)?
+    struct NowPlaying {
+        var index: Int?
+        var count: Int?
+        mutating func updateQueue(index: Int, count: Int) {
+            self.index = index
+            self.count = count
+        }
+    }
+    var nowPlayingSession = NowPlaying()
+    var onListenTogetherQueueEdit: (() -> Void)?
+    var cancellations = 0
+    var preparations = 0
+    var saves = 0
+    func cancelAutoMixPreparation() { cancellations += 1 }
+    func prepareAutoMixIfNeeded() { preparations += 1 }
     var loaded: (autoplay: Bool, position: Double)?
     var engine: Store { self }
     var currentPlaybackTime: Double? = 24
@@ -64,7 +79,7 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
     }
     func play() { isPlaying = !isLoading }
     func pause() { isPlaying = false }
-    func persistSnapshot() {}
+    func persistSnapshot() { saves += 1 }
     func updateNowPlayingState() {}
     func recordCurrentPlayback() {}
     func stopAtQueueEnd() { fatalError("Stopped while waiting for another song") }
@@ -154,5 +169,38 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
         await end.next()
         precondition(end.currentSong?.id == 1)
         print("PASS: coalesced next, deduplicated recommendations and repeat-all wraparound")
+
+        let queueEdit = Store()
+        queueEdit.isAutoplayEnabled = false
+        var publishes = 0
+        queueEdit.onListenTogetherQueueEdit = { publishes += 1 }
+        queueEdit.playbackQueue.replace(with: [1, 2, 3, 2, 4].map { Song(id: $0) },
+                                        startingAt: 2, shuffleOrder: [0, 1, 2, 4, 3])
+        queueEdit.removeUpcomingQueueItem(at: 2, songID: 3)
+        queueEdit.removeUpcomingQueueItem(at: 4, songID: 2)
+        queueEdit.removeUpcomingQueueItem(at: 1, songID: 2)
+        precondition(publishes == 0 && queueEdit.cancellations == 0 && queueEdit.saves == 0)
+        queueEdit.removeUpcomingQueueItem(at: 3, songID: 2)
+        precondition(queueEdit.queue.map(\.id) == [1, 2, 3, 4])
+        queueEdit.repeatMode = .all
+        queueEdit.removeUpcomingQueueItem(at: 0, songID: 1)
+        precondition(queueEdit.currentSong?.id == 3 && queueEdit.currentIndex == 1)
+        precondition(queueEdit.playbackQueue.persistedShuffleOrder == [0, 1, 2])
+        precondition(queueEdit.upcomingQueueIndices == [2, 0])
+        precondition(queueEdit.nowPlayingSession.index == 1 && queueEdit.nowPlayingSession.count == 3)
+        precondition(queueEdit.loadGeneration == 0 && queueEdit.isPlaying)
+        queueEdit.addToPlaybackQueue(Song(id: 5))
+        precondition(queueEdit.nowPlayingSession.count == 4 && publishes == 3)
+        precondition(queueEdit.cancellations == 3 && queueEdit.preparations == 3 && queueEdit.saves == 3)
+        await queueEdit.next()
+        precondition(queueEdit.currentSong?.id == 4)
+        print("PASS: queue menu action removes the selected occurrence, preserves the current track and follows shuffle order")
+
+        let linear = Store()
+        linear.playbackQueue.replace(with: [1, 2, 3].map { Song(id: $0) }, startingAt: 0)
+        linear.removeUpcomingQueueItem(at: 1, songID: 2)
+        await linear.next()
+        precondition(linear.currentSong?.id == 3 && !linear.playbackQueue.isShuffled)
+        print("PASS: next skips a removed entry in a normal queue")
     }
 }

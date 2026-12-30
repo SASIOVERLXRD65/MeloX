@@ -847,9 +847,7 @@ final class PlayerStore {
     func addToPlaybackQueue(_ song: Song) {
         cancelAutoMixPreparation()
         playbackQueue.append(song)
-        onListenTogetherQueueEdit?()
-        persistSnapshot()
-        prepareAutoMixIfNeeded()
+        publishQueueEdit()
     }
 
     func playNext(_ song: Song) async {
@@ -860,6 +858,18 @@ final class PlayerStore {
 
         cancelAutoMixPreparation()
         playbackQueue.insertNext(song)
+        publishQueueEdit()
+    }
+
+    func removeUpcomingQueueItem(at index: Int, songID: Int) {
+        guard upcomingQueueIndices.contains(index), queue[index].id == songID else { return }
+        cancelAutoMixPreparation()
+        guard playbackQueue.remove(at: index) else { return }
+        publishQueueEdit()
+    }
+
+    private func publishQueueEdit() {
+        nowPlayingSession.updateQueue(index: currentIndex, count: queue.count)
         onListenTogetherQueueEdit?()
         persistSnapshot()
         prepareAutoMixIfNeeded()

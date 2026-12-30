@@ -48,6 +48,7 @@ for family in iPhone iPad; do
     xcodebuild test-without-building "${options[@]}" -destination "platform=iOS Simulator,id=$id" \
       -only-testing:MeloXTabletUITests/MeloXTabletUITests/testSonoraAlbumFromNowPlaying \
       -only-testing:MeloXTabletUITests/MeloXTabletUITests/testSonoraHomePlaylistAndPlayback \
+      -only-testing:MeloXTabletUITests/MeloXTabletUITests/testSonoraRemoveUpcomingTrack \
       -only-testing:MeloXTabletUITests/MeloXTabletUITests/testQuickEffectsRotation \
       -resultBundlePath "$result" 2>&1 | tee "$out/test.log" || failed=1
     if [[ ! -d "$result" ]]; then failed=1; continue; fi

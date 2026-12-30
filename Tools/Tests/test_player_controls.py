@@ -22,6 +22,7 @@ class PlayerControlsTests(unittest.TestCase):
             "private func setLocalPlaybackIntent(", "func selectPlaybackQuality(",
             "func next(", "private func moveToNext(", "func playFromQueue(",
             "private func appendAutoplayRecommendationsIfNeeded(",
+            "func addToPlaybackQueue(", "func removeUpcomingQueueItem(", "private func publishQueueEdit(",
         )
         fixture = (ROOT / "Tests/Playback/PlayerControlChecks.swift").read_text()
         with tempfile.TemporaryDirectory() as tmp:

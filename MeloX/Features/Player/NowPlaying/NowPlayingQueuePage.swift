@@ -400,6 +400,16 @@ private struct NowPlayingQueueRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive, action: remove) {
+                Label("ui.player.remove_from_queue", systemImage: "minus.circle")
+            }
+            .accessibilityIdentifier("queue-remove-item")
+        }
+        .accessibilityAction(named: Text("ui.player.remove_from_queue")) {
+            remove()
+        }
+        .accessibilityIdentifier("queue-track-\(entry.song.id)-\(entry.id.occurrence)")
         .listRowInsets(
             .init(
                 top: 4,
@@ -410,6 +420,12 @@ private struct NowPlayingQueueRow: View {
         )
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
+    }
+
+    private func remove() {
+        withAnimation(.smooth(duration: 0.28)) {
+            player.removeUpcomingQueueItem(at: entry.queueIndex, songID: entry.song.id)
+        }
     }
 
     private func play() {

@@ -1414,6 +1414,7 @@
 "ui.player.automix_off" = "Turn Off AutoMix";
 "ui.player.automix_on" = "Turn On AutoMix";
 "ui.player.add_to_queue" = "Add to Playback Queue";
+"ui.player.remove_from_queue" = "Remove from Queue";
 "ui.sleep_timer.title" = "Sleep Timer";
 "ui.sleep_timer.active" = "Sleep Timer (On)";
 "ui.sleep_timer.reset" = "Reset";

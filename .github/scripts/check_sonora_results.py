@@ -3,7 +3,12 @@ import json
 from pathlib import Path
 import sys
 
-METHODS = ("testSonoraAlbumFromNowPlaying", "testSonoraHomePlaylistAndPlayback", "testQuickEffectsRotation")
+METHODS = (
+    "testSonoraAlbumFromNowPlaying",
+    "testSonoraHomePlaylistAndPlayback",
+    "testSonoraRemoveUpcomingTrack",
+    "testQuickEffectsRotation",
+)
 CAPTURES = ("album-portrait", "album-landscape", "playlist-portrait", "playlist-landscape",
             "home-portrait", "player-next", "equalizer", "effects")
 

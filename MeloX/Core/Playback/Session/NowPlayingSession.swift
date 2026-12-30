@@ -129,6 +129,13 @@ final class NowPlayingSession {
         }
     }
 
+    func updateQueue(index: Int, count: Int) {
+        guard representedSongID != nil else { return }
+        nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackQueueIndex] = index
+        nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackQueueCount] = count
+        nowPlayingCenter.nowPlayingInfo = nowPlayingInfo
+    }
+
     func updateCurrentLyric(
         _ lyric: String?,
         for song: Song,

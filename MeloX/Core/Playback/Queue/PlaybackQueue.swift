@@ -196,6 +196,25 @@ struct PlaybackQueue {
         )
     }
 
+    mutating func remove(at index: Int) -> Bool {
+        guard songs.indices.contains(index), index != currentIndex else {
+            return false
+        }
+
+        songs.remove(at: index)
+        if index < currentIndex {
+            currentIndex -= 1
+        }
+
+        guard isShuffled else { return true }
+        shuffledOrder.removeAll { $0 == index }
+        shuffledOrder = shuffledOrder.map { songIndex in
+            songIndex > index ? songIndex - 1 : songIndex
+        }
+        alignShufflePosition()
+        return true
+    }
+
     mutating func moveUpcomingSongs(
         fromOffsets source: IndexSet,
         toOffset destination: Int,
