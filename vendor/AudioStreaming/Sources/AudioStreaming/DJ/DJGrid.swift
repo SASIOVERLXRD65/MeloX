@@ -1,7 +1,7 @@
 import Foundation
 
 public struct DJGrid: Codable, Equatable, Sendable {
-  public enum Evidence: String, Codable, Sendable { case beatNet, transient, manual }
+  public enum Evidence: String, Codable, Sendable { case beatNet, transient, periodicity, manual }
   public let bpm: Double
   public let anchor: Double
   public let confidence: Double
@@ -40,9 +40,151 @@ public struct DJGrid: Codable, Equatable, Sendable {
     }
   }
 
+  // Inputs are *observations*, never the decoder's extrapolated 4/4 ticks.
+  // Use actual local maxima in the 50 Hz activations, including missed beats.
+  public static func observations(
+    bpm: Double, confidence: Double, beat: [Float], down: [Float], offset: Double, duration: Double
+  ) -> Model {
+    func maxima(_ signal: [Float], floor: Float, separation: Int) -> [Double] {
+      let a = signal.prefix(max(0, Int(ceil(duration * 50)))).map {
+        $0.isFinite ? max(0, $0) : 0
+      }
+      guard a.count >= 3 else { return [] }
+      let mean = a.reduce(0, +) / Float(a.count)
+      let threshold = max(floor, mean * 1.6, (a.max() ?? 0) * 0.16)
+      var indices = [Int]()
+      for i in 1..<(a.count - 1) where a[i] >= threshold && a[i] > a[i - 1] && a[i] >= a[i + 1] {
+        if let j = indices.last, i - j < separation {
+          if a[i] > a[j] { indices[indices.count - 1] = i }
+        } else {
+          indices.append(i)
+        }
+      }
+      return indices.map { offset + Double($0) / 50 }
+    }
+    return Model(
+      bpm: bpm, confidence: confidence,
+      beats: maxima(beat, floor: 0.09, separation: 10),
+      downbeats: maxima(down, floor: 0.15, separation: 20))
+  }
+
+  public static func measure(
+    _ envelope: [Float], tail: Bool, model: Model?,
+    samples: [Float] = []
+  ) -> DJGrid? {
+    let start = tail ? max(0, envelope.count - 6400) : 0
+    let window = envelope.dropFirst(start).prefix(6400)
+    guard window.count >= 600, window.contains(where: { $0.isFinite && $0 > 0.005 }) else {
+      return nil
+    }
+    let direct = fit(envelope, tail: tail, model: model)
+    if direct?.reliable == true { return direct }
+    let offset = Double(start) / 200
+    // A mastered track can have an almost flat peak envelope. Fit model events
+    // independently. Unit impulses deliberately carry no accent information.
+    if let m = model, (0.21...1).contains(m.confidence), (45...220).contains(m.bpm) {
+      var events = [Float](repeating: 0, count: window.count)
+      let local = Model(
+        bpm: m.bpm, confidence: m.confidence,
+        beats: m.beats.map { $0 - offset }, downbeats: m.downbeats.map { $0 - offset })
+      for t in local.beats where (0..<32).contains(t) {
+        let i = Int((t * 200).rounded())
+        if events.indices.contains(i) { events[i] = 1 }
+      }
+      if let g = fit(events, tail: false, model: local) {
+        let ratio = g.bpm / m.bpm
+        let consistent = abs(ratio - 1) < 0.05
+        let metrical = consistent || abs(ratio - 2) < 0.08 || abs(ratio - 0.5) < 0.025
+        if metrical {
+          let confidence = min(g.confidence, 0.45 + 0.75 * m.confidence)
+          let agrees = direct.map { abs($0.bpm / g.bpm - 1) < 0.04 || $0.confidence < 0.72 } ?? true
+          if let observed = DJGrid(
+            bpm: g.bpm, anchor: offset + g.anchor,
+            confidence: confidence, downbeat: consistent && agrees && g.hasDownbeat,
+            evidence: .beatNet), observed.reliable || confidence > (direct?.confidence ?? 0)
+          {
+            return observed
+          }
+        }
+      }
+    }
+    if let direct { return direct }
+    return periodicity(samples, offset: offset)
+  }
+
+  // Independent tempo-only fallback for compressed / syncopated material.
+  // Log-energy changes in two bands ignore sustained levels. Measure repeat
+  // strength, never promote a correlation lag to a bar or a sync trigger.
+  private static func periodicity(_ samples: [Float], offset: Double) -> DJGrid? {
+    let n = min(samples.count * 100 / 22050, 3200)
+    guard n >= 600 else { return nil }
+    var flux = [Double](repeating: 0, count: n)
+    var low = 0.0
+    var previousLow = 0.0
+    var previousHigh = 0.0
+    for i in 0..<n {
+      var bass = 0.0
+      var high = 0.0
+      for j in (i * 441 / 2)..<((i + 1) * 441 / 2) {
+        let sample = Double(samples[j])
+        guard sample.isFinite else { return nil }
+        low += 0.044 * (sample - low)
+        bass += low * low
+        high += (sample - low) * (sample - low)
+      }
+      let a = log1p(bass * 50)
+      let b = log1p(high * 50)
+      flux[i] = min(3, max(0, a - previousLow - 0.08) + 0.65 * max(0, b - previousHigh - 0.08))
+      previousLow = a
+      previousHigh = b
+    }
+    guard flux.filter({ $0 > 0.12 }).count >= 8 else { return nil }
+    let mean = flux.reduce(0, +) / Double(n)
+    var v = [Double](repeating: 0, count: n)
+    for i in 1..<(n - 1) {
+      v[i] = (flux[i - 1] + 2 * flux[i] + flux[i + 1]) / 4 - mean
+    }
+    var correlation = [Double](repeating: 0, count: 270)
+    for lag in 26..<270 {
+      var xy = 0.0
+      var xx = 0.0
+      var yy = 0.0
+      for i in lag..<n {
+        let x = v[i]
+        let y = v[i - lag]
+        xy += x * y
+        xx += x * x
+        yy += y * y
+      }
+      correlation[lag] = xy / max(1e-8, sqrt(xx * yy))
+    }
+    var best = 0
+    var score = 0.0
+    for lag in 27...133 where lag * 7 < n {
+      let c = correlation[lag]
+      guard c >= 0.16, c >= correlation[lag - 1], c > correlation[lag + 1] else { continue }
+      let twice = max(correlation[lag * 2 - 1], correlation[lag * 2], correlation[lag * 2 + 1])
+      let value = c + 0.34 * max(0, twice) - Double(lag) * 0.0005
+      if value > score {
+        best = lag
+        score = value
+      }
+    }
+    guard best > 0, score > 0.22, let peak = flux.indices.max(by: { flux[$0] < flux[$1] }) else {
+      return nil
+    }
+    let left = correlation[best - 1]
+    let right = correlation[best + 1]
+    let mid = correlation[best]
+    let refined = Double(best) + 0.5 * (right - left) / max(1e-8, 2 * mid - left - right)
+    return DJGrid(
+      bpm: 6000 / refined, anchor: offset + Double(peak) / 100,
+      confidence: min(0.70, mid), downbeat: false, evidence: .periodicity)
+  }
+
   // Energy peaks use exact 5 ms bins. Fit local head and tail separately so a
   // tempo change in the middle cannot turn a track-wide average into a cue.
-  public static func measure(_ envelope: [Float], tail: Bool, model: Model?) -> DJGrid? {
+  private static func fit(_ envelope: [Float], tail: Bool, model: Model?) -> DJGrid? {
     let start = tail ? max(0, envelope.count - 6400) : 0
     let end = min(start + 6400, envelope.count)
     guard end - start >= 600 else { return nil }

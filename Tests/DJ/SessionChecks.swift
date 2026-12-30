@@ -363,6 +363,14 @@ actor DJLoader {
     try await waitFor { s.queue.count > 250 }
     precondition(s.queue.contains { $0.id == 270 } && Set(s.queue.map(\.id)).count == s.queue.count)
     precondition(!s.queue.contains { $0.id == 1 || $0.id == 2 || $0.id == 9 })
+    try await waitFor { s.cached(4)?.tempo != nil && s.analyzingID == nil }
+    precondition(s.cached(5) == nil && s.cached(270) == nil)
+    var testSide = s.sides[0]!
+    testSide.record = DJRecord(id: 1, fingerprint: "intro", head: nil, tail: nil)
+    testSide.record.middle = DJGrid(bpm: 95, anchor: 46)
+    precondition(testSide.grid(at: 0) == nil && testSide.tempo(at: 0)?.bpm == 95)
+    precondition(testSide.record.start == nil && testSide.record.end == nil)
+    print("PASS: two candidate limit and center-only BPM without inventing intro phase")
     s.select(.smart)
     DJOutput.advance(s, 16.5)
     try await waitFor { s.sides[0]?.song.id == 3 }

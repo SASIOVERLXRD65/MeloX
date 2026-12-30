@@ -173,7 +173,7 @@ enum DJStyle {
   static func clock(_ t: Double) -> String { String(format: "%02d:%02d", Int(t) / 60, Int(t) % 60) }
   static func bpm(_ grid: DJGrid?, rate: Double = 1) -> String {
     guard let grid else { return "—" }
-    return String(format: "%.1f", grid.bpm * rate) + (grid.reliable ? "" : " ?")
+    return String(format: "%.1f", grid.bpm * rate)
   }
 }
 
@@ -316,10 +316,12 @@ private struct DJConsole: View {
               editing = DJEditor(id: i)
             } label: {
               VStack(alignment: .trailing) {
-                Text("BPM").foregroundStyle(.secondary)
-                Text(DJStyle.bpm(s.grid(i), rate: s.meters?[i].rate ?? 1))
+                Text(DJStyle.bpm(s.tempo(i), rate: s.meters?[i].rate ?? 1) + " BPM")
+                Text(s.confidence(i)).font(.caption2).foregroundStyle(.secondary)
               }.font(.caption.monospacedDigit())
             }.disabled(song == nil).accessibilityLabel("校正 \(DJStyle.name(i)) 轨节拍")
+              .accessibilityValue(DJStyle.bpm(s.tempo(i)) + " BPM · " + s.confidence(i))
+              .accessibilityIdentifier("dj-bpm-\(i)")
           }
           .id(song?.id)
           .transition(reduce ? .identity : .opacity.combined(with: .move(edge: .bottom)))
@@ -413,10 +415,19 @@ private struct DJConsole: View {
                     width: 50, height: 50)
                   VStack(alignment: .leading) {
                     Text(song.name).bold().lineLimit(1)
-                    if let record = s.cached(song.id) {
-                      Text(DJStyle.bpm(record.start) + " BPM · " + (record.key ?? "调性未知"))
+                    if s.analyzingID == song.id {
+                      Text("正在分析节拍")
+                    } else if s.previewFailures.contains(song.id) {
+                      Text("预分析失败 · 装载时重试")
+                    } else if let record = s.cached(song.id), record.analysisVersion == 2 {
+                      if let tempo = record.tempo {
+                        Text(DJStyle.bpm(tempo) + " BPM · " + (record.key ?? "调性未知"))
+                        Text(DJSession.reason(record.start)).foregroundStyle(.secondary)
+                      } else {
+                        Text(record.headIssue ?? "未检出稳定周期").foregroundStyle(.secondary)
+                      }
                     } else {
-                      Text("未分析").foregroundStyle(.secondary)
+                      Text("待分析").foregroundStyle(.secondary)
                     }
                   }.font(.caption)
                 }.frame(width: 172, alignment: .leading)
@@ -441,18 +452,36 @@ private struct DJCorrection: View {
     NavigationStack {
       Form {
         Section {
-          if let grid = s.grid(index) {
+          if let grid = s.tempo(index) {
             LabeledContent(
               "节拍依据",
               value: grid.evidence == .manual
-                ? "手动校正" : grid.evidence == .beatNet ? "BeatNet 与瞬态" : "瞬态")
+                ? "手动校正"
+                : grid.evidence == .beatNet
+                  ? "BeatNet 激活峰" : grid.evidence == .periodicity ? "分频能量周期" : "瞬态")
             if grid.evidence != .manual {
               LabeledContent(
                 "节拍拟合度", value: grid.confidence.formatted(.percent.precision(.fractionLength(0))))
-              LabeledContent("小节首拍", value: grid.hasDownbeat ? "已定位" : "待校正")
+              LabeledContent("当前位置", value: s.confidence(index))
             }
           } else {
             Text("当前片段无法可靠定位节拍。").foregroundStyle(.secondary)
+          }
+          if let record = s.sides[index]?.record {
+            LabeledContent("开头", value: DJSession.reason(record.head))
+            if let issue = record.headIssue {
+              Text(issue).font(.caption).foregroundStyle(.secondary)
+            }
+            if record.middle != nil || record.middleIssue != nil {
+              LabeledContent("中段参考 BPM", value: DJStyle.bpm(record.middle))
+              if let issue = record.middleIssue {
+                Text(issue).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            LabeledContent("结尾", value: DJSession.reason(record.tail))
+            if let issue = record.tailIssue {
+              Text(issue).font(.caption).foregroundStyle(.secondary)
+            }
           }
           TextField("BPM", text: $tempo).keyboardType(.decimalPad)
           HStack {
@@ -488,9 +517,9 @@ private struct DJCorrection: View {
         }
     }
     .onAppear {
-      if let g = s.grid(index) {
+      if let g = s.tempo(index) {
         tempo = String(format: "%.2f", g.bpm)
-        anchor = g.anchor
+        anchor = s.grid(index)?.anchor ?? s.meters?[index].time ?? 0
       } else {
         anchor = s.meters?[index].time ?? 0
       }

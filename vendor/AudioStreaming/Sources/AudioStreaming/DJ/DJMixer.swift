@@ -32,7 +32,10 @@
       return true
     }
     public func beatWindow(tail: Bool) -> [Float] {
-      let start = tail ? max(0, frames - 32 * 44100) : 0
+      beatWindow(startFrame: tail ? max(0, frames - 32 * 44100) : 0)
+    }
+    public func beatWindow(startFrame start: Int) -> [Float] {
+      guard start >= 0 && start < frames else { return [] }
       let count = min(32 * 22050, (frames - start + 1) / 2)
       guard let storage, count > 0 else { return [] }
       var samples = [Float](repeating: 0, count: count)

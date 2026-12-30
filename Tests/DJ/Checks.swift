@@ -14,6 +14,68 @@ import Foundation
     precondition(data.withUnsafeBufferPointer { clip.append($0) })
     return clip
   }
+  static func checkTempo() throws {
+    // Equal peak envelope, with a band-limited change every 800 ms (75/150).
+    // These are generated laboratory tones and pulses, no recordings.
+    let clip = clip(24) { n in
+      let t = Double(n) / 44100
+      let carrier = 0.65 * sin(2 * Double.pi * t * 2300)
+      let burst = t.truncatingRemainder(dividingBy: 0.8) < 0.08
+      let x = carrier + (burst ? 0.09 : 0) * sin(2 * Double.pi * t * 70)
+      return (x, x)
+    }
+    let samples = clip.beatWindow(tail: false)
+    let flat = [Float](repeating: 0.72, count: 4800)
+    precondition(DJGrid.measure(flat, tail: false, model: nil) == nil)
+    let estimate = DJGrid.measure(flat, tail: false, model: nil, samples: samples)
+    print("PCM tempo without transients", estimate as Any)
+    precondition(abs((estimate?.bpm ?? 0) - 75) < 0.25 && estimate?.reliable == false)
+    precondition(
+      DJGrid.measure(
+        flat, tail: false, model: nil, samples: [Float](repeating: 0, count: samples.count)) == nil)
+    var beat = [Float](repeating: 0, count: 1600)
+    var down = beat
+    for index in 0..<60 {
+      let i = 10 + index * 20
+      if index % 13 != 1 { beat[i] = 0.8 }
+      if index % 4 == 0 { down[i] = 0.7 }
+    }
+    let m = DJGrid.observations(
+      bpm: 150, confidence: 0.81, beat: beat, down: down, offset: 0, duration: 24)
+    let grid = DJGrid.measure(flat, tail: false, model: m)
+    precondition(grid?.reliable == true && abs((grid?.bpm ?? 0) - 150) < 0.01)
+    let noAccent = DJGrid.observations(
+      bpm: 150, confidence: 0.81, beat: beat, down: [], offset: 0, duration: 24)
+    let unconfirmed = DJGrid.measure(flat, tail: false, model: noAccent)
+    precondition(unconfirmed?.hasDownbeat == false && unconfirmed?.reliable == false)
+    let padded = DJGrid.observations(
+      bpm: 150, confidence: 0.81, beat: beat, down: down, offset: 0, duration: 1)
+    precondition(DJGrid.measure(flat, tail: false, model: padded) == nil)
+    let low = DJGrid.observations(
+      bpm: 150, confidence: 0.01, beat: beat, down: down, offset: 0, duration: 24)
+    precondition(DJGrid.measure(flat, tail: false, model: low) == nil)
+    let half = DJGrid(bpm: 75, anchor: 0.2)!
+    precondition(DJMatch(reference: half, rate: 1, incoming: grid!)?.multiple == 2)
+    precondition(DJMatch(reference: half, rate: 1, incoming: unconfirmed!) == nil)
+    var old = DJRecord(id: 7, fingerprint: "pcm", head: nil, tail: nil)
+    old.analysisVersion = nil
+    old.manual = half
+    old.pads[7] = 4
+    old.cue = 1.2
+    let v1 = try JSONDecoder().decode(DJRecord.self, from: JSONEncoder().encode(old))
+    precondition(!v1.reusable)
+    var replacement = DJRecord(id: 7, fingerprint: "pcm", head: grid, tail: nil)
+    replacement.retainEdits(from: v1)
+    precondition(
+      replacement.reusable && replacement.start == half && replacement.cue == 1.2
+        && replacement.pads[7] == 4)
+    var changed = DJRecord(id: 7, fingerprint: "different", head: nil, tail: nil)
+    changed.retainEdits(from: v1)
+    precondition(!changed.reusable && changed.manual == nil && changed.pads.isEmpty)
+    print(
+      "PASS: compressed 75 BPM, observed 150 BPM peaks, missing accents, padded frames, cache migration"
+    )
+  }
   static func pulses(_ bpm: Double, _ offset: Double, _ downbeat: Bool = true) -> DJBuffer {
     clip(22) { n in
       let rel = (Double(n) / 44100 - offset) * bpm / 60
@@ -86,8 +148,8 @@ import Foundation
         try verifyWaveContainer(data, folder: folder)
       }
       let envelope = buffer.waveform()
-      let head = DJGrid.measure(envelope, tail: false, model: nil)
-      let tail = DJGrid.measure(envelope, tail: true, model: nil)
+      let head = DJGrid.measure(envelope, tail: false, model: nil, samples: first)
+      let tail = DJGrid.measure(envelope, tail: true, model: nil, samples: last)
       heads.append(head)
       tails.append(tail)
       if index == 3 {
@@ -252,6 +314,7 @@ import Foundation
     checkStrip(13500) { $0.filter = -1 }
     checkStrip(900) { $0.gain = -12 }
     print("PASS: three-band cuts, high/low pass filters, gain and neutral restoration")
+    try! checkTempo()
     let a = pulses(120, 0.215)
     let b = pulses(125, 0.45)
     let c = pulses(118, 0.13)

@@ -104,7 +104,9 @@ actor DJLoader {
     // Only a resolved local file qualifies for reuse. Do not retain a remote download.
     await progress("正在检查本地缓存")
     let identity = staging == nil ? DJFileStamp(url: url, id: song.id) : nil
-    if let identity, let cached, let hit = await DJLocalCache.shared.get(identity, record: cached) {
+    if let identity, let cached, cached.reusable,
+      let hit = await DJLocalCache.shared.get(identity, record: cached)
+    {
       await progress("已载入本地缓存")
       return hit
     }
@@ -169,16 +171,25 @@ actor DJLoader {
         identity, buffer: frozen, waveform: wave, fingerprint: signature)
     }
     try Task.checkCancellation()
-    if let cached, cached.fingerprint == signature {
+    if let cached, cached.reusable, cached.fingerprint == signature {
       return DJPrepared(buffer: buffer, waveform: wave, record: cached)
     }
     if analyzer == nil { analyzer = AutoMixAudioAnalyzer() }
     await progress("正在分析开头节拍")
-    let start = try await measure(buffer, wave: wave, tail: false)
+    let start = try await measure(buffer.beatWindow(tail: false), wave: wave, offset: 0)
     var end = start
     if duration > 32 {
       await progress("正在分析结尾节拍")
-      end = try await measure(buffer, wave: wave, tail: true)
+      end = try await measure(
+        buffer.beatWindow(tail: true), wave: Array(wave.suffix(6400)), offset: duration - 32)
+    }
+    var middle: (grid: DJGrid?, issue: String?) = (nil, nil)
+    if duration > 64, start.grid == nil || end.grid == nil {
+      await progress("正在复核中段速度")
+      let bin = (wave.count - 6400) / 2
+      middle = try await measure(
+        buffer.beatWindow(startFrame: bin * 441 / 2),
+        wave: Array(wave[bin..<(bin + 6400)]), offset: Double(bin) / 200)
     }
     await progress("正在整理节拍与音轨信息")
     var key: String?
@@ -195,30 +206,54 @@ actor DJLoader {
       }
     }
     try Task.checkCancellation()
-    let record = DJRecord(
-      id: song.id, fingerprint: signature, head: start, tail: end, key: key, genre: genre)
+    var record = DJRecord(
+      id: song.id, fingerprint: signature, head: start.grid, tail: end.grid, key: key, genre: genre)
+    record.middle = middle.grid
+    record.headIssue = start.issue
+    record.tailIssue = end.issue
+    record.middleIssue = middle.issue
+    record.retainEdits(from: cached)
     return DJPrepared(buffer: buffer, waveform: wave, record: record)
   }
 
-  private func measure(_ buffer: DJBuffer, wave: [Float], tail: Bool) async throws -> DJGrid? {
-    var model: DJGrid.Model?
-    let samples = buffer.beatWindow(tail: tail)
-    let offset = tail ? max(0, buffer.duration - 32) : 0
+  private func measure(_ samples: [Float], wave: [Float], offset: Double) async throws
+    -> (grid: DJGrid?, issue: String?)
+  {
     try Task.checkCancellation()
-    if let analyzer, !samples.isEmpty,
-      let a = try? await DJWork.limit(
-        .seconds(10),
-        {
+    var model: DJGrid.Model?
+    var issue: String?
+    if let analyzer, !samples.isEmpty {
+      do {
+        let a = try await DJWork.limit(.seconds(10)) {
           try await analyzer.djWindow(samples: samples, regionStart: offset)
-        }), a.finalAllZeroSegmentCount == 0
-    {
-      let down = a.downbeats.filter { a.downbeatActivation(at: $0) >= 0.15 }
-      model = DJGrid.Model(bpm: a.bpm, confidence: a.confidence, beats: a.beats, downbeats: down)
+        }
+        if a.finalAllZeroSegmentCount != 0 {
+          issue = "BeatNet 无激活"
+        } else {
+          // Pass only *observed* peaks, not the decoder's interpolated grid.
+          model = DJGrid.observations(
+            bpm: a.bpm, confidence: a.confidence,
+            beat: a.modelBeatActivations, down: a.modelDownbeatActivations,
+            offset: 0, duration: Double(samples.count) / 22050)
+          if a.confidence < 0.21 { issue = "BeatNet 置信度低" }
+        }
+      } catch is DJDeadline { issue = "BeatNet 超时" } catch AutoMixAnalysisError.modelMissing {
+        issue = "缺少 BeatNet 模型"
+      } catch { issue = "BeatNet 推理失败" }
+    } else {
+      issue = "节拍采样不可用"
     }
     try Task.checkCancellation()
-    let grid = DJGrid.measure(wave, tail: tail, model: model)
+    // All event and transient times above use window-local coordinates.
+    let local = DJGrid.measure(wave, tail: false, model: model, samples: samples)
     try Task.checkCancellation()
-    return grid
+    guard let local else {
+      return (nil, [issue, "未检出稳定周期"].compactMap { $0 }.joined(separator: " · "))
+    }
+    let result = DJGrid(
+      bpm: local.bpm, anchor: local.anchor + offset,
+      confidence: local.confidence, downbeat: local.hasDownbeat, evidence: local.evidence)
+    return (result, issue)
   }
 
   private nonisolated static func digest(_ hash: SHA256) -> String {

@@ -9,6 +9,12 @@ struct DJSide {
   var record: DJRecord
   var loopBeats = 0
 
+  // Tempo is useful outside the observation window. Phase is not portable.
+  func tempo(at time: Double) -> DJGrid? {
+    grid(at: time) ?? record.middle ?? (time < duration / 2 ? record.head : record.tail)
+      ?? record.tempo
+  }
+
   func grid(at time: Double) -> DJGrid? {
     if record.manual != nil { return record.manual }
     if time <= 32 { return record.head }
@@ -86,6 +92,10 @@ struct DJStart {
   private var output: DJOutput?
   @ObservationIgnored private var prepareTask: Task<Void, Never>?
   @ObservationIgnored private var queueTask: Task<Void, Never>?
+  @ObservationIgnored private var previewTask: Task<Void, Never>?
+  @ObservationIgnored private var previewID = UUID()
+  private(set) var analyzingID: Int?
+  private(set) var previewFailures = Set<Int>()
   @ObservationIgnored private var polling: Task<Void, Never>?
   private var resumeID: Int?
   private var originalID: Int?
@@ -272,6 +282,7 @@ struct DJStart {
         loadingSide = nil
         prepareTask = nil
         observe()
+        preview()
         if source == .smart, !requestedRecommendation, let id = recommendationID(for: current) {
           refreshSmart(id)
         }
@@ -299,6 +310,7 @@ struct DJStart {
 
   func stop() {
     trace("退出或取消")
+    stopPreview()
     requestID = UUID()
     prepareTask?.cancel()
     prepareTask = nil
@@ -386,6 +398,7 @@ struct DJStart {
       return
     }
     let free = 1 - lead
+    stopPreview()
     loadingSide = free
     prepareTask = Task { [weak self] in
       guard let self else { return }
@@ -403,6 +416,7 @@ struct DJStart {
       } catch { if Task.isCancelled { return } }
       loadingSide = nil
       prepareTask = nil
+      preview()
     }
   }
 
@@ -501,6 +515,7 @@ struct DJStart {
       note = "请先暂停要更换的轨道"
       return
     }
+    stopPreview()
     loadingSide = side
     prepareTask = Task { [weak self] in
       guard let self else { return }
@@ -518,6 +533,7 @@ struct DJStart {
       }
       loadingSide = nil
       prepareTask = nil
+      preview()
     }
   }
 
@@ -536,6 +552,62 @@ struct DJStart {
     if let data = try? JSONEncoder().encode(catalog) { defaults.set(data, forKey: storageKey) }
   }
   func cached(_ id: Int) -> DJRecord? { catalog[id] }
+
+  private func stopPreview() {
+    previewID = UUID()
+    previewTask?.cancel()
+    previewTask = nil
+    analyzingID = nil
+  }
+
+  // Fixed horizon, not a scanner. Never keep a remote download or use a
+  // previous authorization when the deck actually mounts. One worker at a time.
+  private func preview() {
+    guard active, loadingSide == nil, retirement == nil, previewTask == nil else { return }
+    let candidates = queue.prefix(2).filter {
+      catalog[$0.id]?.reusable != true && !previewFailures.contains($0.id)
+    }
+    guard !candidates.isEmpty else { return }
+    let generation = UUID()
+    previewID = generation
+    previewTask = Task(priority: .utility) { [weak self] in
+      guard let self else { return }
+      defer {
+        if previewID == generation {
+          analyzingID = nil
+          previewTask = nil
+        }
+      }
+      let worker = DJLoader()
+      for candidate in candidates {
+        guard !Task.isCancelled, previewID == generation, active,
+          queue.contains(where: { $0.id == candidate.id })
+        else { return }
+        analyzingID = candidate.id
+        let cached = catalog[candidate.id]
+        do {
+          let item = try await DJWork.limit(.seconds(90)) { [weak self] in
+            guard let self else { throw CancellationError() }
+            let source = try await self.resolve(candidate)
+            try Task.checkCancellation()
+            return try await worker.load(
+              candidate, source: source, cached: cached, progress: { _ in }
+            ).record
+          }
+          try Task.checkCancellation()
+          guard previewID == generation, queue.contains(where: { $0.id == candidate.id }) else {
+            return
+          }
+          catalog.save(item)
+          persist()
+          rebuild()
+        } catch {
+          guard !Task.isCancelled, previewID == generation else { return }
+          previewFailures.insert(candidate.id)
+        }
+      }
+    }
+  }
   private func rebuild() {
     let pool = source == .smart ? smart : favorites ?? []
     var byID = [Int: Song]()
@@ -615,11 +687,14 @@ struct DJStart {
         queueNote = ""
         rebuild()
         if automatic && mixer?.snapshot.armed == false && !queue.isEmpty { enqueueNext() }
+        preview()
       } catch { if !Task.isCancelled { queueNote = "推荐暂不可用，保留原播放队列" } }
     }
   }
 
   func select(_ next: Source) {
+    stopPreview()
+    previewFailures.removeAll()
     queueTask?.cancel()
     if automatic && loadingSide != nil { cancelLoad() }
     source = next
@@ -628,6 +703,7 @@ struct DJStart {
     rebuild()
     reconcileStandby()
     if next == .smart {
+      preview()
       if let id = recommendationID(for: sides[dominant]?.song) { refreshSmart(id) }
       return
     }
@@ -653,6 +729,7 @@ struct DJStart {
         queueNote = "已读取 \(ids.count) 首收藏" + (automatic ? "" : " · 手动模式保留双轨")
         rebuild()
         reconcileStandby()
+        preview()
       } catch { if !Task.isCancelled { queueNote = "收藏读取失败，请重试" } }
     }
   }
@@ -670,7 +747,23 @@ struct DJStart {
       out: a.record.end, rate: rate, time: time, duration: a.duration,
       incoming: b.record.start, nextDuration: b.duration)
     guard send(.schedule(plan), out) else { return }
-    note = plan.matched ? "首拍同步 · \(Int(plan.overlap.rounded())) 秒交接" : "未满足对拍条件 · 曲终顺序播放"
+    if plan.matched {
+      note = "首拍同步 · \(Int(plan.overlap.rounded())) 秒交接"
+    } else {
+      let reason: String
+      if a.record.end?.reliable != true {
+        reason = (out == 0 ? "A" : "B") + " 尾段" + Self.reason(a.record.end)
+      } else if b.record.start?.reliable != true {
+        reason = (out == 0 ? "B" : "A") + " 开头" + Self.reason(b.record.start)
+      } else if let x = a.record.end, let y = b.record.start,
+        DJMatch(reference: x, rate: rate, incoming: y) == nil
+      {
+        reason = "倍半速匹配仍超出 ±8%"
+      } else {
+        reason = "可交接小节不足"
+      }
+      note = reason + " · 曲终顺播"
+    }
   }
 
   func mode(_ auto: Bool) {
@@ -772,6 +865,20 @@ struct DJStart {
     advance(3)
   }
   func grid(_ s: Int) -> DJGrid? { sides[s]?.grid(at: meters?[s].time ?? 0) }
+  func tempo(_ s: Int) -> DJGrid? { sides[s]?.tempo(at: meters?[s].time ?? 0) }
+  static func reason(_ g: DJGrid?) -> String {
+    guard let g else { return "未检出稳定周期" }
+    if g.evidence == .manual { return "手动校正" }
+    if g.evidence == .periodicity { return "仅测得周期" }
+    if !g.hasDownbeat { return "首拍未确认" }
+    return g.reliable ? "可对拍" : "拟合度不足"
+  }
+  func confidence(_ s: Int) -> String {
+    guard sides[s] != nil else { return "未装载" }
+    guard let g = grid(s) else { return tempo(s) == nil ? "周期不稳" : "本段待校正" }
+    if g.evidence == .manual { return "手动校正" }
+    return Self.reason(g) + " " + String(Int((g.confidence * 100).rounded())) + "%"
+  }
   func sync(_ s: Int) {
     guard let ref = grid(1 - s), let incoming = grid(s), let state = meters,
       let match = DJMatch(reference: ref, rate: state[1 - s].rate, incoming: incoming)

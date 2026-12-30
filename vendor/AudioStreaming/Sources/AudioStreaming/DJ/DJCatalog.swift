@@ -6,6 +6,21 @@ public struct DJRecord: Codable, Sendable {
   public let id: Int, fingerprint: String
   public let head, tail: DJGrid?
   public let key, genre: String?
+  // Optional fields let v1 records keep their user edits during reanalysis.
+  public var analysisVersion: Int?
+  public var middle: DJGrid?
+  public var headIssue, tailIssue, middleIssue: String?
+  public var tempo: DJGrid? { manual ?? head ?? middle ?? tail }
+  public var reusable: Bool {
+    analysisVersion == 2 && tempo != nil && headIssue == nil && tailIssue == nil
+      && middleIssue == nil
+  }
+  public mutating func retainEdits(from previous: DJRecord?) {
+    guard let previous, previous.fingerprint == fingerprint, previous.id == id else { return }
+    manual = previous.manual
+    pads = previous.pads
+    cue = previous.cue
+  }
   public var manual: DJGrid?
   public var cue: Double?
   public var pads: [Int: Double] = [:]
@@ -16,6 +31,7 @@ public struct DJRecord: Codable, Sendable {
     id: Int, fingerprint: String, head: DJGrid?, tail: DJGrid?,
     key: String? = nil, genre: String? = nil
   ) {
+    self.analysisVersion = 2
     self.id = id
     self.fingerprint = fingerprint
     self.head = head
@@ -77,6 +93,11 @@ public struct DJCatalog: Codable, Sendable {
       var value = min(0.15, Double(times) * 0.05)
       if let g = a?.end, let h = b?.start, let match = DJMatch(reference: g, rate: 1, incoming: h) {
         value += (match.multiple == 1 ? 0.52 : 0.29) * (1 - abs(match.rate - 1) * 5)
+      } else if let g = a?.tempo, let h = b?.tempo {
+        // Speed proximity can rank candidates. It cannot arm a transition.
+        let ratio = g.bpm / h.bpm
+        let distance = min(abs(ratio - 1), abs(ratio * 2 - 1), abs(ratio / 2 - 1))
+        value += 0.10 * max(0, 1 - distance / 0.08)
       }
       if let x = a?.key, let y = b?.key, let m = Int(x.dropLast()), let n = Int(y.dropLast()) {
         if x == y {
