@@ -35,6 +35,8 @@ class SonoraIdentityTests(unittest.TestCase):
         self.assertFalse(re.search(r"DEVELOPMENT_TEAM[^;]*=\s*[A-Z0-9]+;", project))
 
     def test_apple_icons(self):
+        self.assertFalse((ROOT / "MeloX" / "AppIcon.icon").exists(),
+                         "Legacy Icon Composer asset overrides the blue catalog icon")
         for app in ("MeloX", "MeloXWatch", "MeloXDesktop"):
             icons = ROOT / app / "Assets.xcassets/AppIcon.appiconset"
             for variant in json.loads((icons / "Contents.json").read_text())["images"]:
