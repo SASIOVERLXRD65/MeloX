@@ -89,8 +89,14 @@ final class PlayerStore {
         }
     }
 
+    var canSelectPlaybackQuality: Bool {
+        guard let song = currentSong else { return false }
+        return song.musicSource == nil && !LocalMusicLibrary.identifiers.contains(song.id)
+            && !isUsingDownloadedSource
+    }
+
     var availablePlaybackQualities: [MusicQuality] {
-        guard currentSong != nil else { return [] }
+        guard canSelectPlaybackQuality else { return [] }
         guard !isResolvingCurrentSongAudioAvailability else { return [] }
         if currentSongAudioAvailability.isKnown {
             return MusicQuality.allCases.filter { quality in
@@ -239,11 +245,13 @@ final class PlayerStore {
     @ObservationIgnored
     private var hasRecordedCurrentStart = false
 
-    @ObservationIgnored
     private var isUsingDownloadedSource = false
 
-    @ObservationIgnored
     private var currentLoadShouldAutoplay = false
+
+    var playbackRequested: Bool {
+        isLoading ? currentLoadShouldAutoplay : isPlaying
+    }
 
     /// Engine failures retried for this song before the unavailable alert.
     private var playbackRecoveryAttempts = 0
@@ -252,7 +260,7 @@ final class PlayerStore {
     private var currentPlaybackSource: PlaybackSource?
 
     @ObservationIgnored
-    private var isLoadingAutoplayRecommendations = false
+    private var autoplayRecommendations: (generation: Int, task: Task<[Song], Error>)?
 
     @ObservationIgnored
     private var nowPlayingLyricsSongID: Int?
@@ -336,10 +344,16 @@ final class PlayerStore {
         if MeloXDesignPreview.isEnabled {
             if MeloXDesignPreview.usesDJSignals,
                ProcessInfo.processInfo.environment["MELOX_DJ_EMPTY"] == "1" { return }
-            playbackQueue.replace(with: MeloXDesignPreview.songs, startingAt: 0)
+            let previewSongs = MeloXDesignPreview.usesPlayerSignals
+                ? MeloXDesignPreview.playerSongs : MeloXDesignPreview.songs
+            if MeloXDesignPreview.usesPlayerSignals {
+                // Keep enrichment local too. These IDs are not service metadata.
+                detailedPlaybackSongs = Dictionary(uniqueKeysWithValues: previewSongs.map { ($0.id, $0) })
+            }
+            playbackQueue.replace(with: previewSongs, startingAt: 0)
             currentSong = playbackQueue.currentSong
             duration = Double(currentSong?.durationMS ?? 0) / 1_000
-            progress = MeloXDesignPreview.usesDJSignals ? 0 : 36
+            progress = MeloXDesignPreview.usesDJSignals || MeloXDesignPreview.usesPlayerSignals ? 0 : 36
             reanchorPlaybackTimeline(to: progress, rate: 0)
             return
         }
@@ -689,10 +703,7 @@ final class PlayerStore {
     func togglePlayback() {
         guard currentSong != nil else { return }
         if isLoading || engine.hasCurrentItem {
-            let shouldPlay = isLoading
-                ? (!isListenTogetherSessionActive || !currentLoadShouldAutoplay)
-                : !isPlaying
-            setLocalPlaybackIntent(shouldPlay)
+            setLocalPlaybackIntent(!playbackRequested)
         } else {
             Task { @MainActor [weak self] in
                 await self?.retry()
@@ -731,29 +742,32 @@ final class PlayerStore {
         let currentQuality = targetsCellularData
             ? settings.cellularQuality
             : settings.quality
-        guard currentQuality != quality else { return }
-        let shouldAutoplay = isPlaying
-            || (isLoading && currentLoadShouldAutoplay)
-        let resumePosition = engine.currentPlaybackTime
-            ?? estimatedProgress()
-        let songID = currentSong?.id
+        // The stream may have fallen back below the saved preference.
+        guard currentQuality != quality
+            || (forCellularData == nil && effectivePlaybackQuality != quality) else { return }
         if targetsCellularData {
             settings.cellularQuality = quality
         } else {
             settings.quality = quality
         }
-        guard targetsCellularData == api.isCellularData, let songID else { return }
+        guard targetsCellularData == api.isCellularData, canSelectPlaybackQuality else { return }
+        let generation = loadGeneration
+        let resumePosition = engine.currentPlaybackTime
+            ?? estimatedProgress()
         seekRevision += 1
         let qualityChangeRevision = seekRevision
         Task { @MainActor [weak self] in
             guard let self,
-                  self.currentSong?.id == songID else { return }
+                  self.loadGeneration == generation,
+                  self.api.isCellularData == targetsCellularData,
+                  (targetsCellularData ? self.settings.cellularQuality : self.settings.quality) == quality
+            else { return }
             let startPosition =
                 self.seekRevision == qualityChangeRevision
                 ? resumePosition
                 : self.estimatedProgress()
             await self.loadCurrentSong(
-                autoplay: shouldAutoplay,
+                autoplay: self.playbackRequested,
                 startAt: startPosition
             )
         }
@@ -765,6 +779,8 @@ final class PlayerStore {
 
     private func moveToNext(recordingCurrentPlayback: Bool) async {
         guard !queue.isEmpty else { return }
+        let generation = loadGeneration
+        let wasRequested = currentLoadShouldAutoplay
         if isPrivateRoaming, unplayedQueueIndices.isEmpty {
             let session = roamingSession
             let index = currentIndex
@@ -783,6 +799,9 @@ final class PlayerStore {
         ), isAutoplayEnabled {
             await appendAutoplayRecommendationsIfNeeded()
         }
+        // A play selection or pause made while fetching the next page wins.
+        guard generation == loadGeneration, !Task.isCancelled,
+              !wasRequested || currentLoadShouldAutoplay else { return }
         if recordingCurrentPlayback {
             recordCurrentPlayback()
         }
@@ -1358,6 +1377,7 @@ final class PlayerStore {
                 )
             }
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
+            try Task.checkCancellation()
             isResolvingSource = false
             currentPlaybackSource = source
             effectivePlaybackQuality = source.quality
@@ -1368,14 +1388,14 @@ final class PlayerStore {
                 startAt: resolvedStartPosition,
                 autoplay: shouldAutoplay
             )
-        } catch is CancellationError {
-            return
         } catch {
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
             isResolvingSource = false
             isLoading = false
             isPlaying = false
-            playbackIssue = PlaybackIssue(song: song, error: error)
+            if !(error is CancellationError) && !Task.isCancelled {
+                playbackIssue = PlaybackIssue(song: song, error: error)
+            }
             updateNowPlayingState()
             persistSnapshot()
         }
@@ -1389,6 +1409,14 @@ final class PlayerStore {
         cachedDetailedSong: Song?,
         generation: Int
     ) async throws -> PlaybackSource {
+        #if DEBUG && targetEnvironment(simulator)
+        if MeloXDesignPreview.usesPlayerSignals {
+            guard let signal = MeloXDesignPreview.signalSource(for: song.id) else {
+                throw APIError.noPlayableSource
+            }
+            return signal
+        }
+        #endif
         let attempts = 3
         var lastError: Error?
         for attempt in 0..<attempts {
@@ -2069,34 +2097,34 @@ final class PlayerStore {
 
     private func appendAutoplayRecommendationsIfNeeded() async {
         guard isAutoplayEnabled, !isPrivateRoaming,
-              !isLoadingAutoplayRecommendations,
               playbackQueue.upcomingIndices(wraps: false).isEmpty,
               let currentSong, currentSong.id > 0,
               !currentSong.isPodcastProgram else {
             return
         }
 
-        isLoadingAutoplayRecommendations = true
-        defer { isLoadingAutoplayRecommendations = false }
-
-        do {
-            let recommendations = try await api.similarSongs(
-                id: currentSong.id
-            )
-            guard isAutoplayEnabled else { return }
-            let existingSongIDs = Set(queue.map(\.id))
-            let newSongs = recommendations.filter {
-                !existingSongIDs.contains($0.id)
-            }
-            playbackQueue.append(
-                contentsOf: Array(newSongs.prefix(25))
-            )
-            persistSnapshot()
-        } catch is CancellationError {
-            return
-        } catch {
-            return
+        // Next can arrive while the autoplay toggle is already fetching a page.
+        let generation = loadGeneration
+        let task: Task<[Song], Error>
+        if let pending = autoplayRecommendations, pending.generation == generation {
+            task = pending.task
+        } else {
+            autoplayRecommendations?.task.cancel()
+            task = Task { [api] in try await api.similarSongs(id: currentSong.id) }
+            autoplayRecommendations = (generation, task)
         }
+        defer {
+            if autoplayRecommendations?.generation == generation {
+                autoplayRecommendations = nil
+            }
+        }
+        guard let recommendations = try? await task.value, !Task.isCancelled,
+              generation == loadGeneration, isAutoplayEnabled, !isPrivateRoaming,
+              unplayedQueueIndices.isEmpty else { return }
+        var known = Set(queue.map(\.id))
+        let newSongs = recommendations.filter { known.insert($0.id).inserted }
+        playbackQueue.append(contentsOf: Array(newSongs.prefix(25)))
+        persistSnapshot()
     }
 
     private func prepareAutoMixIfNeeded() {

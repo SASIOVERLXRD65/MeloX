@@ -1,5 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
+import UIKit
 
 /// Simulator UI checks use a local queue and original placeholder lyrics.
 /// This code is excluded from device and Release builds.
@@ -20,7 +21,12 @@ enum MeloXDesignPreview {
     ]
 
     static func djSource(for id: Int) -> PlaybackSource? {
-        guard usesDJSignals, let index = djSources.indices.first(where: { 900_000 + $0 == id }),
+        guard usesDJSignals else { return nil }
+        return signalSource(for: id)
+    }
+
+    static func signalSource(for id: Int) -> PlaybackSource? {
+        guard let index = djSources.indices.first(where: { 900_000 + $0 == id }),
               let url = Bundle.main.url(forResource: djSources[index].0, withExtension: "wav")
         else { return nil }
         return PlaybackSource(url: url, bitrate: 1_411_200, format: "wav")
@@ -57,6 +63,49 @@ enum MeloXDesignPreview {
                 LyricLine(time: Double(index * 12), duration: 12, text: text)
             }
     }
+
+    // Only the debug simulator gets this album. Use the same local signals as the
+    // audio checks, but enter through Home and the ordinary player.
+    static var usesPlayerSignals: Bool {
+        isEnabled && ProcessInfo.processInfo.environment["SONORA_PLAYER_SIGNALS"] == "1"
+    }
+
+    private static let coverPath: String? = {
+        let url = URL.temporaryDirectory.appending(path: "SonoraTestArt.png")
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 320))
+        let data = renderer.pngData { context in
+            UIColor(red: 0.04, green: 0.10, blue: 0.35, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 320, height: 320))
+            UIColor.cyan.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 40, y: 40, width: 240, height: 240))
+            UIColor.magenta.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 72, y: 124, width: 176, height: 176))
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            return url.absoluteString
+        } catch { return nil }
+    }()
+
+    static let playerAlbum = Album(
+        id: 903_000, name: "光谱练习", picURL: coverPath,
+        artists: [Artist(id: 904_000, name: "Sonora")],
+        publishTime: 1_735_689_600_000, size: djSources.count
+    )
+
+    static let playerSongs = djSources.enumerated().map { index, source in
+        let guest = Artist(id: 904_001, name: "Luna")
+        return Song(
+            id: 900_000 + index, name: ["晨光", "午后", "暮色", "夜航"][index],
+            artists: index == 1 ? playerAlbum.artists + [guest] : playerAlbum.artists,
+            album: playerAlbum, durationMS: source.1
+        )
+    }
+
+    static let playerPlaylist = Playlist(
+        id: 905_000, name: "今日精选", coverURLString: coverPath,
+        trackCount: playerSongs.count, tracks: playerSongs
+    )
 
     static var toplist: Playlist {
         let tracks = (0..<12).map { index in
@@ -96,6 +145,12 @@ enum MeloXDesignPreview {
     }
 
     static var homeFallbacks: [HomeRecommendationSlot: HomeRecommendationFallback] {
+        if usesPlayerSignals {
+            return [
+                .recommendedPlaylists: HomeRecommendationFallback(title: .standard, content: .playlists([playerPlaylist])),
+                .recentlyTrending: HomeRecommendationFallback(title: .standard, content: .songs(playerSongs)),
+            ]
+        }
         let names = ["为你精选", "轻松时刻", "流行新声", "夜晚的陪伴", "专注与放松", "心动旋律"]
         let playlists = names.enumerated().map { index, name in
             Playlist(

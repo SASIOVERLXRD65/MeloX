@@ -17,10 +17,11 @@ struct NowPlayingProgressControl: View {
             )
             .sliderThumbVisibility(.hidden)
             .tint(.white)
-            .accessibilityLabel("ui.scrub.position(for: player)")
+            .accessibilityLabel("ui.player.progress")
+            .accessibilityIdentifier("now-playing-progress")
             .accessibilityValue(
                 L10n.format(
-                    "ui.scrub.position(for: player)_accessibility",
+                    "ui.player.progress_accessibility",
                     formatTime(scrub.position(for: player)),
                     formatTime(progressMaximum)
                 )
@@ -132,53 +133,48 @@ private struct NowPlayingAutoMixStatus: View {
 
 private struct NowPlayingQualityMenu: View {
     @Environment(PlayerStore.self) private var player
-    @Environment(AppSettings.self) private var settings
-    @Environment(NeteaseAPI.self) private var api
 
     var body: some View {
-        Menu {
-            if player.availablePlaybackQualities.isEmpty {
-                Text("ui.player.loading_quality")
-            } else {
-                Picker("ui.player.quality", selection: qualityBinding) {
-                    ForEach(player.availablePlaybackQualities) { quality in
-                        Text(quality.title).tag(quality)
+        let qualities = player.availablePlaybackQualities
+        if !qualities.isEmpty {
+            Menu {
+                ForEach(qualities) { quality in
+                    Button {
+                        player.selectPlaybackQuality(quality)
+                    } label: {
+                        if quality == player.effectivePlaybackQuality {
+                            Label(quality.title, systemImage: "checkmark")
+                        } else {
+                            Text(quality.title)
+                        }
                     }
                 }
+            } label: {
+                qualityLabel
             }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 9, weight: .semibold))
-                Text(displayedQualityTitle)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(
-                .white.opacity(0.12),
-                in: .rect(cornerRadius: 7)
-            )
-            .contentShape(.rect)
+            .tint(.white)
+            .accessibilityLabel("ui.player.playback_quality")
+            .accessibilityValue(displayedQualityTitle)
+            .accessibilityHint("ui.player.quality_hint")
+        } else if player.effectivePlaybackQuality != nil {
+            qualityLabel
         }
-        .tint(.white)
-        .accessibilityLabel("ui.player.playback_quality")
-        .accessibilityValue(displayedQualityTitle)
-        .accessibilityHint("ui.player.quality_hint")
+    }
+
+    private var qualityLabel: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "waveform")
+                .font(.system(size: 9, weight: .semibold))
+            Text(displayedQualityTitle)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(.white.opacity(0.12), in: .rect(cornerRadius: 7))
+        .contentShape(.rect)
     }
 
     private var displayedQualityTitle: String {
         player.effectivePlaybackQuality?.title ?? L10n.string("ui.player.quality")
-    }
-
-    private var qualityBinding: Binding<MusicQuality> {
-        Binding(
-            get: {
-                api.isCellularData
-                    ? settings.cellularQuality
-                    : settings.quality
-            },
-            set: { player.selectPlaybackQuality($0) }
-        )
     }
 }
 
@@ -239,7 +235,7 @@ struct NowPlayingTransportControls: View {
                 player.togglePlayback()
             } label: {
                 Group {
-                    if player.isLoading {
+                    if player.isLoading && player.playbackRequested {
                         ProgressView()
                             .controlSize(.large)
                             .tint(.white)
@@ -271,8 +267,9 @@ struct NowPlayingTransportControls: View {
                     diameter: controlDiameter
                 )
             )
+            .accessibilityIdentifier("now-playing-toggle")
             .accessibilityLabel(
-                player.isPlaying
+                player.playbackRequested
                     ? L10n.string("ui.player.pause")
                     : L10n.string("ui.common.play")
             )
@@ -294,6 +291,7 @@ struct NowPlayingTransportControls: View {
                 )
             )
             .accessibilityLabel("ui.player.next")
+            .accessibilityIdentifier("now-playing-next")
 
             Spacer(minLength: isTablet ? 0 : nil)
 

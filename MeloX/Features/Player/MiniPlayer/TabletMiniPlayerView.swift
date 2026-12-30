@@ -117,7 +117,7 @@ struct TabletMiniPlayerView: View {
 
             Button(action: player.togglePlayback) {
                 Group {
-                    if player.isLoading {
+                    if player.isLoading && player.playbackRequested {
                         ProgressView()
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -129,7 +129,7 @@ struct TabletMiniPlayerView: View {
                 .contentShape(.circle)
             }
             .accessibilityLabel(
-                player.isPlaying
+                player.playbackRequested
                     ? L10n.string("ui.player.pause")
                     : L10n.string("ui.common.play")
             )

@@ -40,41 +40,41 @@ struct MiniPlayerView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: song.accessibleName))
                 .accessibilityValue(Text(verbatim: song.artistText))
+                .accessibilityIdentifier("phone-mini-open")
 
-                if player.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 36, height: 36)
-                } else {
-                    Button {
-                        player.togglePlayback()
-                    } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title3.weight(.semibold))
-                            .contentTransition(
-                                accessibilityReduceMotion
-                                    ? .identity
-                                    : .symbolEffect(
-                                        .replace.downUp.wholeSymbol,
-                                        options: .speed(1.6)
-                                    )
-                            )
-                            .animation(
-                                accessibilityReduceMotion
-                                    ? nil
-                                    : .snappy(duration: 0.2, extraBounce: 0),
-                                value: player.isPlaying
-                            )
-                            .frame(width: 36, height: 36)
-                            .contentShape(.circle)
+                Button(action: player.togglePlayback) {
+                    Group {
+                        if player.isLoading && player.playbackRequested {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.title3.weight(.semibold))
+                                .contentTransition(
+                                    accessibilityReduceMotion
+                                        ? .identity
+                                        : .symbolEffect(
+                                            .replace.downUp.wholeSymbol,
+                                            options: .speed(1.6)
+                                        )
+                                )
+                                .animation(
+                                    accessibilityReduceMotion
+                                        ? nil
+                                        : .snappy(duration: 0.2, extraBounce: 0),
+                                    value: player.isPlaying
+                                )
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        player.isPlaying
-                            ? L10n.string("ui.player.pause")
-                            : L10n.string("ui.common.play")
-                    )
+                    .frame(width: 36, height: 36)
+                    .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    player.playbackRequested
+                        ? L10n.string("ui.player.pause")
+                        : L10n.string("ui.common.play")
+                )
 
                 if !isInline {
                     Button {

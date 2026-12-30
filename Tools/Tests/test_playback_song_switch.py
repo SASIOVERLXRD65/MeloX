@@ -42,8 +42,10 @@ struct Downloads {
 }
 @MainActor final class API {
     var beforeResolution: (() -> Void)?
+    var cancelResolution = false
     func playbackSource(id: Int) async throws -> PlaybackSource {
         beforeResolution?()
+        if cancelResolution { throw CancellationError() }
         return PlaybackSource()
     }
     func playbackSource(for song: Song) async throws -> PlaybackSource {
@@ -175,6 +177,18 @@ struct Downloads {
 #if IOS_LISTEN_TOGETHER
         let reportsCorrectly = await Store().runTransportCheck()
         if !reportsCorrectly { failures += 1 }
+        for superseded in [false, true] {
+            let store = Store()
+            store.api.cancelResolution = true
+            if superseded {
+                store.api.beforeResolution = { store.loadGeneration += 1 }
+            }
+            await store.run(startAt: 42, autoplay: true)
+            precondition(store.playbackIssue == nil && store.engine.loadedPosition == nil)
+            precondition(store.isLoading == superseded && store.isResolvingSource == superseded,
+                         "Only the cancelled request's own loading state should be cleared")
+        }
+        print("PASS: current and superseded source cancellation")
 #endif
         if failures > 0 { exit(1) }
         print("PASS: 16 song replacement / resume / pending seek scenarios")
