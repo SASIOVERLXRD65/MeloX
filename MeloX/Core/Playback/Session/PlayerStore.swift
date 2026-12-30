@@ -248,6 +248,7 @@ final class PlayerStore {
     private var isUsingDownloadedSource = false
 
     private var currentLoadShouldAutoplay = false
+    private var isWaitingForQueueContinuation = false
 
     var playbackRequested: Bool {
         isLoading ? currentLoadShouldAutoplay : isPlaying
@@ -260,7 +261,9 @@ final class PlayerStore {
     private var currentPlaybackSource: PlaybackSource?
 
     @ObservationIgnored
-    private var autoplayRecommendations: (generation: Int, task: Task<[Song], Error>)?
+    private var autoplayRecommendations: (
+        generation: Int, account: String?, task: Task<[Song], Error>
+    )?
 
     @ObservationIgnored
     private var nowPlayingLyricsSongID: Int?
@@ -715,9 +718,9 @@ final class PlayerStore {
         currentLoadShouldAutoplay = shouldPlay
         if shouldPlay {
             playbackIssue = nil
-            engine.play()
+            if !isWaitingForQueueContinuation { engine.play() }
         } else {
-            engine.pause()
+            if !isWaitingForQueueContinuation { engine.pause() }
             persistSnapshot()
         }
         updateNowPlayingState()
@@ -781,7 +784,21 @@ final class PlayerStore {
         guard !queue.isEmpty else { return }
         let generation = loadGeneration
         let wasRequested = currentLoadShouldAutoplay
-        if isPrivateRoaming, unplayedQueueIndices.isEmpty {
+        let wraps = repeatMode == .all
+        let needsRoamingPage = isPrivateRoaming && unplayedQueueIndices.isEmpty
+        let needsAutoplayPage = isAutoplayEnabled && !playbackQueue.canMove(by: 1, wraps: wraps)
+        let isWaitingAfterEnd = !recordingCurrentPlayback && (needsRoamingPage || needsAutoplayPage)
+        if isWaitingAfterEnd {
+            isWaitingForQueueContinuation = true
+            isLoading = true
+        }
+        defer {
+            if isWaitingAfterEnd, generation == loadGeneration {
+                isWaitingForQueueContinuation = false
+                isLoading = false
+            }
+        }
+        if needsRoamingPage {
             let session = roamingSession
             let index = currentIndex
             do { try await loadRoamingPage() }
@@ -793,15 +810,15 @@ final class PlayerStore {
                 return
             }
             guard session == roamingSession, index == currentIndex else { return }
-        } else if !playbackQueue.canMove(
-            by: 1,
-            wraps: repeatMode == .all
-        ), isAutoplayEnabled {
+        } else if needsAutoplayPage {
             await appendAutoplayRecommendationsIfNeeded()
         }
         // A play selection or pause made while fetching the next page wins.
-        guard generation == loadGeneration, !Task.isCancelled,
-              !wasRequested || currentLoadShouldAutoplay else { return }
+        guard generation == loadGeneration, !Task.isCancelled else { return }
+        if wasRequested, !currentLoadShouldAutoplay {
+            if isWaitingAfterEnd { stopAtQueueEnd() }
+            return
+        }
         if recordingCurrentPlayback {
             recordCurrentPlayback()
         }
@@ -1328,6 +1345,7 @@ final class PlayerStore {
         // Publish play intent before unload and before `currentSong` changes.
         // Listen-together observes both, and the new item is not playing yet.
         currentLoadShouldAutoplay = autoplay
+        isWaitingForQueueContinuation = false
         isResolvingSource = true
         isLoading = true
         // Unloading can publish the outgoing deck's final clock sample.
@@ -2106,29 +2124,35 @@ final class PlayerStore {
     private func appendAutoplayRecommendationsIfNeeded() async {
         guard isAutoplayEnabled, !isPrivateRoaming,
               playbackQueue.upcomingIndices(wraps: false).isEmpty,
-              let currentSong, currentSong.id > 0,
-              !currentSong.isPodcastProgram else {
+              let currentSong, currentSong.id > 0, currentSong.musicSource == nil,
+              !currentSong.isPodcastProgram, !currentSong.isCloudUpload else {
             return
         }
 
         // Next can arrive while the autoplay toggle is already fetching a page.
         let generation = loadGeneration
+        let account = api.client.playbackAccountKey
         let task: Task<[Song], Error>
-        if let pending = autoplayRecommendations, pending.generation == generation {
+        if let pending = autoplayRecommendations,
+           pending.generation == generation, pending.account == account {
             task = pending.task
         } else {
             autoplayRecommendations?.task.cancel()
-            task = Task { [api] in try await api.similarSongs(id: currentSong.id) }
-            autoplayRecommendations = (generation, task)
+            task = Task { [api] in
+                try Task.checkCancellation()
+                guard api.client.playbackAccountKey == account else { throw CancellationError() }
+                return try await api.similarSongs(id: currentSong.id)
+            }
+            autoplayRecommendations = (generation, account, task)
         }
         defer {
-            if autoplayRecommendations?.generation == generation {
+            if autoplayRecommendations?.task == task {
                 autoplayRecommendations = nil
             }
         }
         guard let recommendations = try? await task.value, !Task.isCancelled,
-              generation == loadGeneration, isAutoplayEnabled, !isPrivateRoaming,
-              unplayedQueueIndices.isEmpty else { return }
+              generation == loadGeneration, api.client.playbackAccountKey == account,
+              isAutoplayEnabled, !isPrivateRoaming, unplayedQueueIndices.isEmpty else { return }
         var known = Set(queue.map(\.id))
         let newSongs = recommendations.filter { known.insert($0.id).inserted }
         playbackQueue.append(contentsOf: Array(newSongs.prefix(25)))

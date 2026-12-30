@@ -95,6 +95,7 @@ struct Downloads {
     var currentPlaybackSource: PlaybackSource?
     var effectivePlaybackQuality: Int?
     var currentLoadShouldAutoplay = false
+    var isWaitingForQueueContinuation = false
     var playbackIssue: PlaybackIssue?
     var nowPlayingLyricsSongID: Int?
     var nowPlayingLyrics: [Int] = []

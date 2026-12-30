@@ -10,11 +10,14 @@ struct Song {
     var album: Credit?
     var musicSource: String?
     let isPodcastProgram = false
+    var isCloudUpload = false
 }
 enum LocalMusicLibrary { static let identifiers = Int.min / 2 ..< Int.min / 4 }
 struct PlaybackIssue { init(song: Song, error: Error) {} }
 
 @MainActor final class API {
+    struct Client { var playbackAccountKey: String? }
+    var client = Client()
     var isCellularData = false
     var pending: CheckedContinuation<[Song], Never>?
     var requests = 0
@@ -38,13 +41,14 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
     var isAutoplayEnabled = true
     var isPrivateRoaming = false
     var roamingSession: UUID?
-    var autoplayRecommendations: (generation: Int, task: Task<[Song], Error>)?
+    var autoplayRecommendations: (generation: Int, account: String?, task: Task<[Song], Error>)?
     var repeatMode: RepeatMode = .off
     var playbackQueue = PlaybackQueue()
     var currentSong: Song? { playbackQueue.currentSong }
     var isLoading = false
     var isPlaying = true
     var currentLoadShouldAutoplay = true
+    var isWaitingForQueueContinuation = false
     var loadGeneration = 0
     var seekRevision = 0
     var playbackIssue: PlaybackIssue?
@@ -77,12 +81,22 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
         loadGeneration += 1
         loaded = (autoplay, startAt)
     }
-    func play() { isPlaying = !isLoading }
+    var deckPlayCalls = 0
+    func play() {
+        deckPlayCalls += 1
+        isPlaying = !isLoading
+    }
+    func seek(to position: Double) {}
     func pause() { isPlaying = false }
     func persistSnapshot() { saves += 1 }
     func updateNowPlayingState() {}
     func recordCurrentPlayback() {}
-    func stopAtQueueEnd() { fatalError("Stopped while waiting for another song") }
+    var stoppedAtEnd = false
+    func stopAtQueueEnd() { stoppedAtEnd = true }
+    func finishCurrentTrack() async {
+        isPlaying = false // the deck publishes its final paused state before EOF
+        await handlePlaybackEnded()
+    }
     func loadRoamingPage() async throws { fatalError() }
     func retry() async { fatalError() }
     func prefetch() async { await appendAutoplayRecommendationsIfNeeded() }
@@ -169,6 +183,38 @@ struct PlaybackIssue { init(song: Song, error: Error) {} }
         await end.next()
         precondition(end.currentSong?.id == 1)
         print("PASS: coalesced next, deduplicated recommendations and repeat-all wraparound")
+
+        let eof = Store()
+        let finishing = Task { await eof.finishCurrentTrack() }
+        while eof.api.pending == nil { await Task.yield() }
+        precondition(eof.playbackRequested && eof.isLoading)
+        eof.togglePlayback()
+        precondition(!eof.playbackRequested)
+        eof.togglePlayback()
+        precondition(eof.playbackRequested && eof.deckPlayCalls == 0)
+        eof.togglePlayback()
+        eof.api.pending?.resume(returning: [Song(id: 2)])
+        await finishing.value
+        precondition(eof.currentSong?.id == 1 && eof.loaded == nil && !eof.isLoading && eof.stoppedAtEnd)
+        await eof.next()
+        precondition(eof.currentSong?.id == 2)
+        print("PASS: EOF can pause and resume intent without replaying the finished deck, then play the queued recommendation")
+
+        let account = Store()
+        account.api.client.playbackAccountKey = "first-user"
+        let oldResponse = Task { await account.finishCurrentTrack() }
+        while account.api.pending == nil { await Task.yield() }
+        account.api.client.playbackAccountKey = "second-user"
+        account.api.pending?.resume(returning: [Song(id: 2)])
+        await oldResponse.value
+        precondition(account.queue.map(\.id) == [1] && account.loaded == nil && !account.isLoading)
+        for song in [Song(id: -1), Song(id: 100, musicSource: "plugin"), Song(id: 101, isCloudUpload: true)] {
+            let unsupported = Store()
+            unsupported.playbackQueue.replace(with: [song], startingAt: 0)
+            await unsupported.finishCurrentTrack()
+            precondition(unsupported.api.requests == 0 && unsupported.stoppedAtEnd && !unsupported.isLoading)
+        }
+        print("PASS: old-account responses and recommendation requests for local, plugin and private cloud tracks are excluded")
 
         let queueEdit = Store()
         queueEdit.isAutoplayEnabled = false

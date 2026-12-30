@@ -21,7 +21,7 @@ class PlayerControlsTests(unittest.TestCase):
             "var canSelectPlaybackQuality:", "var availablePlaybackQualities:",
             "private func setLocalPlaybackIntent(", "func selectPlaybackQuality(",
             "func next(", "private func moveToNext(", "func playFromQueue(",
-            "private func appendAutoplayRecommendationsIfNeeded(",
+            "private func appendAutoplayRecommendationsIfNeeded(", "private func handlePlaybackEnded(",
             "func addToPlaybackQueue(", "func removeUpcomingQueueItem(", "private func publishQueueEdit(",
         )
         fixture = (ROOT / "Tests/Playback/PlayerControlChecks.swift").read_text()
