@@ -25,6 +25,12 @@ scratch=$(mktemp -d)
 cp "$project" "$scheme" "$scratch/"
 trap 'cp "$scratch/project.pbxproj" "$project"; cp "$scratch/MeloX.xcscheme" "$scheme"' EXIT
 python3 .github/scripts/prepare_ipad_ui_tests.py
+if [[ "$test_method" == testDJFromNowPlaying ]]; then
+  # The runner records results before propagating each real xcodebuild failure.
+  result=0
+  python3 .github/scripts/run_dj_ui.py "$scratch" reports || result=$?
+  exit "$result"
+fi
 xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
   -destination "platform=iOS Simulator,id=$(head -1 reports/quick-effects-devices.txt)" \
   -destination "platform=iOS Simulator,id=$(tail -1 reports/quick-effects-devices.txt)" \
@@ -42,32 +48,3 @@ expected = set(Path("reports/quick-effects-devices.txt").read_text().splitlines(
 assert devices == expected and len(devices) == 2, devices
 assert summary["passedTests"] == 2 and summary["failedTests"] == summary["skippedTests"] == 0, summary
 PY
-if [[ "$test_method" == testDJFromNowPlaying ]]; then
-  # Export only the two synthetic orientations from this simulator test.
-  # Never gather screenshots from a real device or account.
-  if ! xcrun xcresulttool export attachments --path "$scratch/QuickEffects.xcresult" \
-    --output-path "$scratch/dj-attachments"; then
-    echo "Optional simulator screenshot export unavailable" >&2
-    exit 0
-  fi
-  python3 - "$scratch/dj-attachments" <<'PY'
-import json
-from pathlib import Path
-import shutil
-import sys
-root = Path(sys.argv[1])
-manifest = root / "manifest.json"
-if not manifest.exists():
-    sys.exit(0)
-metadata = json.loads(manifest.read_text())
-if not isinstance(metadata, list):
-    sys.exit(0)
-for index, test in enumerate(metadata):
-    for item in test.get("attachments", []):
-        name = item.get("suggestedHumanReadableName") or ""
-        for orientation in ("landscape", "portrait"):
-            if "dj-manual-" + orientation in name and item.get("exportedFileName"):
-                source = root / Path(item["exportedFileName"]).name
-                shutil.copyfile(source, Path("reports") / f"dj-{index}-{orientation}{source.suffix}")
-PY
-fi
