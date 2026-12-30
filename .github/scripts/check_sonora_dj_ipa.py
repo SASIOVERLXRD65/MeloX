@@ -20,6 +20,10 @@ def check(archive, revision, with_watch):
     entries = archive.namelist()
     if len(set(entries)) != len(entries):
         raise ValueError("Duplicate ZIP members")
+    fixture_names = {"01-Pulse-120.wav", "02-Pulse-125.wav", "03-Pulse-118.wav",
+                     "04-NoGrid.wav", "Sonora-DJ-signals.zip"}
+    if any(Path(n).name in fixture_names or ".xctest/" in n for n in entries):
+        raise ValueError("Simulator-only fixtures in device package")
     if any(n.startswith(BASE + "Watch/") for n in entries) != with_watch:
         raise ValueError("Wrong Watch variant")
     if any("/_CodeSignature/" in n or n.endswith("embedded.mobileprovision") for n in entries):

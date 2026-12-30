@@ -23,4 +23,6 @@ for test in Checks SessionChecks; do
 done
 clang++ -std=c++17 -O3 -I"$src/MeloDJ/include" Tests/DJ/RenderStress.cpp "$tmp/dj.o" -o "$tmp/stress"
 "$tmp/stress"
+clang++ -std=c++17 -pthread -O3 -I"$src/MeloDJ/include" Tests/DJ/ControlRace.cpp "$tmp/dj.o" -o "$tmp/race"
+"$tmp/race"
 if (( $# > 0 )); then cp "$tmp/Sonora-DJ-signals.zip" "$1"; fi

@@ -15,7 +15,7 @@ REV = "a" * 40
 
 
 def validate(watch=True, payload=True, revision=REV, companion="Lxrd.Sonora",
-             root="Lxrd.Sonora", marker=b"now-playing-dj-console", signed=False, beatnet=True):
+             root="Lxrd.Sonora", marker=b"now-playing-dj-console", signed=False, beatnet=True, fixture=None):
     stream = BytesIO()
     base = "Payload/MeloX.app/"
     with ZipFile(stream, "w") as archive:
@@ -25,6 +25,8 @@ def validate(watch=True, payload=True, revision=REV, companion="Lxrd.Sonora",
         archive.writestr(base + "MeloXMoodNet.mlmodelc/data", b"test")
         archive.writestr(base + "MeloXMood-LICENSE.txt", b"Apache License")
         archive.writestr(base + "Signalsmith-LICENSE.txt", b"Signalsmith Audio")
+        if fixture:
+            archive.writestr(base + fixture, b"simulator-only")
         if signed:
             archive.writestr(base + "embedded.mobileprovision", b"denied")
         bundles = {"": root, "PlugIns/MeloXLyricsWidget.appex/": root + ".LyricsWidget"}
@@ -47,7 +49,9 @@ class SonoraPackagingTests(unittest.TestCase):
     def test_invalid(self):
         for case in [dict(payload=False), dict(watch=False), dict(companion="moye.MeloX"),
                      dict(root="moye.MeloX"), dict(revision="c" * 40), dict(signed=True),
-                     dict(marker=b"old"), dict(beatnet=False)]:
+                     dict(marker=b"old"), dict(beatnet=False),
+                     dict(fixture="01-Pulse-120.wav"), dict(fixture="Sounds/04-NoGrid.wav"),
+                     dict(fixture="PlugIns/MeloXTabletUITests.xctest/binary")]:
             with self.subTest(case=case):
                 with self.assertRaises(ValueError):
                     validate(**case)

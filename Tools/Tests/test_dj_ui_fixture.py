@@ -1,5 +1,7 @@
 """Validate the real temporary test project and the four local signal references."""
 import importlib.util
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import os
 import plistlib
@@ -89,10 +91,11 @@ try xml.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
         def report(name):
             return self.root / name
         self.assertTrue(runner.verify_resources(self.root, report))
-        (app / "04-NoGrid.wav").write_bytes(b"")
-        self.assertFalse(runner.verify_resources(self.root, report))
-        (app / "04-NoGrid.wav").unlink()
-        self.assertFalse(runner.verify_resources(self.root, report))
+        with redirect_stdout(StringIO()):
+            (app / "04-NoGrid.wav").write_bytes(b"")
+            self.assertFalse(runner.verify_resources(self.root, report))
+            (app / "04-NoGrid.wav").unlink()
+            self.assertFalse(runner.verify_resources(self.root, report))
 
     def test_wrong_duration_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -134,6 +137,16 @@ if preview.usesDJSignals {
 }
 """)
         exe = str(self.audio / "preview")
+        if sys.platform == "darwin":
+            contents = self.root / "Preview.app/Contents"
+            (contents / "MacOS").mkdir(parents=True)
+            (contents / "Resources").mkdir()
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleExecutable": "preview", "CFBundleIdentifier": "local.sonora.previewcheck",
+                "CFBundlePackageType": "APPL", "CFBundleVersion": "1"}))
+            for name in fixture.FILES:
+                shutil.copyfile(self.audio / name, contents / "Resources" / name)
+            exe = str(contents / "MacOS/preview")
         subprocess.run(["swiftc", str(swift), "-o", exe], check=True)
         for enabled, dj in [("1", "1"), ("1", "0"), ("0", "1")]:
             subprocess.run([exe], env=dict(os.environ, MELOX_UI_PREVIEW=enabled, MELOX_DJ_SIGNAL=dj),
