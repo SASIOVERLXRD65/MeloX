@@ -107,7 +107,7 @@ struct MusicCollectionTrackContent: View {
     let searchQuery: String
     let sourceID: Int
     var albumArtworkURL: URL? = nil
-    var albumArtist: String? = nil
+    var detailAlbum: Album? = nil
     let loadingTitle: String
     let isLoading: Bool
     let failureMessage: String?
@@ -142,7 +142,7 @@ struct MusicCollectionTrackContent: View {
                         searchQuery: searchQuery,
                         sourceID: sourceID,
                         albumArtworkURL: albumArtworkURL,
-                        albumArtist: albumArtist,
+                        detailAlbum: detailAlbum,
                         onPlaySong: onPlaySong,
                         onRemoveSong: onRemoveSong,
                         downloadSelection: downloadSelection,

@@ -6,7 +6,7 @@ struct PlaylistTrackList: View {
     let searchQuery: String
     let sourceID: Int
     let albumArtworkURL: URL?
-    var albumArtist: String? = nil
+    var detailAlbum: Album? = nil
     var onPlaySong: ((Song) async -> Void)?
     var onRemoveSong: ((Song) -> Void)?
     var downloadSelection: MusicCollectionDownloadCoordinator?
@@ -14,7 +14,11 @@ struct PlaylistTrackList: View {
 
     var body: some View {
         let presentation = CollectionTrackPresentation(
-            albumArtist: albumArtist, prefersArtwork: settings.showsCollectionTrackArtwork
+            albumArtist: detailAlbum?.artistText,
+            prefersArtwork: settings.showsCollectionTrackArtwork,
+            albumArtistIDs: detailAlbum?.artists.map(\.id) ?? [],
+            albumPictureID: detailAlbum?.picID,
+            albumArtworkURL: albumArtworkURL
         )
         let keywords = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let entries = tracks.enumerated().filter { keywords.isEmpty || musicCollectionTrackMatches($0.element, keywords: keywords) }
@@ -26,13 +30,16 @@ struct PlaylistTrackList: View {
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(entries, id: \.element.id) { index, song in
+                    let artwork = song.album?.artworkURL(dimension: 160)
+                    let showsArtwork = presentation.showsArtwork(pictureID: song.album?.picID, url: artwork)
                     PlaylistTrackRow(
                         song: song,
                         tracks: visibleTracks,
                         sourceID: sourceID,
                         index: index,
                         presentation: presentation,
-                        albumArtworkURL: albumArtworkURL,
+                        albumArtworkURL: artwork ?? albumArtworkURL,
+                        showsArtwork: showsArtwork,
                         downloadSelection: downloadSelection,
                         onPlaySong: keywords.isEmpty ? onPlaySong : nil,
                         onRemoveSong: onRemoveSong,
@@ -45,7 +52,7 @@ struct PlaylistTrackList: View {
                             .overlay(Color.primary.opacity(0.12))
                             .padding(
                                 .leading,
-                                (presentation.isAlbum ? 48 : (presentation.showsArtwork ? 80 : 72))
+                                (presentation.isAlbum ? (showsArtwork ? 108 : 48) : (showsArtwork ? 80 : 72))
                                     + (isSelectingDownloads ? 36 : 0)
                             )
                             .padding(.trailing, 20)
@@ -67,7 +74,10 @@ private struct PlaylistTrackRow: View {
     let index: Int
     let presentation: CollectionTrackPresentation
     let albumArtworkURL: URL?
-    private var showsArtwork: Bool { presentation.showsArtwork }
+    let showsArtwork: Bool
+    private var showsArtist: Bool {
+        presentation.showsArtist(song.artistText, ids: song.artists.map(\.id))
+    }
     private var isAlbum: Bool { presentation.isAlbum }
     let downloadSelection: MusicCollectionDownloadCoordinator?
     let onPlaySong: ((Song) async -> Void)?
@@ -121,7 +131,7 @@ private struct PlaylistTrackRow: View {
                     }
 
                     if showsArtwork {
-                        ArtworkImage(url: song.album?.artworkURL(dimension: 160) ?? albumArtworkURL, cornerRadius: 5)
+                        ArtworkImage(url: albumArtworkURL, cornerRadius: 5)
                             .frame(width: 48, height: 48)
                     }
 
@@ -133,7 +143,7 @@ private struct PlaylistTrackRow: View {
                             .font(.body)
                             .lineLimit(1)
 
-                        if !usesWideTrackColumns && presentation.showsArtist(song.artistText) {
+                        if !usesWideTrackColumns && showsArtist {
                             Text(song.artistText)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -143,7 +153,7 @@ private struct PlaylistTrackRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     if usesWideTrackColumns {
-                        if presentation.showsArtist(song.artistText) {
+                        if showsArtist {
                             Text(song.artistText)
                                 .font(.body)
                                 .foregroundStyle(.secondary)

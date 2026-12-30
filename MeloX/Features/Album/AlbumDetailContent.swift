@@ -40,7 +40,7 @@ struct AlbumDetailContent: View {
                 searchQuery: searchQuery,
                 sourceID: album.id,
                 albumArtworkURL: album.artworkURL(dimension: 160),
-                albumArtist: album.artistText,
+                detailAlbum: album,
                 loadingTitle: L10n.string("ui.album.loading"),
                 isLoading: isLoading,
                 failureMessage: failureMessage,

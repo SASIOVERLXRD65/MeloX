@@ -13,14 +13,28 @@ class CollectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runner = Path(tmp) / "main.swift"
             runner.write_text("""
+import Foundation
 for artwork in [true, false] {
+    let cover = URL(string: "https://p1.music.126.net/a/123.jpg?param=160y160")
+    let resized = URL(string: "https://p2.music.126.net/a/123.jpg?param=320y320")
+    let guestCover = URL(string: "https://p1.music.126.net/b/456.jpg")
+    let compilation = CollectionTrackPresentation(albumArtist: "Sonora", prefersArtwork: artwork,
+        albumArtistIDs: [42], albumPictureID: 123, albumArtworkURL: cover)
+    precondition(!compilation.showsArtwork(pictureID: 123, url: resized))
+    precondition(!compilation.showsArtwork(pictureID: nil, url: resized))
+    precondition(compilation.showsArtwork(pictureID: 456, url: guestCover) == artwork)
+    precondition(compilation.showsArtwork(pictureID: nil, url: guestCover) == artwork)
+    precondition(compilation.showsArtist("Sonora", ids: [99]))
+    precondition(compilation.showsArtist("Sonora / Luna", ids: [42, 99]))
+    precondition(!compilation.showsArtist("Sonora", ids: [42]))
+    precondition(!compilation.showsArtist("Sonora", ids: [0]))
     let album = CollectionTrackPresentation(albumArtist: "Sonora", prefersArtwork: artwork)
-    precondition(!album.showsArtwork && !album.showsArtist(" Sonora "))
+    precondition(!album.showsArtwork(pictureID: nil, url: nil) && !album.showsArtist(" Sonora "))
     precondition(album.showsArtist("Sonora / Luna") && album.showsArtist("Luna"))
     let unknown = CollectionTrackPresentation(albumArtist: "", prefersArtwork: artwork)
-    precondition(!unknown.showsArtwork && unknown.showsArtist("Luna"))
+    precondition(!unknown.showsArtwork(pictureID: nil, url: nil) && unknown.showsArtist("Luna"))
     let playlist = CollectionTrackPresentation(albumArtist: nil, prefersArtwork: artwork)
-    precondition(playlist.showsArtwork == artwork && playlist.showsArtist("Sonora"))
+    precondition(playlist.showsArtwork(pictureID: nil, url: nil) == artwork && playlist.showsArtist("Sonora"))
 }
 print("PASS: album-only suppression, guest credits, regular playlist preferences")
 """)
