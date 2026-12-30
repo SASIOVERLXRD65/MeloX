@@ -159,6 +159,59 @@ import Foundation
     precondition(fallback == nil)
   }
 
+  // A boundary strictly beyond the stretcher's pre-read samples must not
+  // trigger an audible new attack or break phase history during a live edit.
+  static func checkLoopEditsAndBass() {
+    let tones = [55.0, 82.0, 247.0, 523.0]
+    let level = 5500.0 / 32768
+    let reference = clip(4) { n in
+      let phase = 2 * Double.pi * Double(n) / Double(hz)
+      let x = level * tones.reduce(0.0) { $0 + sin(phase * $1) }
+      return (x, x)
+    }
+    for rate in [0.92, 1.08] {
+      let base = DJMixer()!
+      let edit = DJMixer()!
+      for mixer in [base, edit] {
+        precondition(mixer.mount(0, reference.sharedCopy()!))
+        precondition(mixer.set(.speed(rate)) && mixer.set(.play(true)))
+        render(mixer, hz)
+      }
+      var samples: [Float] = []
+      for i in 0..<8 {
+        let end = i % 2 == 0 ? 3.8 : 0.0
+        precondition(edit.set(.loop(0, end)))
+        let x = render(edit, hz / 4)
+        precondition(x == render(base, hz / 4))
+        samples += x
+      }
+      // Measure each tone in 250 ms Hann windows. A single 880 Hz pitch
+      // check cannot detect loss of adjacent low-frequency components.
+      let block = hz / 4
+      var levels: [Double] = []
+      for tone in tones {
+        var amplitude = 0.0
+        for chunk in 0..<8 {
+          var re = 0.0
+          var im = 0.0
+          for i in 0..<block {
+            let phase = 2 * Double.pi * Double(i) / Double(hz)
+            let x = Double(samples[chunk * block + i]) * (1 - cos(phase * 4))
+            re += x * cos(phase * tone)
+            im += x * sin(phase * tone)
+          }
+          amplitude += hypot(re, im) * 2 / Double(block * 8)
+        }
+        let db = 20 * log10(amplitude / (0.82 * level))
+        precondition((-3.0...2.0).contains(db))
+        levels.append(db)
+      }
+      print(
+        "PASS: future loop edits sample-identical, \(rate)x 55/82/247/523 Hz change (dB)",
+        levels.map { String(format: "%.2f", $0) })
+    }
+  }
+
   static func checkStretchedLoop() {
     for rate in [0.92, 1.08] {
       let m = DJMixer()!
@@ -189,6 +242,7 @@ import Foundation
   }
 
   static func main() throws {
+    checkLoopEditsAndBass()
     checkStretchedLoop()
     if CommandLine.arguments.count > 1 { try checkFixtures(CommandLine.arguments[1]) }
     checkStrip(55) { $0.low = -36 }

@@ -264,7 +264,12 @@ struct DJAudio {
         if (c.side<0 || c.side>1) return false;
         collect();
         unsigned index=writer.load(std::memory_order_relaxed);
-        if (index-collected >= capacity) return false;
+        // Leave room for both touch-up events, transport and interruption
+        // commands even when continuous controls outrun one audio callback.
+        const bool continuous=c.op==Mix || c.op==Cross || c.op==Speed ||
+                              c.op==Seek || (c.op==Scratch && c.x);
+        const unsigned ceiling=capacity-(continuous ? 16 : 0);
+        if (index-collected >= ceiling) return false;
         queue[index%capacity]=c;
         writer.store(index+1,std::memory_order_release);
         return true;
@@ -301,11 +306,20 @@ struct DJAudio {
                     d.resetPosition(d.scratching ? d.pos : d.target);
                 }
                 break;
-            case Loop:
+            case Loop: {
                 plan={};
-                d.loopA=limit(c.x*hz,0,d.length()); d.loopB=limit(c.y*hz,0,d.length());
-                if (d.loopB-d.loopA<quantum*2) d.loopA=d.loopB=0;
-                d.resetPosition(d.pos); break;
+                double start=limit(c.x*hz,0,d.length()), end=limit(c.y*hz,0,d.length());
+                if (end-start < quantum*2) start=end=0;
+                if (start==d.loopA && end==d.loopB) break;
+                // Editing a future boundary does not change any samples already
+                // fed to the stretcher. Preserve phase, filters and gain ramps.
+                bool wrapped = d.primed && ((d.loopB>0 && d.feed>d.loopB) ||
+                                          (end>0 && d.feed>end));
+                d.loopA=start;
+                d.loopB=end;
+                if (wrapped) d.resetPosition(d.pos);
+                break;
+            }
             case Mix: d.goal=c.strip; break;
             case Cross: plan={}; goal=limit(c.x,0,1); break;
             case Pause: paused=c.x; break;

@@ -9,7 +9,9 @@ nonisolated struct Song: Sendable {
   var musicSource: Int? { nil }
   var isPodcastProgram: Bool { false }
 }
-nonisolated struct PlaybackSource: Sendable { let url = URL(fileURLWithPath: "/test-signal.wav") }
+nonisolated struct PlaybackSource: Sendable {
+  var url = URL(fileURLWithPath: "/test-signal.wav")
+}
 final class LibraryStore {
   var isLoggedIn = true
   var list = (1...270).map { Song(id: $0) } + [Song(id: 170)]
@@ -24,6 +26,12 @@ final class NeteaseAPI {
   func similarSongs(id: Int) async throws -> [Song] { [Song(id: 1), Song(id: 3), Song(id: 4)] }
   func djPlaybackSource(for song: Song) async throws -> PlaybackSource {
     if song.id == 9 { throw DJError.unavailable }
+    let sources = ["01-Pulse-120", "02-Pulse-125", "03-Pulse-118", "04-NoGrid"]
+    if (900000..<900004).contains(song.id) {
+      return PlaybackSource(
+        url: URL(fileURLWithPath: CommandLine.arguments[1])
+          .appendingPathComponent(sources[song.id - 900000] + ".wav"))
+    }
     return PlaybackSource()
   }
 }
@@ -60,6 +68,21 @@ actor DJLoader {
     progress: @escaping @MainActor @Sendable (String) -> Void
   ) async throws -> DJPrepared {
     try Task.checkCancellation()
+    if (900000..<900004).contains(song.id) {
+      // No model, network, AVFoundation or substitute timestamps. Use the
+      // same read queue, RIFF reader and transient detector as production.
+      return try await DJWork.read { token in
+        guard
+          let buffer = try DJWaveFile.read(source.url, check: token.check, consume: { _, _, _ in })
+        else { throw DJError.unavailable }
+        let wave = buffer.waveform()
+        let record = DJRecord(
+          id: song.id, fingerprint: source.url.lastPathComponent,
+          head: DJGrid.measure(wave, tail: false, model: nil),
+          tail: DJGrid.measure(wave, tail: true, model: nil))
+        return DJPrepared(buffer: buffer, waveform: wave, record: record)
+      }
+    }
     let buffer = DJBuffer()!
     var data = [Int16](repeating: 0, count: 2 * 44100 * 20)
     for beat in 0..<40 {
@@ -171,6 +194,25 @@ actor DJLoader {
     DJOutput.advance(s, 0.3)
     precondition(workspace.session === s && DJOutput.current === port)
     precondition(abs(s.meters!.a.time - 0.5) < 0.001)
+    let renderer = port!.mixer
+    for i in 0...1 { s.scratch(true, target: 0.5, side: i) }
+    var accepted = 0
+    while renderer.set(.mix(DJStrip())) { accepted += 1 }
+    precondition(accepted == 238)
+    s.pause()
+    DJOutput.advance(s)
+    precondition(s.paused && !s.meters!.a.scratching && !s.meters!.b.scratching)
+    s.pause()
+    DJOutput.advance(s)
+    // Saturate even the reserve. A queued touch-up must be retried by tick.
+    s.scratch(true, target: 0.5, side: 0)
+    while renderer.set(.play(false), on: 1) {}
+    s.releasePlatters()
+    DJOutput.advance(s)
+    precondition(s.meters!.a.scratching)
+    DJOutput.advance(s)
+    precondition(!s.meters!.a.scratching)
+    print("PASS: both scratch releases and pause under saturation, retry after full command queue")
     s.mode(true)
     DJOutput.advance(s, 0.1)
     precondition(s.automatic && s.meters!.armed)
@@ -203,11 +245,58 @@ actor DJLoader {
     )
   }
 
+  @MainActor static func checkFourFiles(_ defaults: UserDefaults) async throws {
+    let player = PlayerStore()
+    player.currentSong = nil
+    player.isPlaying = false
+    let library = LibraryStore()
+    library.isLoggedIn = false
+    let workspace = DJWorkspace(
+      player: player, library: library, api: NeteaseAPI(),
+      downloads: DownloadStore(), defaults: defaults)
+    let songs = (900000..<900004).map { Song(id: $0) }
+    workspace.begin(
+      DJStart(
+        first: songs[0], second: songs[1], candidates: songs,
+        favorites: false, manual: false))
+    let session = workspace.session!
+    try await waitFor { session.active || session.failure != nil }
+    precondition(session.active)
+    let output = DJOutput.current!
+    var observedBlends = Set<Int>()
+    var next = 0
+    // Render faster than wall clock. Let the actual loader and observer
+    // replenish each deck before advancing the next virtual output block.
+    for _ in 0..<500 {
+      DJOutput.advance(session, 0.25)
+      let meters = session.meters!
+      if meters.blending { observedBlends.insert(meters.handoffs) }
+      if meters.handoffs > next {
+        next += 1
+        precondition(meters.handoffs == next)
+        precondition(session.sides[next % 2]?.song.id == songs[next].id)
+        precondition(meters[next % 2].playing)
+        if next == 3 { break }
+        try await waitFor { session.loadingSide == nil }
+        precondition(session.sides[1 - next % 2]?.song.id == songs[next + 1].id)
+      }
+    }
+    precondition(next == 3 && observedBlends == [0, 1])
+    precondition(workspace.session === session && DJOutput.current === output)
+    precondition(player.currentSong == nil && player.toggles == 0 && session.queue.isEmpty)
+    workspace.end()
+    print(
+      "PASS: empty-player Auto DJ, four generated WAVs, two measured blends, no-grid handoff on one renderer"
+    )
+  }
+
   @MainActor static func main() async throws {
     try await checkDeadline()
     let suite = UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
+    try await checkFourFiles(defaults)
+    defaults.removePersistentDomain(forName: suite)
     try await checkWorkspace(defaults)
     defaults.removePersistentDomain(forName: suite)
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(suite)

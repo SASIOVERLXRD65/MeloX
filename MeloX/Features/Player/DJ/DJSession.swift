@@ -92,6 +92,7 @@ struct DJStart {
   private var resumeAllowed = false
   private var originalSeek = 0
   @ObservationIgnored private var touches = [Int: Double]()
+  @ObservationIgnored private var pendingReleases = [Int: Double]()
   private var seen = Set<Int>()
   private var skipped = Set<Int>()
   private var smart = [Song]()
@@ -337,6 +338,9 @@ struct DJStart {
     // A sample-rate/route renegotiation can stop AVAudioEngine without an
     // interruption-began notification. Require an explicit resume in that case.
     if !interrupted, output?.running == false { interrupt() }
+    for (side, time) in pendingReleases where m.set(.scratch(false, time), on: side) {
+      pendingReleases[side] = nil
+    }
     let state = m.snapshot
     if meters != state { meters = state }
     if automatic && cross != state.cross { cross = state.cross }
@@ -729,15 +733,22 @@ struct DJStart {
   func scratch(_ touching: Bool, target: Double, side s: Int) {
     if touching {
       guard !automatic, !paused, sides[s] != nil else { return }
+      pendingReleases[s] = nil
       touches[s] = target
     } else if touches.removeValue(forKey: s) == nil {
       return
     }
     sides[s]?.loopBeats = 0
-    if send(.scratch(touching, target), s) && !touching { advance(1) }
+    if send(.scratch(touching, target), s) {
+      if !touching { advance(1) }
+    } else if !touching {
+      pendingReleases[s] = target
+    }
   }
   func releasePlatters() {
-    for (side, time) in touches { send(.scratch(false, time), side) }
+    for (side, time) in touches where !send(.scratch(false, time), side) {
+      pendingReleases[side] = time
+    }
     touches.removeAll()
   }
   func speed(_ rate: Double, side: Int) {
@@ -745,8 +756,7 @@ struct DJStart {
     send(.speed(rate), side)
   }
   func setStrip(_ value: DJStrip, side: Int) {
-    strips[side] = value
-    send(.mix(value), side)
+    if send(.mix(value), side) { strips[side] = value }
   }
   func setCross(_ value: Float) {
     guard !automatic else { return }
