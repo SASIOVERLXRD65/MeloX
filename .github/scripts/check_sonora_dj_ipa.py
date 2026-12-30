@@ -53,7 +53,7 @@ def check(archive, revision, with_watch):
             raise ValueError("Invalid executable for " + expected)
         if not folder:
             code = archive.read(binary)
-            if b"now-playing-dj-console" not in code:
+            if not all(marker in code for marker in (b"now-playing-dj-console", b"ui.navigation.dj")):
                 raise ValueError("Missing DJ entry point in application")
             main_digest = sha256(code).hexdigest()
         print(revision, expected, info["CFBundleShortVersionString"], info["CFBundleVersion"])

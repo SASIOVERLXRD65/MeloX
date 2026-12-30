@@ -64,14 +64,14 @@ enum MeloXDesignPreview {
                 id: 901_000 + index,
                 name: ["此刻的音乐", "午后漫游", "夜色与旋律", "重新出发", "晴空", "晚安电台"][index % 6],
                 artists: [Artist(id: 900_000, name: "MeloX")],
-                album: Album(id: 901_000 + index, name: "音乐时刻", picURL: covers[index % covers.count]),
+                album: Album(id: 901_000 + index, name: "音乐时刻", picURL: usesDJSignals ? nil : covers[index % covers.count]),
                 durationMS: 214_000
             )
         }
         return Playlist(
             id: 3778678,
             name: "热歌榜",
-            coverURLString: "https://p1.music.126.net/0SUEG8yDACfx0Bw2MYFv4Q==/109951170048519512.jpg",
+            coverURLString: usesDJSignals ? nil : "https://p1.music.126.net/0SUEG8yDACfx0Bw2MYFv4Q==/109951170048519512.jpg",
             playlistDescription: "云音乐热歌榜，每日更新。",
             trackCount: tracks.count,
             updateFrequency: "每日更新",
@@ -87,7 +87,7 @@ enum MeloXDesignPreview {
             Playlist(
                 id: 902_000 + index,
                 name: title,
-                coverURLString: covers[index % covers.count],
+                coverURLString: usesDJSignals ? nil : covers[index % covers.count],
                 trackCount: 24,
                 playCount: 35_000,
                 copywriter: "为你推荐"
@@ -101,7 +101,7 @@ enum MeloXDesignPreview {
             Playlist(
                 id: 900_000 + index,
                 name: name,
-                coverURLString: covers[index % covers.count],
+                coverURLString: usesDJSignals ? nil : covers[index % covers.count],
                 trackCount: 24,
                 copywriter: "精选音乐 · 随时聆听"
             )

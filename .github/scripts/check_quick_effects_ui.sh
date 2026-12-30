@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Run only the synthetic Now Playing fixture, once on each device family.
+# DJ runs both entry points on synthetic signals. Keep the older quick effects run independent.
 set -euo pipefail
 mkdir -p reports
 test_method="${1:-testQuickEffectsRotation}"
 case "$test_method" in
-  testQuickEffectsRotation|testDJFromNowPlaying) ;;
+  testQuickEffectsRotation) ;;
+  testDJFromMainTab|testDJFromNowPlaying) test_method=testDJFromMainTab ;;
   *) echo "Unknown UI test"; exit 1;;
 esac
-xcrun simctl list devices available -j | python3 -c '
+if [[ "$test_method" == testDJFromMainTab ]]; then
+  xcrun simctl list devices available -j | python3 .github/scripts/run_dj_ui.py select reports
+else
+  xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
 for family in ("iPhone", "iPad"):
@@ -17,6 +21,7 @@ for family in ("iPhone", "iPad"):
         sys.exit("Missing iOS 27 simulator for " + family)
     print(udid)
 ' > reports/quick-effects-devices.txt
+fi
 
 # The UI target is injected only for simulator tests. Leave the checkout intact.
 project=MeloX.xcodeproj/project.pbxproj
@@ -24,7 +29,7 @@ scheme=MeloX.xcodeproj/xcshareddata/xcschemes/MeloX.xcscheme
 scratch=$(mktemp -d)
 cp "$project" "$scheme" "$scratch/"
 trap 'cp "$scratch/project.pbxproj" "$project"; cp "$scratch/MeloX.xcscheme" "$scheme"' EXIT
-if [[ "$test_method" == testDJFromNowPlaying ]]; then
+if [[ "$test_method" == testDJFromMainTab ]]; then
   mkdir "$scratch/signals"
   python3 Tests/DJ/make_signals.py "$scratch/signals"
   python3 .github/scripts/prepare_ipad_ui_tests.py "$scratch/signals"

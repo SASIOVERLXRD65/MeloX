@@ -87,6 +87,13 @@ struct DJStage: View {
   }
 }
 
+private extension DJSession {
+  var clockLabel: String {
+    DJStyle.clock(meters?[dominant].time ?? 0) + " / "
+      + DJStyle.clock(sides[dominant]?.duration ?? 0)
+  }
+}
+
 struct DJAccessory: View {
   let session: DJSession
   let showConsole: () -> Void
@@ -102,7 +109,10 @@ struct DJAccessory: View {
             .font(.subheadline).lineLimit(1)
           Spacer(minLength: 0)
         }.contentShape(Rectangle())
-      }.accessibilityIdentifier("dj-restore")
+      }
+      .accessibilityLabel("返回 DJ 混音台")
+      .accessibilityValue(Text(verbatim: session.clockLabel))
+      .accessibilityIdentifier("dj-restore")
       Button(action: session.pause) {
         Image(systemName: session.paused ? "play.fill" : "pause.fill")
           .frame(width: 40, height: 42)
@@ -328,9 +338,7 @@ private struct DJConsole: View {
         } else if s.canLoadNext {
           Button("继续选曲") { s.loadNext() }.accessibilityIdentifier("dj-load-next")
         }
-        let clock =
-          DJStyle.clock(s.meters?[s.dominant].time ?? 0) + " / "
-          + DJStyle.clock(s.sides[s.dominant]?.duration ?? 0)
+        let clock = s.clockLabel
         Text(verbatim: clock)
           .monospacedDigit().fixedSize()
           .accessibilityLabel(Text(verbatim: clock)).accessibilityIdentifier("dj-clock")

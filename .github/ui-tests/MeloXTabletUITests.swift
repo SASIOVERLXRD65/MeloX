@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor
 final class MeloXTabletUITests: XCTestCase {
@@ -44,9 +45,156 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(visibleFeatured.map(\.maxX).max()), gridRight, accuracy: 1.5, "The feature row and playlist grid must share their right edge.")
     }
 
+    // Observe the AVAudioSourceNode's reported time, not an animation counter.
+    private func clockAdvanced(_ clock: XCUIElement, from value: String) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if clock.exists {
+                let actual = clock.identifier == "dj-restore" ? (clock.value as? String ?? "") : clock.label
+                if actual.contains(" / "), actual != value { return true }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return false
+    }
+
+    func testDJFromMainTab() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["MELOX_DJ_SIGNAL"] = "1"
+        app.launchEnvironment["MELOX_DJ_EMPTY"] = "1"
+        print("[DJ UI] main-launch")
+        app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        let elements = app.descendants(matching: .any)
+        func step(_ name: String, captureScreen: Bool = false) {
+            print("[DJ UI] main-\(name)")
+            XCTContext.runActivity(named: "DJ · main-" + name) { _ in
+                if captureScreen && app.state == .runningForeground {
+                    self.capture("dj-main-" + name, app: app)
+                }
+            }
+        }
+        func check(_ passed: Bool, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+            if !passed { step("failed-" + name, captureScreen: true) }
+            XCTAssertTrue(passed, "DJ · main-" + name, file: file, line: line)
+        }
+        func primary(_ title: String, icon: String) -> XCUIElement {
+            let query = NSPredicate(format: "label == %@ OR identifier == %@ OR identifier == %@", title, title, icon)
+            // Do not let a matching title in the page body satisfy a primary navigation check.
+            if tablet { return app.cells.matching(query).firstMatch }
+            return app.tabBars.buttons.matching(query).firstMatch
+        }
+        func hit(_ button: XCUIElement, _ name: String, timeout: TimeInterval = 6) {
+            check(button.wait(for: \.isHittable, toEqual: true, timeout: timeout), name)
+            button.tap()
+        }
+        let dj = primary("DJ 模式", icon: "opticaldisc")
+        let home = primary("首页", icon: "house")
+        check(dj.waitForExistence(timeout: 20), "primary-dj")
+        if !tablet {
+            XCTAssertGreaterThan(dj.frame.midY, app.frame.midY, "DJ must be in the bottom tab bar")
+        }
+        step("navigation", captureScreen: true)
+        hit(dj, "open")
+        let first = app.buttons["dj-track-900000"].firstMatch
+        let second = app.buttons["dj-track-900001"].firstMatch
+        let start = app.buttons["dj-start"].firstMatch
+        check(first.waitForExistence(timeout: 8), "signals")
+        check(!app.buttons["dj-current"].firstMatch.exists, "no-ordinary-track")
+        check(start.exists && !start.isEnabled, "no-auto-start")
+        hit(first, "assign-a")
+        check(start.isEnabled, "a-selected")
+        hit(app.buttons["dj-clear"].firstMatch, "cancel-selection")
+        check(!start.isEnabled, "cleared")
+        func choosePair() {
+            hit(first, "load-a")
+            hit(second, "load-b")
+            check(app.buttons["dj-slot-0"].firstMatch.value as? String == "01-Pulse-120", "selected-a")
+            check(app.buttons["dj-slot-1"].firstMatch.value as? String == "02-Pulse-125", "selected-b")
+            hit(app.segmentedControls.buttons["专业手动"].firstMatch, "choose-manual")
+        }
+        choosePair()
+        step("decks-selected", captureScreen: true)
+        hit(start, "prepare")
+        // An immediate cache hit can go directly to playback. Never introduce
+        // an artificial preparation delay just to expose the cancel control.
+        let cancel = app.buttons["dj-cancel"].firstMatch
+        if cancel.exists && cancel.isHittable && cancel.label == "取消准备" {
+            cancel.tap()
+            check(first.waitForExistence(timeout: 6), "cancelled-before-takeover")
+            step("preparation-cancelled")
+            choosePair()
+            hit(start, "start-after-cancel")
+        } else {
+            step("no-cancellable-window")
+        }
+        let outcome = elements.matching(NSPredicate(
+            format: "identifier IN %@", ["dj-failure", "dj-exit"] as NSArray)).firstMatch
+        if !outcome.waitForExistence(timeout: 90) {
+            step("failed-preparing", captureScreen: true)
+            let progress = elements["dj-stage"].firstMatch
+            XCTFail("DJ preparation stalled at \(progress.exists ? progress.label : "no preparation view")")
+            return
+        }
+        if outcome.identifier == "dj-failure" {
+            step("failed-source", captureScreen: true)
+            XCTFail("DJ preparation failed · \(outcome.label)")
+            return
+        }
+        let clock = app.staticTexts["dj-clock"].firstMatch
+        check(clock.waitForExistence(timeout: 5) && clock.label.contains("00:36"), "real-duration")
+        let manual = app.segmentedControls.buttons["手动"].firstMatch
+        check(manual.isSelected, "manual-active")
+        check(clockAdvanced(clock, from: clock.label), "live-clock")
+        let pause = app.buttons["dj-pause"].firstMatch
+        hit(pause, "pause")
+        check(pause.wait(for: \.label, toEqual: "继续播放", timeout: 5), "frozen")
+        let frozen = clock.label
+        step("workbench", captureScreen: true)
+        hit(home, "leave-tab")
+        hit(dj, "return-tab")
+        check(clock.waitForExistence(timeout: 6) && clock.label == frozen && manual.isSelected, "same-session")
+        hit(app.buttons["dj-expand"].firstMatch, "expand")
+        let collapse = app.buttons["dj-collapse"].firstMatch
+        check(collapse.waitForExistence(timeout: 6), "immersive")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        check(collapse.wait(for: \.isHittable, toEqual: true, timeout: 6), "rotation")
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        check(clock.label == frozen, "rotation-clock")
+        if tablet {
+            let a = elements["dj-platter-0"].firstMatch
+            let b = elements["dj-platter-1"].firstMatch
+            check(a.exists && b.exists && a.frame.maxX < b.frame.minX, "separate-platters")
+        }
+        step("immersive-landscape", captureScreen: true)
+        XCUIDevice.shared.orientation = .portrait
+        hit(collapse, "collapse")
+        check(collapse.waitForNonExistence(timeout: 6), "back-to-tab")
+        hit(pause, "resume")
+        check(clockAdvanced(clock, from: frozen), "resumed")
+        hit(home, "switch-playing")
+        let accessory = app.buttons["dj-restore"].firstMatch
+        check(accessory.waitForExistence(timeout: 6), "accessory")
+        let awayTime = accessory.value as? String ?? ""
+        check(awayTime.contains(" / ") && clockAdvanced(accessory, from: awayTime), "offscreen-clock")
+        hit(accessory, "restore")
+        check(clock.waitForExistence(timeout: 6) && manual.isSelected, "restored-manual")
+        let auto = app.segmentedControls.buttons["自动"].firstMatch
+        hit(auto, "auto")
+        check(auto.wait(for: \.isSelected, toEqual: true, timeout: 5), "auto-active")
+        hit(app.buttons["dj-exit"].firstMatch, "end")
+        check(home.wait(for: \.isSelected, toEqual: true, timeout: 6), "previous-page")
+        check(!accessory.exists, "player-still-empty")
+        hit(dj, "reopen")
+        check(first.waitForExistence(timeout: 6) && !start.isEnabled, "new-selection")
+        step("returned", captureScreen: true)
+    }
+
     func testDJFromNowPlaying() {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
         app.launchEnvironment["MELOX_DJ_SIGNAL"] = "1"
@@ -67,16 +215,15 @@ final class MeloXTabletUITests: XCTestCase {
             XCTAssertTrue(result, "DJ · " + name, file: file, line: line)
         }
         func assertProgress(_ clock: XCUIElement, from label: String, stepName: String) {
-            let change = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "label != %@", label), object: clock)
-            let result = XCTWaiter.wait(for: [change], timeout: 5)
-            if result != .completed { step("failed-" + stepName, screenshot: true) }
-            XCTAssertEqual(result, .completed, "DJ · \(stepName) from \(label)")
+            let moved = clockAdvanced(clock, from: label)
+            if !moved { step("failed-" + stepName, screenshot: true) }
+            XCTAssertTrue(moved, "DJ · \(stepName) from \(label)")
             XCTAssertTrue(clock.exists)
         }
 
         step("launch")
         app.launch()
+        XCUIDevice.shared.orientation = .portrait
         let queue = app.buttons["queue-shuffle"].firstMatch
         let more = app.buttons["now-playing-more"].firstMatch
         let favorite = app.buttons["now-playing-favorite"].firstMatch

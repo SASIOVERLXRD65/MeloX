@@ -15,7 +15,7 @@ REV = "a" * 40
 
 
 def validate(watch=True, payload=True, revision=REV, companion="Lxrd.Sonora",
-             root="Lxrd.Sonora", marker=b"now-playing-dj-console", signed=False, beatnet=True, fixture=None):
+             root="Lxrd.Sonora", marker=b"now-playing-dj-console ui.navigation.dj", signed=False, beatnet=True, fixture=None):
     stream = BytesIO()
     base = "Payload/MeloX.app/"
     with ZipFile(stream, "w") as archive:
@@ -49,7 +49,7 @@ class SonoraPackagingTests(unittest.TestCase):
     def test_invalid(self):
         for case in [dict(payload=False), dict(watch=False), dict(companion="moye.MeloX"),
                      dict(root="moye.MeloX"), dict(revision="c" * 40), dict(signed=True),
-                     dict(marker=b"old"), dict(beatnet=False),
+                     dict(marker=b"old"), dict(marker=b"now-playing-dj-console"), dict(beatnet=False),
                      dict(fixture="01-Pulse-120.wav"), dict(fixture="Sounds/04-NoGrid.wav"),
                      dict(fixture="PlugIns/MeloXTabletUITests.xctest/binary")]:
             with self.subTest(case=case):
