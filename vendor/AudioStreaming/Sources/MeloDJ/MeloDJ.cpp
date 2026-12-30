@@ -137,10 +137,32 @@ struct Deck {
         stretch.process(in,consume,out,n);
     }
     void render(int count) {
+        if (!playing && !scratching && !ramp) {
+            // No recursive filter state is needed on an idle deck. All
+            // transport starts reset the filters and ramp from the last frame.
+            const float decay = std::pow(.99985f, float(count));
+            strip = goal;
+            for (int c=0;c<2;++c) {
+                std::fill_n(output[c],count,0.f);
+                last[c]=0;
+                peak[c] = peak[c] > 1e-8f ? peak[c]*decay : 0;
+            }
+            return;
+        }
         int base = 0;
         while (base < count) {
-            if (playing && !scratching && loopB > loopA && pos >= loopB)
-                resetPosition(loopA + std::fmod(pos-loopA,loopB-loopA));
+            if (playing && !scratching && loopB > loopA && pos >= loopB) {
+                const double next = loopA + std::fmod(pos-loopA,loopB-loopA);
+                if (rate!=1 && primed) {
+                    // sample() already wrapped the STFT lookahead through the
+                    // loop. Rebase the fractional input cursor, keeping phase
+                    // history and avoiding a fresh FFT pre-roll on every lap.
+                    const double rebased = feed+remainder-(pos-next);
+                    feed = int(rebased);
+                    remainder = rebased-feed;
+                    pos = next;
+                } else resetPosition(next);
+            }
             if (pos >= length() && !scratching) playing = false;
             int n = count-base;
             if (playing && !scratching) {
@@ -176,7 +198,8 @@ struct Deck {
         if (!scratching && pos >= length() && loopB <= loopA) playing = false;
     }
     DJChannel read() const {
-        return {pos/hz,rate,peak[0],peak[1],playing,pcm && pos>=length(),pcm!=nullptr,retireRequests};
+        return {pos/hz,rate,loopA/hz,loopB/hz,peak[0],peak[1],playing,pcm && pos>=length(),
+                pcm!=nullptr,scratching,retireRequests};
     }
 };
 
@@ -370,20 +393,29 @@ void dj_render(DJAudio *p,float *l,float *r,int size) {
         int n=p->boundary(std::min(size,quantum));
         Deck &a=p->decks[0], &b=p->decks[1];
         a.render(n); b.render(n);
+        float u=0, v=0, lastCross=-1;
         for (int i=0;i<n;++i) {
             if (p->plan.blending) {
                 float x=float(++p->plan.ticks)/p->plan.duration;
                 p->cross=p->plan.out ? 1-x : x;
-            } else p->cross+=(p->goal-p->cross)*.01f;
-            double angle=p->cross*pi*.5;
-            float u=std::cos(angle), v=std::sin(angle);
+            } else if (p->goal != p->cross) {
+                float diff = p->goal-p->cross;
+                p->cross = std::abs(diff)<.00001f ? p->goal : p->cross+diff*.01f;
+            }
+            if (p->cross!=lastCross) {
+                lastCross = p->cross;
+                double angle=p->cross*pi*.5;
+                u=p->cross==1 ? 0 : std::cos(angle);
+                v=p->cross==0 ? 0 : std::sin(angle);
+            }
             auto mix=[&](int c){ return .82f*(u*a.output[c][i]+v*b.output[c][i]); };
             float x=mix(0),y=mix(1);
             float level=std::max(std::abs(x),std::abs(y));
             p->protection=std::min(p->protection+(1-p->protection)*.00028f,.97f/std::max(level,.97f));
             *l++=x*p->protection; *r++=y*p->protection;
             p->peak=std::max(p->peak*.99985f,level*p->protection);
-            float wa=a.playing ? u*a.strip.gain : 0, wb=b.playing ? v*b.strip.gain : 0;
+            float wa=(a.playing || a.scratching) ? u*a.strip.gain : 0;
+            float wb=(b.playing || b.scratching) ? v*b.strip.gain : 0;
             if (std::abs(wa-wb)>.005f) p->leader=wb>wa;
         }
         if (p->plan.blending && p->plan.ticks>=p->plan.duration) p->finish();

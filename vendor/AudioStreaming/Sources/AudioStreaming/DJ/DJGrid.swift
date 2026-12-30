@@ -218,3 +218,22 @@ public struct DJTransition: Equatable, Sendable {
     overlap = 0
   }
 }
+
+// Both lanes span ten seconds of *output*, even when their source tempos differ.
+// Positions, wave bins, cue points and loop bounds remain in source seconds.
+public struct DJWaveWindow: Sendable {
+  public let center: Double
+  public let span: Double
+  public init(center: Double, rate: Double) {
+    self.center = center.isFinite ? max(0, center) : 0
+    self.span = 10 * ((0.92...1.08).contains(rate) ? rate : 1)
+  }
+  public func time(at fraction: Double) -> Double { center + (fraction - 0.5) * span }
+  public func fraction(at time: Double) -> Double { 0.5 + (time - center) / span }
+  public func binRange(from left: Double, through right: Double, count: Int) -> Range<Int>? {
+    let lower = max(0, floor(time(at: left) * 200))
+    let upper = min(Double(count), ceil(time(at: right) * 200))
+    guard lower < upper else { return nil }
+    return Int(lower)..<Int(upper)
+  }
+}

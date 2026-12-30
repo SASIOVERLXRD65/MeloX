@@ -5,53 +5,82 @@ import SwiftUI
 struct DJWave: View {
   let s: DJSession
   let index: Int
-  @State private var origin: Double?
+  @State private var origin: DJWaveWindow?
   var body: some View {
     let side = s.sides[index]
-    let time = s.meters?[index].time ?? 0
+    let position = s.meters?[index]
+    let time = position?.time ?? 0
+    let window = DJWaveWindow(center: time, rate: position?.rate ?? 1)
     let grid = side?.grid(at: time)
     let tint = DJStyle.ink(index)
     GeometryReader { proxy in
       Canvas { ctx, size in
-        guard let side else { return }
-        let scale = Double(size.width) / 10
+        guard let side, size.width > 0 else { return }
+        let width = Double(size.width)
         let middle = size.height / 2
+        if let position, position.loopEnd > position.loopStart {
+          let x = max(0, window.fraction(at: position.loopStart))
+          let y = min(1, window.fraction(at: position.loopEnd))
+          if y > x {
+            let active = CGRect(x: x * width, y: 0, width: (y - x) * width, height: size.height)
+            ctx.fill(Path(active), with: .color(tint.opacity(0.19)))
+            ctx.fill(
+              Path(CGRect(x: active.minX, y: 0, width: active.width, height: 2)),
+              with: .color(tint))
+          }
+        }
         var peaks = Path()
         for pixel in stride(from: 0, to: Int(size.width), by: 2) {
-          let sample = (time + Double(pixel) / scale - 5) * 200
-          let first = Int(sample)
-          guard side.waveform.indices.contains(first) else { continue }
-          let end = min(first + max(1, Int(400 / scale)), side.waveform.count)
-          let peak = side.waveform[first..<end].max() ?? 0
+          guard
+            let bins = window.binRange(
+              from: Double(pixel) / width,
+              through: Double(pixel + 2) / width,
+              count: side.waveform.count)
+          else { continue }
+          let peak = side.waveform[bins].max() ?? 0
           let height = max(0.4, middle * CGFloat(peak).squareRoot())
           peaks.move(to: CGPoint(x: CGFloat(pixel), y: middle - height))
           peaks.addLine(to: CGPoint(x: CGFloat(pixel), y: middle + height))
         }
         ctx.stroke(peaks, with: .color(tint.opacity(0.8)), lineWidth: 1.6)
         if let g = grid {
-          let begin = Int(floor((time - 5 - g.anchor) / g.period))
-          for i in begin...(begin + Int(10 / g.period) + 2) {
+          let begin = Int(floor((window.time(at: 0) - g.anchor) / g.period))
+          for i in begin...(begin + Int(window.span / g.period) + 2) {
             let t = g.anchor + Double(i) * g.period
             guard t >= 0, t < side.duration else { continue }
-            let x = (t - time + 5) * scale
+            let x = window.fraction(at: t) * width
             let strong = g.reliable && i % 4 == 0
             let line = CGRect(x: x, y: 0, width: 1, height: strong ? size.height : 9)
             ctx.fill(Path(line), with: .color(.white.opacity(strong ? 0.62 : 0.26)))
           }
         }
+        // The cue and pads always point at source positions, even during a tempo drag.
+        for i in -1..<8 {
+          guard let mark = (i == -1 ? side.record.cue : side.record.pads[i]) else { continue }
+          let x = window.fraction(at: mark) * width
+          guard x >= 0, x <= width else { continue }
+          let color = i == -1 ? Color.white : DJStyle.pad(i)
+          ctx.fill(Path(CGRect(x: x, y: 0, width: 1.5, height: size.height)), with: .color(color))
+          ctx.fill(Path(CGRect(x: x, y: size.height - 6, width: 7, height: 6)), with: .color(color))
+        }
       }
+      .clipped()
       .background(Color.white.opacity(0.032), in: .rect(cornerRadius: 6))
       .contentShape(Rectangle())
       .gesture(
         DragGesture(minimumDistance: 4).onChanged { v in
-          let from = origin ?? time
+          let from = origin ?? window
           origin = from
-          s.seek(from - Double(v.translation.width / max(1, proxy.size.width)) * 10, index)
+          let delta = Double(v.translation.width / max(1, proxy.size.width))
+          s.seek(from.time(at: 0.5 - delta), index)
         }.onEnded { _ in origin = nil }, including: s.automatic ? .none : .all)
     }
     .accessibilityElement()
     .accessibilityLabel(DJStyle.name(index) + " 轨波形")
     .accessibilityValue(DJStyle.clock(time))
+    .accessibilityIdentifier("dj-wave-\(index)")
+    .onChange(of: s.automatic) { _, _ in origin = nil }
+    .onChange(of: side?.song.id) { _, _ in origin = nil }
   }
 }
 
@@ -117,16 +146,22 @@ struct DJDeckPanel: View {
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(
                 tint, active: side.record.cue != nil
               )
+              .accessibilityIdentifier("dj-cue-\(index)")
               .contextMenu { Button("重设 CUE") { s.cue(index, replace: true) } }
             Button("SYNC") { s.sync(index) }
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(tint)
+              .accessibilityIdentifier("dj-sync-\(index)")
           }
           HStack {
             Text("LOOP").foregroundStyle(.secondary)
             ForEach([4, 8, 16], id: \.self) { n in
               Button("\(n)") { s.loop(n, side: index) }
                 .frame(maxWidth: .infinity, minHeight: 36).padSurface(
-                  tint, active: side.loopBeats == n)
+                  tint, active: side.loopBeats == n
+                )
+                .accessibilityIdentifier("dj-loop-\(index)-\(n)")
+                .accessibilityValue(
+                  (position?.loopEnd ?? 0) > 0 && side.loopBeats == n ? "已启用" : "关闭")
             }
           }
           HStack {
@@ -147,9 +182,11 @@ struct DJDeckPanel: View {
                   .frame(maxWidth: .infinity, minHeight: 39)
               }
               .padSurface(
-                [Color.red, .orange, .yellow, .green, .mint, .teal, .blue, .purple][slot],
+                DJStyle.pad(slot),
                 active: time != nil
               )
+              .accessibilityLabel("热提示 \(slot + 1)")
+              .accessibilityValue(time.map { DJStyle.clock($0) } ?? "未设置")
               .contextMenu {
                 if time != nil { Button("清除记忆点") { s.cue(index, pad: slot, replace: true) } }
               }

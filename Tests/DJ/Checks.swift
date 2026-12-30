@@ -93,7 +93,37 @@ import Foundation
       "PASS: import fixtures, three independent head/tail grids, two matched plans, final unmetered fallback"
     )
   }
+  static func checkStretchedLoop() {
+    for rate in [0.92, 1.08] {
+      let m = DJMixer()!
+      precondition(m.mount(0, tone(880)))
+      let start = 0.273
+      let length = 0.500003
+      m.set(.seek(start))
+      m.set(.loop(start, start + length))
+      m.set(.speed(rate))
+      m.set(.play(true))
+      let wave = render(m, 7 * hz)
+      let state = m.snapshot.a
+      precondition(
+        abs(state.loopStart - start) < 1e-6 && abs(state.loopEnd - start - length) < 1e-6)
+      let expected = start + (7 * rate).truncatingRemainder(dividingBy: length)
+      precondition(abs(state.time - expected) < 1.0 / Double(hz))
+      for sec in 1...6 {
+        let crossings = (sec * hz..<(sec + 1) * hz).filter { wave[$0 - 1] < 0 && wave[$0] >= 0 }
+        precondition(abs(crossings.count - 880) <= 3)
+      }
+      // A gap on the boundary would be visible in a five millisecond window.
+      for lap in 1...12 {
+        let i = Int((Double(lap) * length / rate) * Double(hz))
+        precondition(wave[(i - 110)..<(i + 110)].map(abs).max()! > 0.17)
+      }
+    }
+    print("PASS: fractional loop endpoints, 12+ wraps at ±8%, pitch, level and cursor")
+  }
+
   static func main() throws {
+    checkStretchedLoop()
     if CommandLine.arguments.count > 1 { try checkFixtures(CommandLine.arguments[1]) }
     checkStrip(55) { $0.low = -36 }
     checkStrip(900) { $0.mid = -36 }
@@ -142,6 +172,17 @@ import Foundation
     precondition(!m.mount(0, a))
     let t = DJTransition(out: g, rate: 1, time: 0, duration: 22, incoming: h, nextDuration: 22)
     precondition(t.matched && abs(t.rate - 0.96) < 0.001)
+    let laneA = DJWaveWindow(center: g.anchor, rate: 1)
+    let laneB = DJWaveWindow(center: h.anchor, rate: t.rate)
+    for i in 0...8 {
+      let a = laneA.fraction(at: g.anchor + Double(i) * g.period)
+      let b = laneB.fraction(at: h.anchor + Double(i) * h.period)
+      precondition(
+        abs(a - b) < 1e-5 && abs(laneB.time(at: b) - h.anchor - Double(i) * h.period) < 1e-5)
+    }
+    precondition(laneA.binRange(from: 0, through: 0.1, count: 200) == nil)
+    precondition(laneA.binRange(from: 0, through: 1, count: 200) == 0..<200)
+    print("PASS: 120/125 BPM waveform overlay aligned on the common output timeline")
     m.set(.play(true))
     m.set(.schedule(t))
     render(m, Int(t.start * 44100) - 20)
@@ -211,6 +252,7 @@ import Foundation
     f.set(.play(false), on: 1)
     f.set(.scratch(true, 0.05), on: 1)
     let backward = render(f, 1024)
+    precondition(f.snapshot.b.scratching && f.snapshot.b.loopEnd == 0)
     precondition(f.snapshot.b.time < 0.2 && backward.map(abs).max()! > 0.2)
     f.set(.scratch(true, 0.8), on: 1)
     let forward = render(f, 2048)

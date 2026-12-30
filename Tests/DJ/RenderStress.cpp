@@ -63,7 +63,7 @@ static void checkAttacks(double bpm) {
     dj_destroy(m);
 }
 
-static void stress() {
+static void stress(int frames, bool handsOn) {
     using Clock = std::chrono::steady_clock;
     auto *m = dj_create();
     assert(m);
@@ -87,14 +87,28 @@ static void stress() {
     for (int i = 0; i < 2000; ++i) {
         if (i % 53 == 0) assert(dj_speed(m, i % 2, .925 + std::fmod(i * .037, .154)));
         if (i % 103 == 0) assert(dj_loop(m, i % 2, .05, .9));
+        if (handsOn) {
+            // Move both channel strips, filters, crossfader and one platter
+            // concurrently. Ramp back into the time stretcher on every release.
+            float v = float(.5 + .49 * std::sin(i * .031));
+            assert(dj_cross(m, v));
+            assert(dj_strip(m, 0, 8, 7, -12, -24, 2*v-1, v));
+            assert(dj_strip(m, 1, 8, -24, 3, 6, 1-2*v, 1-v));
+            if (i % 97 < 25) {
+                int side = (i/97)%2;
+                double cursor = .5 + .17 * std::sin((i%97)*.32);
+                assert(dj_scratch(m, side, (i%97)!=24, cursor));
+                if (i%97==24) assert(dj_loop(m, side, .05, 1.6));
+            }
+        }
         const auto cpu = std::clock();
         const auto t = Clock::now();
-        dj_render(m, l, r, 512);
+        dj_render(m, l, r, frames);
         double elapsed = std::chrono::duration<double>(Clock::now() - t).count();
         times[i] = elapsed;
         worstCPU = std::max(worstCPU, double(std::clock() - cpu) / CLOCKS_PER_SEC);
-        if (elapsed > 512.0 / hz) ++late;
-        for (int j = 0; j < 512; ++j)
+        if (elapsed > double(frames) / hz) ++late;
+        for (int j = 0; j < frames; ++j)
             assert(std::abs(l[j]) <= .971 && std::abs(r[j]) <= .971);
         dj_read(m);
     }
@@ -105,9 +119,10 @@ static void stress() {
     (void)initial;
 #endif
     std::sort(times.begin(), times.end());
-    std::printf("2000 x 512 frames, two stretched decks: %.4fs wall, p99 %.3fms, "
+    std::printf("2000 x %d frames, %s, budget %.3fms: %.4fs wall, p99 %.3fms, "
                 "worst %.3fms, worst CPU %.3fms, %d late\n",
-                std::chrono::duration<double>(Clock::now() - start).count(), times[1979] * 1000,
+                frames, handsOn ? "scratch + both strips" : "two stretched decks",
+                1000.0*frames/hz, std::chrono::duration<double>(Clock::now() - start).count(), times[1979] * 1000,
                 times.back() * 1000, worstCPU * 1000, late);
     // Overflow the control queue and tear down with both pending and retired
     // references. In sanitizer mode, fail on leaks, invalid reuse or double free.
@@ -129,5 +144,7 @@ static void stress() {
 
 int main() {
     for (double bpm : {112., 125., 129.}) checkAttacks(bpm);
-    stress();
+    stress(512, false);
+    stress(256, true);
+    stress(128, true);
 }

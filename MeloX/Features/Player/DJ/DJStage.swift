@@ -86,6 +86,8 @@ struct DJStage: View {
 }
 
 enum DJStyle {
+  private static let pads: [Color] = [.red, .orange, .yellow, .green, .mint, .teal, .blue, .purple]
+  static func pad(_ index: Int) -> Color { pads[index] }
   static func ink(_ s: Int) -> Color {
     s == 0 ? Color(red: 1, green: 0.36, blue: 0.36) : Color(red: 0.24, green: 0.94, blue: 0.94)
   }

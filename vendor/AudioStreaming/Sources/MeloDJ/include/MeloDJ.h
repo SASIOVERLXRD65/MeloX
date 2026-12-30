@@ -8,9 +8,9 @@ extern "C" {
 typedef struct DJAudio DJAudio;
 typedef struct DJPCM DJPCM;
 typedef struct {
-    double time, rate;
+    double time, rate, loopStart, loopEnd;
     float peakL, peakR;
-    int32_t playing, ended, loaded;
+    int32_t playing, ended, loaded, scratching;
     uint32_t retireRequests;
 } DJChannel;
 typedef struct {

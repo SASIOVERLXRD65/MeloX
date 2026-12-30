@@ -40,13 +40,16 @@
   }
 
   public struct DJPosition: Sendable, Equatable {
-    public let time, rate: Double
+    public let time, rate, loopStart, loopEnd: Double
     public let left, right: Float
-    public let playing, ended, loaded: Bool
+    public let playing, ended, loaded, scratching: Bool
     public let retireRequests: UInt32
     fileprivate init(_ c: DJChannel) {
       time = c.time
       rate = c.rate
+      loopStart = c.loopStart
+      loopEnd = c.loopEnd
+      scratching = c.scratching != 0
       left = c.peakL
       right = c.peakR
       playing = c.playing != 0
