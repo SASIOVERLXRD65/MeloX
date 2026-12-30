@@ -42,7 +42,8 @@
   public struct DJPosition: Sendable, Equatable {
     public let time, rate: Double
     public let left, right: Float
-    public let playing, ended: Bool
+    public let playing, ended, loaded: Bool
+    public let retireRequests: UInt32
     fileprivate init(_ c: DJChannel) {
       time = c.time
       rate = c.rate
@@ -50,6 +51,8 @@
       right = c.peakR
       playing = c.playing != 0
       ended = c.ended != 0
+      loaded = c.loaded != 0
+      retireRequests = c.retireRequests
     }
   }
 
@@ -100,6 +103,7 @@
       return true
     }
     public enum Action: Sendable {
+      case retireIdle(expectedHandoffs: Int)
       case play(Bool)
       case seek(Double)
       case speed(Double)
@@ -117,6 +121,7 @@
       let s = Int32(side)
       let result: Int32
       switch action {
+      case .retireIdle(let count): result = dj_retire_idle(p, s, Int32(count))
       case .play(let x): result = dj_play(p, s, x ? 1 : 0)
       case .seek(let t): result = dj_seek(p, s, t)
       case .speed(let x): result = dj_speed(p, s, x)

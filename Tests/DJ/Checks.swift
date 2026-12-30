@@ -149,8 +149,10 @@ import Foundation
     render(m, 44120)
     let mid = m.snapshot
     precondition(mid.blending && abs(mid.b.time - h.anchor - mid.b.rate) < 0.0001)
+    precondition(m.set(.retireIdle(expectedHandoffs: 0), on: 1))
     m.set(.pause(true))
     precondition(render(m, 22050).allSatisfy { $0 == 0 } && m.snapshot.b.time == mid.b.time)
+    precondition(m.snapshot.blending && m.snapshot.b.loaded && m.snapshot.b.retireRequests == 1)
     m.set(.pause(false))
     let mix = render(m, 6 * hz)
     for tick in 1...11 {
@@ -160,6 +162,9 @@ import Foundation
     render(m, 2 * hz)
     let next = m.snapshot
     precondition(next.handoffs == 1 && next.dominant == 1 && !next.a.playing && next.b.playing)
+    precondition(m.set(.retireIdle(expectedHandoffs: 0), on: 0))
+    render(m, 128)
+    precondition(m.snapshot.a.loaded && m.snapshot.a.retireRequests == 1)
     precondition(m.mount(0, c))
     let second = DJTransition(
       out: h, rate: next.b.rate, time: next.b.time, duration: 22, incoming: k, nextDuration: 22)
@@ -168,6 +173,10 @@ import Foundation
     render(m, 14 * hz)
     precondition(m.snapshot.handoffs == 2 && m.snapshot.a.playing && !m.snapshot.b.playing)
     print("PASS: three tracks, timed starts, pause/resume and two PCM crossfades")
+    precondition(m.set(.retireIdle(expectedHandoffs: 2), on: 1))
+    render(m, 128)
+    precondition(!m.snapshot.b.loaded && m.snapshot.b.retireRequests == 2 && m.snapshot.a.playing)
+    print("PASS: retirement rejects active transitions and stale handoffs, releases only idle PCM")
     let f = DJMixer()!
     precondition(f.mount(0, tone(440)) && f.mount(1, tone(880)))
     let plain = DJTransition(

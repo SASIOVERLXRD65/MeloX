@@ -49,6 +49,8 @@ struct DJSide {
   private var smart = [Song]()
   private var favorites: [Song]?
   private var handoffs = 0
+  private var retirement: (side: Int, acknowledgement: UInt32)?
+  private var retryRetirement = false
   private var lead = 0
 
   private(set) var active = false
@@ -122,7 +124,7 @@ struct DJSide {
           status = "正在匹配下一首"
           let extra = try? await api.similarSongs(id: current.id)
           try Task.checkCancellation()
-          smart.append(contentsOf: extra ?? [])
+          appendRecommendations(extra ?? [])
           rebuild()
         }
         try await fill(side: 1)
@@ -213,6 +215,16 @@ struct DJSide {
     let state = m.snapshot
     if meters != state { meters = state }
     if automatic && cross != state.cross { cross = state.cross }
+    if let pending = retirement, state[pending.side].retireRequests == pending.acknowledgement {
+      retirement = nil
+      if !state[pending.side].loaded {
+        // Never record an unplayed recommendation as listening history.
+        sides[pending.side] = nil
+        rebuild()
+        enqueueNext()
+      }
+    }
+    if retryRetirement { reconcileStandby() }
     guard handoffs != state.handoffs else { return }
     handoffs = state.handoffs
     let old = lead
@@ -234,7 +246,9 @@ struct DJSide {
   }
 
   private func enqueueNext() {
-    guard active, automatic, loadingSide == nil, prepareTask == nil else { return }
+    guard active, automatic, loadingSide == nil, prepareTask == nil,
+      retirement == nil, !retryRetirement
+    else { return }
     if let loaded = sides[1 - lead], !seen.contains(loaded.song.id) { return }
     guard !queue.isEmpty else {
       note = "当前为最后一首"
@@ -322,7 +336,8 @@ struct DJSide {
   }
 
   func loadManual(_ song: Song, side: Int) {
-    guard active, !automatic, loadingSide == nil, meters?[side].playing != true else {
+    guard active, !automatic, retirement == nil, loadingSide == nil, meters?[side].playing != true
+    else {
       note = "请先暂停要更换的轨道"
       return
     }
@@ -365,12 +380,60 @@ struct DJSide {
       ids.append(song.id)
     }
     let excluded = seen.union(skipped).union(sides.compactMap { $0?.song.id })
-    let standby = sides[1 - lead]?.song.id
+    let standby = retirement == nil ? sides[1 - lead]?.song.id : nil
     let after = standby.flatMap { seen.contains($0) ? nil : $0 } ?? sides[lead]?.song.id ?? 0
     queue = catalog.ranked(
       ids, after: after,
       excluding: excluded
     ).compactMap { byID[$0] }
+  }
+
+  private func appendRecommendations(_ songs: [Song]) {
+    var ids = Set(smart.map(\.id))
+    for song in songs where !song.isPodcastProgram && ids.insert(song.id).inserted {
+      smart.append(song)
+    }
+  }
+
+  // Source changes affect the next *unplayed* deck. The transport may already
+  // be blending while this UI snapshot still shows a waiting deck. Only the
+  // renderer can release it, and the replacement waits for acknowledgement.
+  private func reconcileStandby(returningToAuto: Bool = false) {
+    retryRetirement = false
+    guard active, automatic, retirement == nil, let mixer else { return }
+    let state = mixer.snapshot
+    let free = 1 - lead
+    guard state.handoffs == handoffs else { return }
+    guard let next = sides[free], !seen.contains(next.song.id) else {
+      enqueueNext()
+      return
+    }
+    if !returningToAuto && (state.blending || state[free].playing) {
+      note = "本次交接完成后使用新队列"
+      return
+    }
+    let eligible: Bool
+    switch source {
+    case .smart:
+      eligible = smart.contains { $0.id == next.song.id }
+    case .favorites:
+      // The library has the full ID set before paged details finish loading.
+      eligible =
+        canRecommend
+        && (favorites?.contains { $0.id == next.song.id }
+          ?? library.contains(song: next.song))
+    }
+    if eligible {
+      if returningToAuto { arm(out: lead, time: state[lead].time, rate: state[lead].rate) }
+      return
+    }
+    guard mixer.set(.retireIdle(expectedHandoffs: handoffs), on: free) else {
+      retryRetirement = true
+      note = "正在等待音频队列"
+      return
+    }
+    retirement = (free, state[free].retireRequests &+ 1)
+    note = "正在更换待播轨道"
   }
 
   private func refreshSmart(_ id: Int) {
@@ -381,7 +444,7 @@ struct DJSide {
       do {
         let extra = try await api.similarSongs(id: id)
         try Task.checkCancellation()
-        smart.append(contentsOf: extra)
+        appendRecommendations(extra)
         queueNote = ""
         rebuild()
         if automatic && mixer?.snapshot.armed == false && !queue.isEmpty { enqueueNext() }
@@ -393,16 +456,15 @@ struct DJSide {
     queueTask?.cancel()
     if automatic && loadingSide != nil { cancelLoad() }
     source = next
+    favorites = nil
     queueNote = ""
     rebuild()
+    reconcileStandby()
     if next == .smart {
-      if automatic && mixer?.snapshot.armed == false { enqueueNext() }
       if let id = sides[dominant]?.song.id, id > 0, canRecommend { refreshSmart(id) }
       return
     }
     guard canRecommend else {
-      favorites = nil
-      rebuild()
       queueNote = "请先登录以载入我的喜欢"
       return
     }
@@ -412,11 +474,16 @@ struct DJSide {
       do {
         let songs = try await library.favoriteSongsForPlayback()
         try Task.checkCancellation()
-        guard library.isLoggedIn else { return }
-        favorites = songs
+        guard library.isLoggedIn else {
+          queueNote = "请先登录以载入我的喜欢"
+          reconcileStandby()
+          return
+        }
+        var ids = Set<Int>()
+        favorites = songs.filter { !$0.isPodcastProgram && ids.insert($0.id).inserted }
+        queueNote = "已读取 \(ids.count) 首收藏" + (automatic ? "" : " · 手动模式保留双轨")
         rebuild()
-        queueNote = "已匹配 \(songs.count) 首收藏 · 已装载的轨道保持不变"
-        if automatic && mixer?.snapshot.armed == false && !queue.isEmpty { enqueueNext() }
+        reconcileStandby()
       } catch { if !Task.isCancelled { queueNote = "收藏读取失败，请重试" } }
     }
   }
@@ -455,11 +522,8 @@ struct DJSide {
     send(.play(false), 1 - lead)
     send(.cross(Float(lead)))
     send(.play(true), lead)
-    if let state = meters, let next = sides[1 - lead], !seen.contains(next.song.id) {
-      arm(out: lead, time: state[lead].time, rate: state[lead].rate)
-    } else {
-      enqueueNext()
-    }
+    rebuild()
+    reconcileStandby(returningToAuto: true)
   }
   func pause() {
     if paused && interrupted {

@@ -79,6 +79,7 @@ struct Deck {
     DJPCM *pcm = nullptr;
     double pos = 0, rate = 1, loopA = 0, loopB = 0, target = 0;
     bool playing = false, scratching = false, primed = false;
+    uint32_t retireRequests = 0;
     Strip strip, goal;
     EQ eq[2];
     float peak[2]{}, last[2]{}, from[2]{}, output[2][quantum]{};
@@ -175,11 +176,11 @@ struct Deck {
         if (!scratching && pos >= length() && loopB <= loopA) playing = false;
     }
     DJChannel read() const {
-        return {pos/hz,rate,peak[0],peak[1],playing,pcm && pos>=length()};
+        return {pos/hz,rate,peak[0],peak[1],playing,pcm && pos>=length(),pcm!=nullptr,retireRequests};
     }
 };
 
-enum Op { Mount, Play, Seek, Speed, Scratch, Loop, Mix, Cross, Pause, Plan, Cancel, Align };
+enum Op { Mount, RetireIdle, Play, Seek, Speed, Scratch, Loop, Mix, Cross, Pause, Plan, Cancel, Align };
 struct Command {
     Op op;
     int side;
@@ -231,6 +232,13 @@ struct DJAudio {
             auto &c=queue[i%capacity];
             auto &d=decks[c.side];
             switch(c.op) {
+            case RetireIdle:
+                // The UI may have sampled the last frame before a handoff.
+                // Recheck here, including when transport is globally paused.
+                ++d.retireRequests;
+                if (handoffs!=c.y || d.playing || d.scratching || plan.blending ||
+                    (plan.armed && plan.out==c.side)) break;
+                [[fallthrough]];
             case Mount:
                 plan={}; std::swap(d.pcm,c.pcm);
                 d.playing=d.scratching=false; d.loopA=d.loopB=0;
@@ -319,6 +327,9 @@ void dj_destroy(DJAudio *p) {
 }
 int dj_mount(DJAudio *p,int s,DJPCM *pcm,double t) {
     return pcm && pcm->count() && p->send({Mount,s,t,0,0,0,pcm});
+}
+int dj_retire_idle(DJAudio *p,int s,int handoffs) {
+    return p->send({RetireIdle,s,0,double(handoffs)});
 }
 int dj_play(DJAudio *p,int s,int playing) { return p->send({Play,s,double(playing)}); }
 int dj_seek(DJAudio *p,int s,double t) { return p->send({Seek,s,t}); }

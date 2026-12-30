@@ -12,8 +12,12 @@ nonisolated struct Song: Sendable {
 struct PlaybackSource: Sendable {}
 final class LibraryStore {
   var isLoggedIn = true
+  var list = (1...270).map { Song(id: $0) } + [Song(id: 170)]
+  var delay = false
+  func contains(song: Song) -> Bool { list.contains { $0.id == song.id } }
   func favoriteSongsForPlayback() async throws -> [Song] {
-    (1...270).map { Song(id: $0) } + [Song(id: 170)]
+    while delay { try await Task.sleep(for: .milliseconds(5)) }
+    return list
   }
 }
 final class NeteaseAPI {
@@ -130,9 +134,10 @@ actor DJLoader {
     precondition(l.max()! > 0)
     print("PASS: immutable PCM, shared mounts, changed file miss, memory eviction while rendering")
     let player = PlayerStore()
-    func session() -> DJSession {
+    func session(_ library: LibraryStore? = nil) -> DJSession {
       DJSession(
-        player: player, library: LibraryStore(), api: NeteaseAPI(), downloads: DownloadStore(),
+        player: player, library: library ?? LibraryStore(), api: NeteaseAPI(),
+        downloads: DownloadStore(),
         defaults: defaults)
     }
     let cancelled = session()
@@ -187,6 +192,65 @@ actor DJLoader {
     try await waitFor { paused.active }
     paused.stop()
     precondition(!player.isPlaying && player.toggles == 2)
+    let likes = LibraryStore()
+    likes.list = [401, 402, 403, 401].map { Song(id: $0) }
+    likes.delay = true
+    let x = session(likes)
+    x.prepare()
+    try await waitFor { x.active }
+    DJOutput.advance(x)
+    precondition(x.meters!.armed && x.sides[1]?.song.id == 2)
+    x.select(.favorites)
+    DJOutput.advance(x)
+    precondition(!x.meters!.armed && x.sides[1] == nil && x.meters!.a.playing)
+    precondition(x.queue.isEmpty && x.source == .favorites)
+    likes.delay = false
+    try await waitFor { x.loadingSide == nil && x.sides[1]?.song.id == 401 }
+    DJOutput.advance(x)
+    precondition(x.meters!.armed && x.sides[0]?.song.id == 1 && x.queue.map(\.id) == [402, 403])
+    DJOutput.advance(x, 10.5)
+    precondition(x.meters!.blending)
+    x.select(.smart)
+    DJOutput.advance(x, 0.2)
+    precondition(x.meters!.blending && x.sides[1]?.song.id == 401)
+    precondition(x.queue.contains { $0.id == 2 })  // unplayed standby did not enter history
+    DJOutput.advance(x, 7)
+    try await waitFor { x.sides[0]?.song.id != 1 && x.loadingSide == nil }
+    DJOutput.advance(x)
+    precondition(x.dominant == 1 && x.meters!.armed && x.meters!.handoffs == 1)
+    precondition([2, 3, 4].contains(x.sides[0]!.song.id))
+    precondition(!x.queue.contains { [1, 401, 402, 403].contains($0.id) })
+    // Manual mode preserves user choices. On return to Auto DJ the waiting
+    // track must be drawn from the active source, even under a master pause.
+    x.mode(false)
+    x.pause()
+    DJOutput.advance(x)
+    let waiting = x.sides[0]!.song.id
+    x.select(.favorites)
+    try await waitFor { x.queue.count == 2 }
+    precondition(x.sides[0]?.song.id == waiting)
+    let before = x.meters!.b.time
+    x.mode(true)
+    DJOutput.advance(x)
+    try await waitFor { x.sides[0]?.song.id == 402 }
+    DJOutput.advance(x)
+    precondition(x.meters!.armed && x.paused && x.meters!.b.time == before)
+    likes.list = []
+    x.select(.favorites)
+    DJOutput.advance(x)
+    try await waitFor { x.queueNote.contains("0 首") }
+    precondition(!x.meters!.armed && x.sides[0] == nil && x.queue.isEmpty)
+    likes.delay = true
+    x.select(.favorites)
+    x.select(.smart)
+    likes.delay = false
+    try await waitFor { x.loadingSide == nil && x.sides[0] != nil }
+    DJOutput.advance(x)
+    precondition(x.source == .smart && x.meters!.armed && x.queue.contains { $0.id == 4 })
+    x.stop()
+    precondition(!player.isPlaying && player.toggles == 2)
+    print(
+      "PASS: delayed, empty and cancelled favorites, standby switch, live blend and manual-to-auto")
     player.isPlaying = true
     let interruption = session()
     interruption.prepare()

@@ -10,7 +10,8 @@ typedef struct DJPCM DJPCM;
 typedef struct {
     double time, rate;
     float peakL, peakR;
-    int32_t playing, ended;
+    int32_t playing, ended, loaded;
+    uint32_t retireRequests;
 } DJChannel;
 typedef struct {
     DJChannel a, b;
@@ -29,6 +30,9 @@ DJAudio *dj_create(void);
 void dj_destroy(DJAudio *);
 // Single control writer. dj_mount takes ownership on success only.
 int dj_mount(DJAudio *, int side, DJPCM *, double position);
+// Retire a standby only before a transition starts. DJChannel.retireRequests
+// acknowledges both acceptance and rejection. The control side releases PCM.
+int dj_retire_idle(DJAudio *, int side, int expectedHandoffs);
 int dj_play(DJAudio *, int side, int playing);
 int dj_seek(DJAudio *, int side, double time);
 int dj_speed(DJAudio *, int side, double rate);
