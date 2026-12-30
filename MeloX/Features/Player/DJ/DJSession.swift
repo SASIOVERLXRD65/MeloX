@@ -54,7 +54,13 @@ struct DJSide {
   private(set) var active = false
   private(set) var paused = false
   private(set) var automatic = true
-  private(set) var status = "正在检查音源"
+  private(set) var status = "正在检查音源" {
+    didSet {
+      #if DEBUG && targetEnvironment(simulator)
+        if MeloXDesignPreview.usesDJSignals { print("[DJ fixture] " + status) }
+      #endif
+    }
+  }
   private(set) var failure: String?
   private(set) var note = ""
   private(set) var queueNote = ""
@@ -106,6 +112,7 @@ struct DJSide {
       do {
         let first = try await load(current, side: 0)
         try Task.checkCancellation()
+        status = "正在配置双轨输出"
         let port = try DJOutput()
         output = port
         try install(first, song: current, side: 0)
@@ -124,6 +131,7 @@ struct DJSide {
           !player.isListenTogetherSessionActive, player.autoMixTransitionProgress == nil
         else { throw DJError.changed }
         // Start a silent engine first. Cancellation or an unavailable route leaves the player alone.
+        status = "正在启动音频输出"
         try port.start(volume: player.volume)
         let position = player.estimatedProgress()
         originalSeek = player.seekRevision
@@ -148,6 +156,13 @@ struct DJSide {
         output?.stop()
         output = nil
         failure = (error as? DJError)?.localizedDescription ?? "音源不可用，普通播放已保留。"
+        #if DEBUG && targetEnvironment(simulator)
+          if MeloXDesignPreview.usesDJSignals {
+            let e = error as NSError
+            failure = "\(status) · \(e.domain) \(e.code) · \(failure ?? "")"
+            print("[DJ fixture] " + (failure ?? ""))
+          }
+        #endif
         prepareTask = nil
       }
     }
@@ -196,8 +211,8 @@ struct DJSide {
     // interruption-began notification. Require an explicit resume in that case.
     if !interrupted, output?.running == false { interrupt() }
     let state = m.snapshot
-    meters = state
-    if automatic { cross = state.cross }
+    if meters != state { meters = state }
+    if automatic && cross != state.cross { cross = state.cross }
     guard handoffs != state.handoffs else { return }
     handoffs = state.handoffs
     let old = lead
@@ -269,27 +284,30 @@ struct DJSide {
     guard !song.isPodcastProgram else { throw DJError.unavailable }
     let prefix = side == 0 ? "A" : "B"
     status = "\(prefix) · 正在确认播放权限"
-    let source: PlaybackSource
-    #if DEBUG && targetEnvironment(simulator)
-      if MeloXDesignPreview.isEnabled {
-        return try await loader.fixture(song)
-      }
-    #endif
-    if let ref = song.musicSource {
-      source = try await MusicSourceLibrary.shared.resolve(ref)
-    } else if LocalMusicLibrary.identifiers.contains(song.id) {
-      source = try await LocalMusicLibrary.shared.source(for: song.id)
-    } else if let local = downloads.localPlaybackSource(songID: song.id) {
-      source = local
-    } else {
-      source = try await api.djPlaybackSource(for: song)
-    }
+    let source = try await resolve(song)
     try Task.checkCancellation()
     return try await loader.load(song, source: source, cached: catalog[song.id]) {
       [weak self] text in
       guard !Task.isCancelled else { return }
       self?.status = "\(prefix) · \(text)"
     }
+  }
+
+  private func resolve(_ song: Song) async throws -> PlaybackSource {
+    #if DEBUG && targetEnvironment(simulator)
+      if MeloXDesignPreview.isEnabled {
+        guard let source = MeloXDesignPreview.djSource(for: song.id) else {
+          throw DJError.unavailable
+        }
+        return source
+      }
+    #endif
+    if let ref = song.musicSource { return try await MusicSourceLibrary.shared.resolve(ref) }
+    if LocalMusicLibrary.identifiers.contains(song.id) {
+      return try await LocalMusicLibrary.shared.source(for: song.id)
+    }
+    if let local = downloads.localPlaybackSource(songID: song.id) { return local }
+    return try await api.djPlaybackSource(for: song)
   }
 
   private func install(_ prepared: DJPrepared, song: Song, side: Int) throws {

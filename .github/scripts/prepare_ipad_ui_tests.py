@@ -2,6 +2,7 @@
 
 import plistlib
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -63,6 +64,11 @@ objects[ids["target"]] = {
 }
 project_object["targets"].append(ids["target"])
 project_object.setdefault("attributes", {}).setdefault("TargetAttributes", {})[ids["target"]] = {"CreatedOnToolsVersion": "27.1", "TestTargetID": app_id}
+# Link temporary, original PCM into the app under test only. Do not put any
+# fixture in the checked-in project, signed products, or the UI runner bundle.
+if len(sys.argv) > 1:
+    from dj_ui_fixture import attach
+    attach(objects, app_id, project_object["mainGroup"], Path(sys.argv[1]).resolve())
 project.write_bytes(plistlib.dumps(data, sort_keys=False))
 
 scheme_path = root / "MeloX.xcodeproj/xcshareddata/xcschemes/MeloX.xcscheme"

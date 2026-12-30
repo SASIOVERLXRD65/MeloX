@@ -336,8 +336,8 @@ final class PlayerStore {
         if MeloXDesignPreview.isEnabled {
             playbackQueue.replace(with: MeloXDesignPreview.songs, startingAt: 0)
             currentSong = playbackQueue.currentSong
-            duration = 214
-            progress = 36
+            duration = Double(currentSong?.durationMS ?? 0) / 1_000
+            progress = MeloXDesignPreview.usesDJSignals ? 0 : 36
             reanchorPlaybackTimeline(to: progress, rate: 0)
             return
         }

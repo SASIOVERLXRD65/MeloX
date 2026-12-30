@@ -51,62 +51,111 @@ final class MeloXTabletUITests: XCTestCase {
         app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
         app.launchEnvironment["MELOX_DJ_SIGNAL"] = "1"
         app.launchEnvironment["MELOX_UI_PAGE"] = "queue"
+
+        // Record the last successful step as well as the failing assertion. Do
+        // this before XCTFail since this test stops at the first failure.
+        func step(_ name: String, screenshot: Bool = false) {
+            print("[DJ UI] \(name)")
+            XCTContext.runActivity(named: "DJ · " + name) { _ in
+                if screenshot && app.state == .runningForeground {
+                    self.capture("dj-" + name, app: app)
+                }
+            }
+        }
+        func check(_ result: Bool, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+            if !result { step("failed-" + name, screenshot: true) }
+            XCTAssertTrue(result, "DJ · " + name, file: file, line: line)
+        }
+        func assertProgress(_ clock: XCUIElement, from label: String, stepName: String) {
+            let change = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", label), object: clock)
+            let result = XCTWaiter.wait(for: [change], timeout: 5)
+            if result != .completed { step("failed-" + stepName, screenshot: true) }
+            XCTAssertEqual(result, .completed, "DJ · \(stepName) from \(label)")
+            XCTAssertTrue(clock.exists)
+        }
+
+        step("launch")
         app.launch()
         let queue = app.buttons["queue-shuffle"].firstMatch
         let more = app.buttons["now-playing-more"].firstMatch
-        XCTAssertTrue(queue.waitForExistence(timeout: 20))
-        XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        XCTAssertTrue(app.buttons["now-playing-favorite"].firstMatch.exists)
+        let favorite = app.buttons["now-playing-favorite"].firstMatch
+        check(queue.waitForExistence(timeout: 20), "now-playing-queue")
+        check(more.wait(for: \.isHittable, toEqual: true, timeout: 8), "more-button")
+        check(favorite.exists, "favorite-button")
+        XCTAssertLessThanOrEqual(favorite.frame.maxX, more.frame.minX)
+        step("now-playing")
         more.tap()
         let menu = app.descendants(matching: .any)
         let entry = menu["now-playing-dj-console"].firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 5))
-        XCTAssertTrue(menu["playback-effects-open"].firstMatch.exists)
+        check(entry.waitForExistence(timeout: 5), "entry")
+        check(menu["playback-effects-open"].firstMatch.exists, "effects-preserved")
+        step("entry-menu", screenshot: true)
         entry.tap()
         let exit = app.buttons["dj-exit"].firstMatch
         let pause = app.buttons["dj-pause"].firstMatch
-        XCTAssertTrue(exit.wait(for: \.isHittable, toEqual: true, timeout: 90))
-        let clock = menu["dj-clock"].firstMatch
-        XCTAssertTrue(clock.waitForExistence(timeout: 5))
-        let previous = clock.label
-        func assertProgress(from label: String) {
-            let change = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "label != %@", label), object: clock)
-            XCTAssertEqual(XCTWaiter.wait(for: [change], timeout: 5), .completed)
+        let outcome = menu.matching(NSPredicate(
+            format: "identifier IN %@", ["dj-failure", "dj-exit"])).firstMatch
+        step("preparing")
+        if !outcome.waitForExistence(timeout: 90) {
+            step("failed-preparing", screenshot: true)
+            let progress = menu["dj-stage"].firstMatch
+            XCTFail("DJ preparation stalled at \(progress.exists ? progress.label : "no preparation view")")
+            return
         }
-        assertProgress(from: previous)
+        if outcome.identifier == "dj-failure" {
+            step("failed-source", screenshot: true)
+            XCTFail("DJ preparation failed · \(outcome.label)")
+            return
+        }
+        check(exit.wait(for: \.isHittable, toEqual: true, timeout: 8), "exit-visible")
+        let clock = app.staticTexts["dj-clock"].firstMatch
+        check(clock.waitForExistence(timeout: 5), "clock")
+        check(clock.label.contains("00:36"), "source-duration")
+        step("automatic", screenshot: true)
+        assertProgress(clock, from: clock.label, stepName: "running-clock")
+        check(pause.wait(for: \.isHittable, toEqual: true, timeout: 5), "pause-button")
         pause.tap()
-        XCTAssertTrue(pause.wait(for: \.label, toEqual: "继续播放", timeout: 5))
+        check(pause.wait(for: \.label, toEqual: "继续播放", timeout: 5), "paused")
         let manual = app.segmentedControls.buttons["手动"].firstMatch
-        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        check(manual.waitForExistence(timeout: 5), "manual-selector")
         manual.tap()
-        XCTAssertTrue(app.buttons["dj-play-0"].firstMatch.waitForExistence(timeout: 5))
+        let deckA = app.buttons["dj-play-0"].firstMatch
+        check(deckA.waitForExistence(timeout: 5), "deck-a")
         let frozen = clock.label
-        capture("dj-manual-portrait", app: app)
+        step("manual-portrait", screenshot: true)
         XCUIDevice.shared.orientation = .landscapeLeft
+        check(manual.wait(for: \.isSelected, toEqual: true, timeout: 5), "manual-after-rotation")
+        step("manual-landscape", screenshot: true)
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
-        XCTAssertTrue(manual.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        XCTAssertEqual(clock.label, frozen)
+        XCTAssertEqual(clock.label, frozen, "Deck moved during master pause")
         if app.frame.height >= 700 {
-            XCTAssertTrue(app.buttons["dj-play-1"].firstMatch.waitForExistence(timeout: 5))
+            check(app.buttons["dj-play-1"].firstMatch.waitForExistence(timeout: 5), "deck-b")
             let a = menu["dj-platter-0"].firstMatch
             let b = menu["dj-platter-1"].firstMatch
-            XCTAssertTrue(a.exists && b.exists)
+            check(a.exists && b.exists, "two-platters")
             XCTAssertLessThan(a.frame.maxX, b.frame.minX)
         }
-        capture("dj-manual-landscape", app: app)
         XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(pause.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        check(pause.wait(for: \.isHittable, toEqual: true, timeout: 5), "pause-after-rotation")
         pause.tap()
-        assertProgress(from: frozen)
+        assertProgress(clock, from: frozen, stepName: "resume-clock")
+        step("deck-transport")
+        check(deckA.wait(for: \.isEnabled, toEqual: true, timeout: 5), "deck-a-enabled")
+        deckA.tap()
+        check(deckA.wait(for: \.label, toEqual: "播放 A 轨", timeout: 5), "deck-a-stop")
+        deckA.tap()
+        check(deckA.wait(for: \.label, toEqual: "暂停 A 轨", timeout: 5), "deck-a-restart")
         let drawer = app.buttons["dj-queue"].firstMatch
         drawer.tap()
-        XCTAssertTrue(menu["dj-upcoming"].firstMatch.waitForExistence(timeout: 5))
+        check(menu["dj-upcoming"].firstMatch.waitForExistence(timeout: 5), "drawer")
+        step("queue", screenshot: true)
         drawer.tap()
         exit.tap()
-        XCTAssertTrue(exit.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(queue.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertTrue(more.isHittable)
+        check(exit.waitForNonExistence(timeout: 5), "dismissed")
+        check(queue.wait(for: \.isHittable, toEqual: true, timeout: 5), "ordinary-queue-restored")
+        check(more.isHittable, "more-restored")
+        step("returned")
     }
 
     func testQuickEffectsRotation() {

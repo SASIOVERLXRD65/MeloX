@@ -206,39 +206,3 @@ actor DJLoader {
     return (pcm, hash.finalize().map { String(format: "%02x", $0) }.joined())
   }
 }
-
-#if DEBUG && targetEnvironment(simulator)
-  extension DJLoader {
-    // Same AVAssetReader, BeatNet and render path as the app. Never contact a music service.
-    func fixture(_ song: Song) async throws -> DJPrepared {
-      let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        .appendingPathExtension("caf")
-      defer { try? FileManager.default.removeItem(at: url) }
-      try writeTestPulses(url, bpm: 120 + song.id % 4)
-      let clip = Song(id: song.id, name: song.name, artists: [], durationMS: 58000)
-      return try await load(
-        clip, source: PlaybackSource(url: url, bitrate: nil, format: "caf"), cached: nil
-      ) { _ in }
-    }
-
-    private func writeTestPulses(_ url: URL, bpm: Int) throws {
-      guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2),
-        let block = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100),
-        let channels = block.floatChannelData
-      else { throw DJError.audio }
-      let file = try AVAudioFile(forWriting: url, settings: format.settings)
-      block.frameLength = 44100
-      for second in 0..<58 {
-        try Task.checkCancellation()
-        for i in 0..<44100 {
-          let beat = (Double(second) + Double(i) / 44100) * Double(bpm) / 60
-          let pulse = Float(
-            (beat - beat.rounded(.down)) < 0.02 ? (Int(beat) % 4 == 0 ? 0.35 : 0.15) : 0)
-          channels[0][i] = pulse
-          channels[1][i] = pulse
-        }
-        try file.write(from: block)
-      }
-    }
-  }
-#endif

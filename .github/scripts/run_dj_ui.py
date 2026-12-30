@@ -1,5 +1,6 @@
 """One build, two isolated DJ UI runs. Keep forensic evidence even on exit 65."""
 
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -87,6 +88,31 @@ def inspect(bundle, report, scratch, device):
             and summary.get("failedTests") == 0 and summary.get("skippedTests") == 0)
 
 
+def verify_resources(scratch, report):
+    # Only the simulator build contains fixtures. Verify the bytes before spending
+    # time booting either simulator, even if Xcode reported a successful compile.
+    signals = scratch / "signals"
+    products = scratch / "DJDerived/Build/Products"
+    names = sorted(signals.glob("*.wav"))
+    apps = list(products.glob("*-iphonesimulator/MeloX.app"))
+    try:
+        if len(names) != 4 or len(apps) != 1:
+            raise ValueError(f"Expected four signals and one simulator app, found {names} and {apps}")
+        checksums = {}
+        for path in names:
+            expected = hashlib.sha256(path.read_bytes()).hexdigest()
+            actual = hashlib.sha256((apps[0] / path.name).read_bytes()).hexdigest()
+            if expected != actual:
+                raise ValueError(f"Unexpected PCM content in {path.name}")
+            checksums[path.name] = actual
+        report("signals.json").write_text(json.dumps(checksums, indent=2))
+        return True
+    except (OSError, ValueError) as exc:
+        report("signals-error.txt").write_text(str(exc))
+        print("Simulator fixture check failed", exc, flush=True)
+        return False
+
+
 def main(scratch, reports):
     devices = (reports / "quick-effects-devices.txt").read_text().splitlines()
     if len(set(devices)) != 2 or len(devices) != 2 or not all(devices):
@@ -112,6 +138,8 @@ def main(scratch, reports):
         report("exit.txt").write_text(f"{rc}\n")
         print(name, "xcodebuild exit", rc, flush=True)
         valid = name == "build"
+        if name == "build" and not rc and (scratch / "signals").exists():
+            valid = verify_resources(scratch, report)
         if bundle.is_dir() and name != "build":
             try:
                 valid = inspect(bundle, report, scratch, udid)

@@ -24,13 +24,16 @@ scheme=MeloX.xcodeproj/xcshareddata/xcschemes/MeloX.xcscheme
 scratch=$(mktemp -d)
 cp "$project" "$scheme" "$scratch/"
 trap 'cp "$scratch/project.pbxproj" "$project"; cp "$scratch/MeloX.xcscheme" "$scheme"' EXIT
-python3 .github/scripts/prepare_ipad_ui_tests.py
 if [[ "$test_method" == testDJFromNowPlaying ]]; then
+  mkdir "$scratch/signals"
+  python3 Tests/DJ/make_signals.py "$scratch/signals"
+  python3 .github/scripts/prepare_ipad_ui_tests.py "$scratch/signals"
   # The runner records results before propagating each real xcodebuild failure.
   result=0
   python3 .github/scripts/run_dj_ui.py "$scratch" reports || result=$?
   exit "$result"
 fi
+python3 .github/scripts/prepare_ipad_ui_tests.py
 xcodebuild test -project MeloX.xcodeproj -scheme MeloX \
   -destination "platform=iOS Simulator,id=$(head -1 reports/quick-effects-devices.txt)" \
   -destination "platform=iOS Simulator,id=$(tail -1 reports/quick-effects-devices.txt)" \

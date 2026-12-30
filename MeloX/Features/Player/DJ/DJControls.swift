@@ -111,6 +111,7 @@ struct DJDeckPanel: View {
                 .frame(maxWidth: .infinity, minHeight: 42)
             }.padSurface(tint, active: true).guide(s.tutorial == 0)
               .disabled(s.paused)
+              .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
               .accessibilityIdentifier("dj-play-\(index)")
             Button(side.record.cue == nil ? "＋CUE" : "CUE") { s.cue(index) }
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(

@@ -39,7 +39,7 @@
     }
   }
 
-  public struct DJPosition: Sendable {
+  public struct DJPosition: Sendable, Equatable {
     public let time, rate: Double
     public let left, right: Float
     public let playing, ended: Bool
@@ -53,7 +53,7 @@
     }
   }
 
-  public struct DJSnapshot: Sendable {
+  public struct DJSnapshot: Sendable, Equatable {
     public let a, b: DJPosition
     public let cross, peak: Float
     public let dominant, handoffs: Int

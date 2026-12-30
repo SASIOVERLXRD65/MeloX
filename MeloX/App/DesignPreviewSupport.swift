@@ -8,6 +8,24 @@ enum MeloXDesignPreview {
         ProcessInfo.processInfo.environment["MELOX_UI_PREVIEW"] == "1"
     }
 
+    static var usesDJSignals: Bool {
+        isEnabled && ProcessInfo.processInfo.environment["MELOX_DJ_SIGNAL"] == "1"
+    }
+
+    // Same WAVs as Tests/DJ/make_signals.py. Only the temporary test project
+    // references the resources. Never resolve these fixture IDs on a service.
+    private static let djSources = [
+        ("01-Pulse-120", 36_000), ("02-Pulse-125", 36_000),
+        ("03-Pulse-118", 36_000), ("04-NoGrid", 8_000),
+    ]
+
+    static func djSource(for id: Int) -> PlaybackSource? {
+        guard usesDJSignals, let index = djSources.indices.first(where: { 900_000 + $0 == id }),
+              let url = Bundle.main.url(forResource: djSources[index].0, withExtension: "wav")
+        else { return nil }
+        return PlaybackSource(url: url, bitrate: 1_411_200, format: "wav")
+    }
+
     static let covers = [
         "https://p2.music.126.net/HXfXIIBCk5w96MiY1Wdsqw==/109951171836610847.jpg",
         "https://p2.music.126.net/ltPnu_JI1o70hz1INwzFYg==/109951166557803274.jpg",
@@ -15,13 +33,19 @@ enum MeloXDesignPreview {
     ]
 
     static var songs: [Song] {
+        if usesDJSignals {
+            return djSources.enumerated().map { index, item in
+                Song(id: 900_000 + index, name: item.0,
+                     artists: [Artist(id: 900_000, name: "Sonora")], durationMS: item.1)
+            }
+        }
         let names = ["此刻的音乐", "午后漫游", "夜色与旋律", "重新出发", "晴空", "晚安电台"]
         return names.enumerated().map { index, name in
             Song(
                 id: 900_000 + index,
                 name: name,
                 artists: [Artist(id: 900_000, name: "MeloX")],
-                album: Album(id: 900_000 + index, name: "音乐时刻", picURL: ProcessInfo.processInfo.environment["MELOX_DJ_SIGNAL"] == "1" ? nil : covers[index % covers.count]),
+                album: Album(id: 900_000 + index, name: "音乐时刻", picURL: covers[index % covers.count]),
                 durationMS: 214_000
             )
         }

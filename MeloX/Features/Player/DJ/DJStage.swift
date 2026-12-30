@@ -31,6 +31,7 @@ struct DJStage: View {
               .frame(width: 98, height: 98)
               .glassEffect(.regular, in: .circle)
             Text(s.failure ?? s.status).id(s.failure ?? s.status)
+              .accessibilityIdentifier(s.failure == nil ? "dj-stage" : "dj-failure")
               .multilineTextAlignment(.center)
               .transition(.opacity)
             Button(s.failure == nil ? "取消准备" : "返回播放器") {
@@ -222,10 +223,12 @@ private struct DJConsole: View {
           .foregroundStyle(.secondary).lineLimit(1)
         Spacer()
         if s.loadingSide != nil { Button("取消装载") { s.cancelLoad() } }
-        Text(
+        let clock =
           DJStyle.clock(s.meters?[s.dominant].time ?? 0) + " / "
-            + DJStyle.clock(s.sides[s.dominant]?.duration ?? 0)
-        ).accessibilityIdentifier("dj-clock")
+          + DJStyle.clock(s.sides[s.dominant]?.duration ?? 0)
+        Text(verbatim: clock)
+          .monospacedDigit().fixedSize()
+          .accessibilityLabel(Text(verbatim: clock)).accessibilityIdentifier("dj-clock")
       }.font(.caption.monospacedDigit())
     }
   }
