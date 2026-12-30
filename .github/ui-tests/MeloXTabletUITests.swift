@@ -318,11 +318,134 @@ final class MeloXTabletUITests: XCTestCase {
         step("returned")
     }
 
+    private func launchPlayer(page: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["SONORA_PLAYER_SIGNALS"] = "1"
+        if let page { app.launchEnvironment["MELOX_UI_PAGE"] = page }
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        return app
+    }
+
+    private func hit(_ element: XCUIElement, timeout: TimeInterval = 10,
+                     file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: timeout),
+                      "Unreachable control: \(element)", file: file, line: line)
+        element.tap()
+    }
+
+    // Artwork is deliberately hidden from VoiceOver inside a track button.
+    // Check pixels of the local cyan/magenta artwork, not the button's spoken label.
+    private func containsCover(_ element: XCUIElement) throws -> Bool {
+        let image = try XCTUnwrap(element.screenshot().image.cgImage)
+        let width = max(1, Int(element.frame.width))
+        let height = max(1, Int(element.frame.height))
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var cyan = 0
+        var magenta = 0
+        for i in stride(from: 0, to: width * height * 4, by: 4) {
+            if bytes[i] < 75 && bytes[i + 1] > 180 && bytes[i + 2] > 180 { cyan += 1 }
+            if bytes[i] > 180 && bytes[i + 1] < 75 && bytes[i + 2] > 180 { magenta += 1 }
+        }
+        return cyan > 100 && magenta > 100
+    }
+
+    private func checkCollection(_ app: XCUIApplication, album: Bool) throws {
+        let first = app.buttons["collection-track-900000"].firstMatch
+        let cover = app.descendants(matching: .any)["collection-detail-artwork"].firstMatch
+        let menu = app.descendants(matching: .any)["collection-menu-900000"].firstMatch
+        let page = album ? "album" : "playlist"
+        for portrait in [true, false] {
+            XCUIDevice.shared.orientation = portrait ? .portrait : .landscapeLeft
+            XCTAssertTrue(cover.waitForExistence(timeout: 15))
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertEqual(app.frame.height > app.frame.width, portrait)
+            XCTAssertTrue(first.label.contains("Sonora"), "Keep the complete VoiceOver label")
+            XCTAssertGreaterThanOrEqual(first.frame.height, 44)
+            XCTAssertLessThanOrEqual(cover.frame.maxY, first.frame.minY)
+            let deadline = ProcessInfo.processInfo.systemUptime + 6
+            while try !containsCover(cover) && ProcessInfo.processInfo.systemUptime < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            capture("sonora-\(page)-" + (portrait ? "portrait" : "landscape"), app: app)
+            XCTAssertTrue(try containsCover(cover))
+            XCTAssertEqual(try containsCover(first), !album)
+            if album {
+                XCTAssertTrue(menu.isHittable)
+                XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testSonoraAlbumFromNowPlaying() throws {
+        continueAfterFailure = false
+        let app = launchPlayer(page: "queue")
+        hit(app.buttons["now-playing-more"].firstMatch, timeout: 20)
+        let album = app.descendants(matching: .any)["now-playing-open-album"].firstMatch
+        hit(album)
+        try checkCollection(app, album: true)
+        hit(app.descendants(matching: .any)["collection-menu-900000"].firstMatch)
+        XCTAssertTrue(app.descendants(matching: .any)["播放下一首"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testSonoraHomePlaylistAndPlayback() throws {
+        continueAfterFailure = false
+        let app = launchPlayer()
+        let card = app.descendants(matching: .any)["home-playlist-905000"].firstMatch
+        XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        let shortcut = app.buttons["home-action-hotSongs"].firstMatch
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
+        XCTAssertLessThan(card.frame.maxY, shortcut.frame.minY)
+        capture("sonora-home-portrait", app: app)
+        hit(card)
+        try checkCollection(app, album: false)
+        hit(app.buttons["collection-track-900001"].firstMatch)
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        let mini = app.buttons[tablet ? "tablet-mini-open" : "phone-mini-open"].firstMatch
+        XCTAssertTrue(mini.wait(for: \.label, toEqual: "午后", timeout: 10))
+        hit(mini)
+        let toggle = app.buttons["now-playing-toggle"].firstMatch
+        let progress = app.sliders["now-playing-progress"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        func assertClockMoves() throws {
+            let before = try XCTUnwrap(progress.value as? String)
+            XCTAssertTrue(before.contains("0:36"))
+            let deadline = ProcessInfo.processInfo.systemUptime + 6
+            while progress.value as? String == before && ProcessInfo.processInfo.systemUptime < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            let after = try XCTUnwrap(progress.value as? String)
+            XCTAssertTrue(after.contains("0:36") && before != after)
+        }
+        try assertClockMoves()
+        hit(toggle)
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "播放", timeout: 5))
+        let paused = try XCTUnwrap(progress.value as? String)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.3))
+        XCTAssertEqual(progress.value as? String, paused)
+        hit(toggle)
+        try assertClockMoves()
+        hit(app.buttons["now-playing-next"].firstMatch)
+        XCTAssertTrue(app.staticTexts["暮色"].firstMatch.waitForExistence(timeout: 8))
+        try assertClockMoves()
+        capture("sonora-player-next", app: app)
+        hit(toggle)
+    }
+
     func testQuickEffectsRotation() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         // The queue has a distinct, accessible control in both phone and tablet layouts.
-        let app = launch(page: "queue")
+        let app = launchPlayer(page: "queue")
         let queue = app.buttons["queue-shuffle"].firstMatch
         let more = app.buttons["now-playing-more"].firstMatch
         let favorite = app.buttons["now-playing-favorite"].firstMatch
@@ -352,14 +475,32 @@ final class MeloXTabletUITests: XCTestCase {
         XCTAssertTrue(queue.waitForExistence(timeout: 20))
         XCTAssertLessThan(app.frame.width, app.frame.height)
         openEffects()
+        let custom = app.buttons["自定义"].firstMatch
+        let equalizer = app.descendants(matching: .any)["effects-equalizer"].firstMatch
+        let enabled = app.switches["effects-equalizer-enabled"].firstMatch
+        hit(custom)
+        XCTAssertTrue(custom.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        hit(equalizer)
+        XCTAssertTrue(enabled.waitForExistence(timeout: 5))
+        XCTAssertEqual(enabled.value as? String, "1")
+        capture("sonora-equalizer", app: app)
+        hit(app.navigationBars.buttons.firstMatch)
+        hit(vocal)
+        hit(equalizer)
+        XCTAssertTrue(enabled.waitForExistence(timeout: 5))
+        XCTAssertEqual(enabled.value as? String, "0")
+        hit(app.navigationBars.buttons.firstMatch)
         let intelligent = app.buttons["智能音效"].firstMatch
         XCTAssertTrue(intelligent.waitForExistence(timeout: 5))
-        intelligent.tap()
+        if !intelligent.isHittable { app.swipeUp() }
+        hit(intelligent)
         XCTAssertTrue(intelligent.wait(for: \.isSelected, toEqual: true, timeout: 5))
         XCTAssertFalse(app.switches["effects-mood-toggle"].firstMatch.exists)
         XCTAssertTrue(vocal.waitForExistence(timeout: 5))
         XCTAssertFalse(vocal.isSelected)
-        vocal.tap()
+        if !vocal.isHittable { app.swipeDown() }
+        hit(vocal)
+        capture("sonora-effects", app: app)
         XCTAssertTrue(vocal.wait(for: \.isSelected, toEqual: true, timeout: 5))
 
         XCUIDevice.shared.orientation = .landscapeLeft

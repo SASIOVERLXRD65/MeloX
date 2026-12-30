@@ -1,32 +1,81 @@
-name: Sonora album layout validation
+name: Sonora player and album validation
 on:
   push:
-    branches: [dev/ios-dj]
+    branches: [dev/ios-dj, verify/sonora-ios-708d848]
     paths:
-      - 'MeloX/Features/Album/**'
-      - 'MeloX/Features/Playlist/**'
-      - 'MeloX/Features/Home/**'
+      - 'MeloX/**'
+      - 'MeloXShared/**'
+      - 'MeloX.xcodeproj/**'
+      - 'Tests/**'
+      - 'Tools/Tests/**'
+      - '.github/ui-tests/**'
+      - '.github/scripts/check_sonora*'
       - '.github/workflows/sonora-album-validation.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  ipa:
-    runs-on: xcode-27
-    timeout-minutes: 40
+  regression:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-          if ! xcrun --find metal >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
-      - name: Build and validate unsigned iOS and Watch packages
-        run: bash build_ios_unsigned.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v6
         with:
-          name: Sonora-album-layout-unsigned
+          persist-credentials: false
+      - name: Run offline Swift and signal checks independently of Xcode 27 capacity
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          xcodebuild -version
+          python3 -m unittest -v Tools.Tests.test_ios_collection Tools.Tests.test_ios_favorites \
+            Tools.Tests.test_ios_qr Tools.Tests.test_player_controls Tools.Tests.test_playback_song_switch \
+            Tools.Tests.test_quick_effects Tools.Tests.test_lyrics_smoothness_and_cascade \
+            Tools.Tests.test_sonora_identity Tools.Tests.test_sonora_packaging Tools.Tests.test_pre_audio
+          bash Tests/Audio/run.sh
+
+  apple:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [ipa, simulator]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select and confirm Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version | tee xcode-version.txt
+          grep -Fx 'Xcode 27.2' xcode-version.txt
+          if ! xcrun --find metal >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
+      - name: Build and validate both unsigned Sonora variants
+        if: matrix.check == 'ipa'
+        run: |
+          bash build_ios_unsigned.sh
+          python3 .github/scripts/check_ipa_binaries.py build/MeloX-iOS{,-no-watch}-unsigned.ipa
+          python3 .github/scripts/check_sonora_dj_ipa.py "${{ github.sha }}"
+          shasum -a 256 build/*.ipa | tee build/SHA256.txt
+      - uses: actions/upload-artifact@v7
+        if: matrix.check == 'ipa'
+        with:
+          name: Sonora-unsigned-${{ github.sha }}
           path: |
-            build/MeloX-iOS-unsigned.ipa
-            build/MeloX-iOS-no-watch-unsigned.ipa
+            build/*.ipa
+            build/SHA256.txt
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Test Home, playback, album and effects on iPhone and iPad
+        if: matrix.check == 'simulator'
+        run: bash .github/scripts/check_sonora_player_ui.sh
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.check == 'simulator'
+        with:
+          name: Sonora-simulator-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/player-ui-*
+          if-no-files-found: error
+          retention-days: 7
