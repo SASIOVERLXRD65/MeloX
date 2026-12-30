@@ -87,8 +87,8 @@ struct DJStage: View {
   }
 }
 
-private extension DJSession {
-  var clockLabel: String {
+extension DJSession {
+  fileprivate var clockLabel: String {
     DJStyle.clock(meters?[dominant].time ?? 0) + " / "
       + DJStyle.clock(sides[dominant]?.duration ?? 0)
   }
@@ -182,9 +182,7 @@ private struct DJConsole: View {
   let immersive: Bool
   let resize: (() -> Void)?
   let close: () -> Void
-  @State private var queueOpen = false
   @State private var editing: DJEditor?
-  @State private var selected = 0
   @Environment(\.accessibilityReduceMotion) private var reduce
   private var s: DJSession { session }
   var body: some View {
@@ -222,24 +220,30 @@ private struct DJConsole: View {
                   deck(1, size: size).frame(maxWidth: .infinity)
                 }
               } else {
-                Picker("选择轨道", selection: $selected) {
+                Picker(
+                  "选择轨道", selection: Binding(get: { s.selectedDeck }, set: { s.selectedDeck = $0 })
+                ) {
                   Text("A").tag(0)
                   Text("B").tag(1)
                 }.pickerStyle(.segmented)
-                deck(selected, size: max(110, min(305, w - 80))).id(selected)
-                DJMixerPanel(s: s)
+                deck(s.selectedDeck, size: max(110, min(305, w - 80)), compact: true).id(
+                  s.selectedDeck)
+                DJMixerPanel(s: s, includeCross: s.automatic)
               }
             }
             .padding(.vertical, 6)
           }.scrollIndicators(.hidden)
             .onChange(of: s.tutorial) { _, step in
-              guard let step else { return }
+              guard let step, wide || (step != 0 && step != 3) else { return }
               let target = DJGuideTarget.anchor(
-                step, step == 3 ? 0 : (wide ? s.dominant : selected))
+                step, step == 3 ? 0 : (wide ? s.dominant : s.selectedDeck))
               withAnimation(reduce ? nil : .easeInOut(duration: 0.25)) {
                 scroller.scrollTo(target, anchor: .center)
               }
             }
+        }
+        if !wide && !s.automatic {
+          DJCrossfader(s: s, transports: true)
         }
         queue
       }
@@ -277,8 +281,8 @@ private struct DJConsole: View {
       Button {
         s.mode(false)
         if s.tutorial == nil {
-          queueOpen = false
-          selected = s.dominant
+          s.queueOpen = false
+          s.selectedDeck = s.dominant
           s.tutorial = 0
         } else {
           s.tutorial = nil
@@ -346,8 +350,9 @@ private struct DJConsole: View {
     }
   }
 
-  private func deck(_ index: Int, size: CGFloat) -> some View {
-    DJDeckPanel(s: s, index: index, diameter: size, edit: { editing = DJEditor(id: index) })
+  private func deck(_ index: Int, size: CGFloat, compact: Bool = false) -> some View {
+    DJDeckPanel(
+      s: s, index: index, diameter: size, compact: compact, edit: { editing = DJEditor(id: index) })
   }
 
   private var queue: some View {
@@ -355,9 +360,9 @@ private struct DJConsole: View {
       Divider()
       HStack {
         Button {
-          withAnimation(reduce ? nil : .snappy) { queueOpen.toggle() }
+          withAnimation(reduce ? nil : .snappy) { s.queueOpen.toggle() }
         } label: {
-          Label("队列 \(s.queue.count)", systemImage: queueOpen ? "chevron.down" : "chevron.up")
+          Label("队列 \(s.queue.count)", systemImage: s.queueOpen ? "chevron.down" : "chevron.up")
             .font(.subheadline.bold()).frame(minHeight: 42)
         }.accessibilityIdentifier("dj-queue")
         Spacer()
@@ -365,7 +370,7 @@ private struct DJConsole: View {
           ForEach(DJSession.Source.allCases, id: \.self) { type in Text(type.rawValue).tag(type) }
         }.pickerStyle(.segmented).frame(maxWidth: 215)
       }
-      if queueOpen || (s.queue.isEmpty && !s.queueNote.isEmpty) {
+      if s.queueOpen || (s.queue.isEmpty && !s.queueNote.isEmpty) {
         HStack(spacing: 8) {
           if let index = s.standby, let track = s.sides[index] {
             Text(
@@ -390,7 +395,7 @@ private struct DJConsole: View {
           }
         }.font(.caption).lineLimit(1)
       }
-      if queueOpen {
+      if s.queueOpen {
         ScrollView(.horizontal) {
           LazyHStack(spacing: 12) {
             ForEach(s.queue) { song in

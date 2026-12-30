@@ -88,10 +88,57 @@ enum DJGuideTarget: Hashable {
   case anchor(Int, Int)
 }
 
+private struct DJTransport: View {
+  let s: DJSession
+  let index: Int
+  let compact: Bool
+  var body: some View {
+    let playing = s.meters?[index].playing == true && !s.paused
+    Button {
+      s.toggle(index)
+    } label: {
+      HStack(spacing: 6) {
+        if compact { Text(DJStyle.name(index)).bold() }
+        Image(systemName: playing ? "pause.fill" : "play.fill")
+      }.frame(maxWidth: .infinity, minHeight: 44)
+    }.padSurface(DJStyle.ink(index), active: playing)
+      .guide(s.tutorial == 0).id(DJGuideTarget.anchor(0, index))
+      .disabled(s.paused || s.sides[index] == nil)
+      .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
+      .accessibilityIdentifier("dj-play-\(index)")
+  }
+}
+
+/// On a phone both transports and the crossfader stay in reach even while
+/// scrolling the EQ or cue banks. Wide consoles keep the same controls in situ.
+struct DJCrossfader: View {
+  let s: DJSession
+  let transports: Bool
+  var body: some View {
+    HStack(spacing: 12) {
+      edge(0)
+      Slider(value: Binding(get: { s.cross }, set: { s.setCross($0) }), in: 0...1)
+        .disabled(s.automatic).accessibilityLabel("交叉推子")
+        .accessibilityIdentifier("dj-cross")
+        .guide(s.tutorial == 3).id(DJGuideTarget.anchor(3, 0))
+      edge(1)
+    }
+  }
+
+  @ViewBuilder private func edge(_ index: Int) -> some View {
+    if transports {
+      DJTransport(s: s, index: index, compact: true).frame(width: 60)
+    } else {
+      Text(DJStyle.name(index)).foregroundStyle(DJStyle.ink(index))
+    }
+  }
+}
+
 struct DJDeckPanel: View {
   let s: DJSession
   let index: Int
   let diameter: CGFloat
+  let compact: Bool
   let edit: () -> Void
   private var tint: Color { DJStyle.ink(index) }
   private var side: DJSide? { s.sides[index] }
@@ -137,17 +184,7 @@ struct DJDeckPanel: View {
           .foregroundStyle(tint)
         } else {
           HStack(spacing: 6) {
-            Button {
-              s.toggle(index)
-            } label: {
-              Image(systemName: playing ? "pause.fill" : "play.fill")
-                .frame(maxWidth: .infinity, minHeight: 42)
-            }.padSurface(tint, active: true).guide(s.tutorial == 0).id(
-              DJGuideTarget.anchor(0, index)
-            )
-            .disabled(s.paused)
-            .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
-            .accessibilityIdentifier("dj-play-\(index)")
+            if !compact { DJTransport(s: s, index: index, compact: false) }
             Button(side.record.cue == nil ? "＋CUE" : "CUE") { s.cue(index) }
               .frame(maxWidth: .infinity, minHeight: 42).padSurface(
                 tint, active: side.record.cue != nil
@@ -301,6 +338,7 @@ private struct DJPlatter: View {
 
 struct DJMixerPanel: View {
   let s: DJSession
+  var includeCross = true
   @Environment(\.accessibilityReduceMotion) private var reduce
   private var current: DJSide? { s.sides[s.dominant] }
   var body: some View {
@@ -333,13 +371,7 @@ struct DJMixerPanel: View {
         controls(1)
       }
       .animation(reduce ? nil : .easeInOut(duration: 0.26), value: current?.song.id)
-      HStack {
-        Text("A").foregroundStyle(DJStyle.ink(0))
-        Slider(value: Binding(get: { s.cross }, set: { s.setCross($0) }), in: 0...1)
-          .disabled(s.automatic).accessibilityLabel("交叉推子")
-          .accessibilityIdentifier("dj-cross")
-        Text("B").foregroundStyle(DJStyle.ink(1))
-      }.guide(s.tutorial == 3).id(DJGuideTarget.anchor(3, 0))
+      if includeCross { DJCrossfader(s: s, transports: false) }
     }
     .padding(10)
     .background(.white.opacity(0.03), in: .rect(cornerRadius: 16))

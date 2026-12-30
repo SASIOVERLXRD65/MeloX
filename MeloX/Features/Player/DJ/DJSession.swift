@@ -138,6 +138,9 @@ struct DJStart {
   private(set) var meters: DJSnapshot?
   private(set) var strips = [DJStrip(), DJStrip()]
   private(set) var cross: Float = 0
+  // Preserve the work surface across compact/regular and full-screen routes.
+  var selectedDeck = 0
+  var queueOpen = false
   var tutorial: Int?
   var dominant: Int { meters?.dominant ?? 0 }
   var standby: Int? {
@@ -449,7 +452,11 @@ struct DJStart {
         try await loader.load(song, source: source, cached: record, progress: update)
       }
       try Task.checkCancellation()
-      trace(prefix + " · 准备完成")
+      #if DEBUG && targetEnvironment(simulator)
+        let head = prepared.record.start?.evidence.rawValue ?? "none"
+        let tail = prepared.record.end?.evidence.rawValue ?? "none"
+        trace(prefix + " · 准备完成 · head=" + head + " tail=" + tail)
+      #endif
       return prepared
     } catch is DJDeadline {
       if requestID == id {

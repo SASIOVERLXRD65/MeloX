@@ -175,6 +175,19 @@ final class MeloXTabletUITests: XCTestCase {
         check(collapse.waitForNonExistence(timeout: 6), "back-to-tab")
         hit(pause, "resume")
         check(clockAdvanced(clock, from: frozen), "resumed")
+        let deckB = app.buttons["dj-play-1"].firstMatch
+        hit(deckB, "start-b")
+        check(deckB.wait(for: \.label, toEqual: "暂停 B 轨", timeout: 5), "b-running")
+        check(app.buttons["dj-play-0"].firstMatch.label == "暂停 A 轨", "a-still-running")
+        let waveB = elements["dj-wave-1"].firstMatch
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while waveB.value as? String == "00:00" && ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let timeB = waveB.value as? String ?? ""
+        check(timeB.contains(":") && timeB != "00:00", "independent-b-clock")
+        hit(deckB, "stop-b")
+        check(deckB.wait(for: \.label, toEqual: "播放 B 轨", timeout: 5), "b-stopped")
         hit(home, "switch-playing")
         let accessory = app.buttons["dj-restore"].firstMatch
         check(accessory.waitForExistence(timeout: 6), "accessory")

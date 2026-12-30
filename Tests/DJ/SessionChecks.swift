@@ -190,10 +190,25 @@ actor DJLoader {
     DJOutput.advance(s, 0.2)
     precondition(!s.meters!.armed && abs(s.meters!.a.time - 0.2) < 0.001)
     let port = DJOutput.current
+    s.queueOpen = true
+    s.selectedDeck = 1
+    s.toggle(1)
     workspace.begin(start)
     DJOutput.advance(s, 0.3)
+    precondition(s.queueOpen && s.selectedDeck == 1)
+    precondition(s.meters!.a.playing && s.meters!.b.playing)
+    precondition(abs(s.meters!.b.time - 0.3) < 0.001)
     precondition(workspace.session === s && DJOutput.current === port)
     precondition(abs(s.meters!.a.time - 0.5) < 0.001)
+    s.setCross(1)
+    DJOutput.advance(s, 0.2)
+    precondition(s.dominant == 1 && s.meters!.cross > 0.99)
+    s.setCross(0)
+    s.toggle(1)
+    DJOutput.advance(s, 0.2)
+    precondition(s.dominant == 0 && s.meters!.a.playing && !s.meters!.b.playing)
+    precondition(abs(s.meters!.b.time - 0.5) < 0.001)
+    print("PASS: independent A/B clocks, crossfader dominance and deck focus across entry points")
     let renderer = port!.mixer
     for i in 0...1 { s.scratch(true, target: 0.5, side: i) }
     var accepted = 0
