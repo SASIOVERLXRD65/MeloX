@@ -337,7 +337,8 @@ private struct DJConsole: View {
       }.frame(height: 86)
       HStack {
         Text(s.loadingSide == nil ? s.note : s.status)
-          .foregroundStyle(.secondary).lineLimit(1)
+          .foregroundStyle(.secondary).lineLimit(2)
+          .accessibilityIdentifier("dj-load-status")
         Spacer()
         if s.loadingSide != nil {
           Button("取消装载") { s.cancelLoad() }
@@ -404,10 +405,9 @@ private struct DJConsole: View {
               Menu {
                 ForEach(0..<2, id: \.self) { i in
                   Button("装入 " + DJStyle.name(i)) {
-                    s.mode(false)
                     s.loadManual(song, side: i)
                   }
-                  .disabled(s.meters?[i].playing == true || s.loadingSide != nil)
+                  .disabled(!s.canLoadManual(i))
                 }
               } label: {
                 HStack {

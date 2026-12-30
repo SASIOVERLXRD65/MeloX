@@ -84,9 +84,19 @@ actor DJLoader {
       await progress("正在准备完整音源")
       var request = URLRequest(url: url, timeoutInterval: 45)
       for (key, value) in source.headers { request.setValue(value, forHTTPHeaderField: key) }
-      let session = URLSession(configuration: .ephemeral)
+      // Bound network time separately; a slow transfer must not consume the PCM budget.
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.timeoutIntervalForRequest = 45
+      configuration.timeoutIntervalForResource = 120
+      let session = URLSession(configuration: configuration)
       defer { session.invalidateAndCancel() }
-      let (file, response) = try await session.download(for: request, delegate: DJDownloadLimit())
+      let transfer: (URL, URLResponse)
+      do {
+        transfer = try await session.download(for: request, delegate: DJDownloadLimit())
+      } catch let error as URLError where error.code == .timedOut {
+        throw DJDeadline(stage: "获取完整音源")
+      }
+      let (file, response) = transfer
       defer { try? FileManager.default.removeItem(at: file) }
       guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 134_217_728
       else { throw DJError.length }
@@ -112,21 +122,21 @@ actor DJLoader {
     }
     let localURL = url
     let decoded: DJDecoded
-    await progress("正在检查音频格式与 PCM 数据")
-    let direct = try await DJWork.read { token -> DJDecoded? in
-      defer { withExtendedLifetime(source.folderAccess) {} }
-      var hash = SHA256()
-      do {
-        guard
-          let buffer = try DJWaveFile.read(
-            localURL, check: token.check,
-            consume: { data, _, _ in
-              hash.update(data: data)
-            })
-        else { return nil }
-        return DJDecoded(buffer: buffer, signature: Self.digest(hash), directWave: true)
-      } catch DJWaveFile.ReadError.duration { throw DJError.length } catch is DJWaveFile.ReadError {
-        throw DJError.incomplete
+    await progress("正在检查音频格式与 WAV 数据")
+    let direct = try await DJWork.limit(.seconds(30), stage: "检查 WAV 数据") {
+      try await DJWork.read { token -> DJDecoded? in
+        defer { withExtendedLifetime(source.folderAccess) {} }
+        var hash = SHA256()
+        do {
+          guard
+            let buffer = try DJWaveFile.read(
+              localURL, check: token.check,
+              consume: { data, _, _ in hash.update(data: data) })
+          else { return nil }
+          return DJDecoded(buffer: buffer, signature: Self.digest(hash), directWave: true)
+        } catch DJWaveFile.ReadError.duration { throw DJError.length } catch is DJWaveFile.ReadError {
+          throw DJError.incomplete
+        }
       }
     }
     try Task.checkCancellation()
@@ -135,19 +145,22 @@ actor DJLoader {
       await progress("已读取 WAV · \(direct.buffer.frames) 帧")
     } else {
       await progress("正在打开音轨")
-      let asset = AVURLAsset(url: url)
-      guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
-        throw DJError.unavailable
+      let (input, length) = try await DJWork.limit(.seconds(15), stage: "打开音轨与确认时长") {
+        let asset = AVURLAsset(url: localURL)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+          throw DJError.unavailable
+        }
+        try Task.checkCancellation()
+        let length = try await asset.load(.duration).seconds
+        guard (3...600).contains(length) else { throw DJError.length }
+        return (DJAssetInput(asset: asset, track: track), length)
       }
-      try Task.checkCancellation()
-      await progress("正在确认时长")
-      let length = try await asset.load(.duration).seconds
-      guard (3...600).contains(length) else { throw DJError.length }
-      let input = DJAssetInput(asset: asset, track: track)
-      await progress("正在解码音频")
-      decoded = try await DJWork.read { token in
-        defer { withExtendedLifetime(source.folderAccess) {} }
-        return try Self.decode(input, duration: length, token: token)
+      await progress("正在解码 PCM 音频")
+      decoded = try await DJWork.limit(.seconds(55), stage: "解码 PCM 音频") {
+        try await DJWork.read { token in
+          defer { withExtendedLifetime(source.folderAccess) {} }
+          return try Self.decode(input, duration: length, token: token)
+        }
       }
       guard abs(decoded.buffer.duration - length) < 1.5 else { throw DJError.incomplete }
       await progress("已解码 · \(decoded.buffer.frames) 帧")
@@ -192,18 +205,28 @@ actor DJLoader {
         wave: Array(wave[bin..<(bin + 6400)]), offset: Double(bin) / 200)
     }
     await progress("正在整理节拍与音轨信息")
+    // Missing or slow tags are optional; do not discard playable PCM because metadata stalls.
     var key: String?
     var genre: String?
-    if !decoded.directWave, let metadata = try? await AVURLAsset(url: url).load(.metadata) {
-      for value in metadata {
-        let name = value.identifier?.rawValue.lowercased() ?? ""
-        if name.hasSuffix("tkey") || name.hasSuffix("initialkey") {
-          key = try? await value.load(.stringValue)
+    if !decoded.directWave {
+      let tags: (String?, String?)? = try? await DJWork.limit(.seconds(5), stage: "读取调性标签") {
+        let metadata = try await AVURLAsset(url: localURL).load(.metadata)
+        var key: String?
+        var genre: String?
+        for value in metadata {
+          try Task.checkCancellation()
+          let name = value.identifier?.rawValue.lowercased() ?? ""
+          if name.hasSuffix("tkey") || name.hasSuffix("initialkey") {
+            key = try? await value.load(.stringValue)
+          }
+          if name.hasSuffix("tcon") || name.hasSuffix("genre") || name.hasSuffix("©gen") {
+            genre = try? await value.load(.stringValue)
+          }
         }
-        if name.hasSuffix("tcon") || name.hasSuffix("genre") || name.hasSuffix("©gen") {
-          genre = try? await value.load(.stringValue)
-        }
+        return (key, genre)
       }
+      key = tags?.0
+      genre = tags?.1
     }
     try Task.checkCancellation()
     var record = DJRecord(

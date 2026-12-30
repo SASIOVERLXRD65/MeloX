@@ -132,7 +132,7 @@ actor DJLoader {
     let clock = ContinuousClock()
     let start = clock.now
     do {
-      _ = try await DJWork.limit(.milliseconds(100)) {
+      _ = try await DJWork.limit(.milliseconds(100), stage: "测试 PCM") {
         try await DJWork.read { token in
           try token.onCancel { gate.signal() }
           _ = gate.wait(timeout: .now() + 3)
@@ -140,7 +140,9 @@ actor DJLoader {
         }
       }
       fatalError("Late media result reached the caller")
-    } catch is DJDeadline {}
+    } catch let deadline as DJDeadline {
+      precondition(deadline.stage == "测试 PCM")
+    }
     precondition(start.duration(to: clock.now) < .seconds(2))
     let waiting = Task {
       try await DJWork.limit(.seconds(10)) {
@@ -209,6 +211,17 @@ actor DJLoader {
     precondition(s.dominant == 0 && s.meters!.a.playing && !s.meters!.b.playing)
     precondition(abs(s.meters!.b.time - 0.5) < 0.001)
     print("PASS: independent A/B clocks, crossfader dominance and deck focus across entry points")
+    precondition(!s.canLoadManual(0) && s.canLoadManual(1))
+    s.loadManual(Song(id: 3), side: 1)
+    try await waitFor { s.loadingSide == nil }
+    DJOutput.advance(s, 0.1)
+    precondition(s.sides[1]?.song.id == 3 && s.meters!.a.playing && !s.meters!.b.playing)
+    let retained = s.sides[1]?.song.id
+    s.loadManual(Song(id: 9), side: 1)
+    try await waitFor { s.loadingSide == nil }
+    DJOutput.advance(s, 0.1)
+    precondition(s.sides[1]?.song.id == retained && s.meters!.a.playing && s.note.contains("原轨道已保留"))
+    print("PASS: manual deck replacement and failed load preserve the other playing deck")
     let renderer = port!.mixer
     for i in 0...1 { s.scratch(true, target: 0.5, side: i) }
     var accepted = 0

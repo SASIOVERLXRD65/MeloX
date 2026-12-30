@@ -1,14 +1,19 @@
 import Foundation
 
 nonisolated struct DJDeadline: LocalizedError {
-  var errorDescription: String? { "处理超时，请检查音源后重试。" }
+  let stage: String?
+  init(stage: String? = nil) { self.stage = stage }
+  var errorDescription: String? {
+    stage.map { "\($0)超时，请重试。" } ?? "处理超时，请检查音源后重试。"
+  }
 }
 
 nonisolated enum DJWork {
   // A task group would wait for a stuck AVFoundation operation on scope exit.
   // Close the result stream immediately. A late value cannot reach the mixer.
   static func limit<T: Sendable>(
-    _ budget: Duration, _ operation: @escaping @Sendable () async throws -> T
+    _ budget: Duration, stage: String? = nil,
+    _ operation: @escaping @Sendable () async throws -> T
   ) async throws -> T {
     try Task.checkCancellation()
     let (stream, result) = AsyncThrowingStream<T, Error>.makeStream(
@@ -24,7 +29,7 @@ nonisolated enum DJWork {
     let timer = Task.detached {
       do {
         try await Task.sleep(for: budget)
-        result.finish(throwing: DJDeadline())
+        result.finish(throwing: DJDeadline(stage: stage))
       } catch {}
     }
     defer {
@@ -52,7 +57,7 @@ nonisolated enum DJWork {
     _ operation: @escaping @Sendable (DJReadCancellation) throws -> T
   ) async throws -> T {
     try Task.checkCancellation()
-    guard queue.operationCount < 4 else { throw DJDeadline() }
+    guard queue.operationCount < 4 else { throw DJError.busy }
     let token = DJReadCancellation()
     let value: T = try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in

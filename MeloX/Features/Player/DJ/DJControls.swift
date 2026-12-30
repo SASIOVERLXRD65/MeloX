@@ -103,7 +103,7 @@ private struct DJTransport: View {
       }.frame(maxWidth: .infinity, minHeight: 44)
     }.padSurface(DJStyle.ink(index), active: playing)
       .guide(s.tutorial == 0).id(DJGuideTarget.anchor(0, index))
-      .disabled(s.paused || s.sides[index] == nil)
+      .disabled(s.paused || s.sides[index] == nil || s.loadingSide == index)
       .accessibilityLabel((playing ? "暂停 " : "播放 ") + DJStyle.name(index) + " 轨")
       .accessibilityIdentifier("dj-play-\(index)")
   }
@@ -186,22 +186,18 @@ struct DJDeckPanel: View {
           HStack(spacing: 6) {
             if !compact { DJTransport(s: s, index: index, compact: false) }
             Button(side.record.cue == nil ? "＋CUE" : "CUE") { s.cue(index) }
-              .frame(maxWidth: .infinity, minHeight: 42).padSurface(
-                tint, active: side.record.cue != nil
-              )
+              .padSurface(tint, active: side.record.cue != nil)
               .accessibilityIdentifier("dj-cue-\(index)")
               .contextMenu { Button("重设 CUE") { s.cue(index, replace: true) } }
             Button("SYNC") { s.sync(index) }
-              .frame(maxWidth: .infinity, minHeight: 42).padSurface(tint)
+              .padSurface(tint)
               .accessibilityIdentifier("dj-sync-\(index)")
           }
           HStack {
             Text("LOOP").foregroundStyle(.secondary)
             ForEach([4, 8, 16], id: \.self) { n in
               Button("\(n)") { s.loop(n, side: index) }
-                .frame(maxWidth: .infinity, minHeight: 36).padSurface(
-                  tint, active: side.loopBeats == n
-                )
+                .padSurface(tint, active: side.loopBeats == n, minimumHeight: 38)
                 .accessibilityIdentifier("dj-loop-\(index)-\(n)")
                 .accessibilityValue(
                   (position?.loopEnd ?? 0) > 0 && side.loopBeats == n ? "已启用" : "关闭")
@@ -295,7 +291,7 @@ private struct DJPlatter: View {
           ArtworkImage(url: track.song.album?.artworkURL, cornerRadius: 0)
             .frame(width: size * 0.39, height: size * 0.39).clipShape(Circle())
             .overlay(Circle().stroke(.black, lineWidth: 3))
-        }.rotationEffect(.degrees(reduce ? 0 : stamp * 200))
+        }.rotationEffect(.degrees(reduce ? 0 : (held && previous != nil ? cursor : stamp) * 200))
         Circle().fill(
           .linearGradient(colors: [.white, .gray], startPoint: .top, endPoint: .bottom)
         )
@@ -509,14 +505,37 @@ extension View {
       RoundedRectangle(cornerRadius: 12).stroke(.yellow.opacity(on ? 1 : 0), lineWidth: 2)
         .allowsHitTesting(false))
   }
-  fileprivate func padSurface(_ color: Color, active: Bool = false) -> some View {
-    background(
-      .linearGradient(
-        colors: [color.opacity(active ? 0.7 : 0.20), color.opacity(active ? 0.36 : 0.08)],
-        startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 9)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 9).stroke(color.opacity(active ? 1 : 0.34), lineWidth: 1)
-        .allowsHitTesting(false))
+  fileprivate func padSurface(
+    _ color: Color, active: Bool = false, minimumHeight: CGFloat = 44
+  ) -> some View {
+    buttonStyle(DJPadStyle(color: color, active: active, minimumHeight: minimumHeight))
+  }
+}
+
+// The visible pad must be part of ButtonStyle.Configuration.label, not an
+// outer decorative frame on a tiny default text button. The entire pad is hit-testable.
+private struct DJPadStyle: ButtonStyle {
+  let color: Color
+  let active: Bool
+  let minimumHeight: CGFloat
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  func makeBody(configuration: Configuration) -> some View {
+    let pressed = configuration.isPressed
+    return configuration.label
+      .frame(maxWidth: .infinity, minHeight: minimumHeight)
+      .background(
+        LinearGradient(
+          colors: [color.opacity(pressed ? 0.85 : active ? 0.7 : 0.20),
+            color.opacity(pressed ? 0.5 : active ? 0.36 : 0.08)],
+          startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 9))
+      .overlay(
+        RoundedRectangle(cornerRadius: 9)
+          .stroke(color.opacity(pressed || active ? 1 : 0.34), lineWidth: pressed ? 2 : 1)
+          .allowsHitTesting(false))
+      .contentShape(RoundedRectangle(cornerRadius: 9))
+      .scaleEffect(pressed && !reduce ? 0.96 : 1)
+      .opacity(enabled ? 1 : 0.5)
+      .animation(reduce ? nil : .easeOut(duration: 0.09), value: pressed)
   }
 }

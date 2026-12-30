@@ -290,11 +290,7 @@ struct DJStart {
         guard !Task.isCancelled else { return }
         output?.stop()
         output = nil
-        if error is DJDeadline {
-          failure = status + "超时，请检查音源后重试。"
-        } else {
-          failure = (error as? DJError)?.localizedDescription ?? "音源不可用，普通播放已保留。"
-        }
+        failure = loadMessage(error) + " · 普通播放已保留。"
         trace("准备失败 · " + status)
         #if DEBUG && targetEnvironment(simulator)
           if MeloXDesignPreview.usesDJSignals {
@@ -442,6 +438,17 @@ struct DJStart {
     }
   }
 
+  private func loadMessage(_ error: Error) -> String {
+    if let timeout = error as? DJDeadline {
+      return timeout.stage == nil ? status + "超时，请重试。" : timeout.localizedDescription
+    }
+    if let failure = error as? DJError { return failure.localizedDescription }
+    if let network = error as? URLError, network.code == .timedOut {
+      return "音源连接超时，请重试。"
+    }
+    return "音源读取或音频解码失败，请重试。"
+  }
+
   private func load(_ song: Song, side: Int) async throws -> DJPrepared {
     try Task.checkCancellation()
     guard !song.isPodcastProgram else { throw DJError.unavailable }
@@ -451,7 +458,7 @@ struct DJStart {
     requestID = id
     defer { if requestID == id { requestID = UUID() } }
     do {
-      let source = try await DJWork.limit(.seconds(30)) { [weak self] in
+      let source = try await DJWork.limit(.seconds(30), stage: "确认播放权限") { [weak self] in
         guard let self else { throw CancellationError() }
         return try await self.resolve(song)
       }
@@ -461,7 +468,9 @@ struct DJStart {
         self.status = "\(prefix) · \(text)"
       }
       let record = catalog[song.id]
-      let budget: Duration = source.url.isFileURL ? .seconds(36) : .seconds(120)
+      // Individual network, decode and analysis limits apply inside DJLoader.
+      // Keep a separate overall safety ceiling, not a shared 120s transfer/PCM deadline.
+      let budget: Duration = source.url.isFileURL ? .seconds(140) : .seconds(260)
       let prepared = try await DJWork.limit(budget) { [loader] in
         try await loader.load(song, source: source, cached: record, progress: update)
       }
@@ -472,12 +481,12 @@ struct DJStart {
         trace(prefix + " · 准备完成 · head=" + head + " tail=" + tail)
       #endif
       return prepared
-    } catch is DJDeadline {
+    } catch let deadline as DJDeadline {
       if requestID == id {
         loader = DJLoader()
         trace("超时 · " + status)
       }
-      throw DJDeadline()
+      throw deadline
     }
   }
 
@@ -509,12 +518,22 @@ struct DJStart {
     rebuild()
   }
 
+  func canLoadManual(_ side: Int) -> Bool {
+    let observed = meters
+    guard (0..<2).contains(side), active, !interrupted, retirement == nil, loadingSide == nil,
+      touches[side] == nil, let state = mixer?.snapshot ?? observed
+    else { return false }
+    return !state[side].playing && !state[side].scratching
+  }
+
   func loadManual(_ song: Song, side: Int) {
-    guard active, !automatic, retirement == nil, loadingSide == nil, meters?[side].playing != true
-    else {
-      note = "请先暂停要更换的轨道"
+    // Use the live renderer state. Switching modes must not silently cancel a load
+    // or interrupt an audible deck just because its old UI snapshot was stale.
+    guard canLoadManual(side) else {
+      note = loadingSide != nil ? "正在装载，请稍候或取消" : "请先暂停要更换的轨道"
       return
     }
+    if automatic { mode(false) }
     stopPreview()
     loadingSide = side
     prepareTask = Task { [weak self] in
@@ -522,14 +541,15 @@ struct DJStart {
       do {
         let data = try await load(song, side: side)
         try Task.checkCancellation()
-        guard !automatic, touches[side] == nil, mixer?.snapshot[side].playing != true else {
+        guard active, !automatic, !interrupted, loadingSide == side, touches[side] == nil,
+          let state = mixer?.snapshot, !state[side].playing, !state[side].scratching else {
           throw DJError.busy
         }
         try install(data, song: song, side: side)
         note = "已装载 · \(song.name)"
       } catch {
         guard !Task.isCancelled else { return }
-        note = "未能装载，原轨道已保留"
+        note = "未能装载 · " + loadMessage(error) + " 原轨道已保留。"
       }
       loadingSide = nil
       prepareTask = nil
@@ -821,7 +841,8 @@ struct DJStart {
     note = "输出已中断 · 请确认设备后继续"
   }
   func toggle(_ s: Int) {
-    guard !automatic, !paused, sides[s] != nil, retirement?.side != s else { return }
+    guard (0..<2).contains(s), !automatic, !paused, sides[s] != nil, retirement?.side != s,
+      loadingSide != s else { return }
     if send(.play(!(mixer?.snapshot[s].playing ?? false)), s) { advance(0) }
   }
   func seek(_ t: Double, _ s: Int) {
