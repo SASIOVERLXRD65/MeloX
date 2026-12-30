@@ -153,6 +153,12 @@ final class FavoriteSearch {
         await search.checkInitialLoad()
         precondition(library.profile?.id == 7 && library.favoriteSongTotalCount == 251)
         precondition(api.client.likeRequests == 1 && api.pages == [1])
+        precondition(library.showsFavoriteIndicator(for: Song(id: 251)))
+        precondition(!library.showsFavoriteIndicator(for: Song(id: 999)))
+        library.toggle(song: Song(id: 999))
+        precondition(library.showsFavoriteIndicator(for: Song(id: 999)))
+        library.toggle(song: Song(id: 999))
+        precondition(!library.showsFavoriteIndicator(for: Song(id: 999)))
         api.failureAt = 101
         await search.checkFailedPage()
         api.failureAt = nil

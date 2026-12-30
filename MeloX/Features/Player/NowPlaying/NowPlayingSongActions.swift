@@ -54,7 +54,7 @@ struct NowPlayingSongActions: View {
             library.toggle(song: song)
         } label: {
             Image(
-                systemName: library.contains(song: song)
+                systemName: library.showsFavoriteIndicator(for: song)
                     ? "star.fill"
                     : "star"
             )
@@ -65,7 +65,7 @@ struct NowPlayingSongActions: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            library.contains(song: song)
+            library.showsFavoriteIndicator(for: song)
                 ? L10n.string("ui.common.unfavorite")
                 : L10n.string("ui.common.favorite")
         )
@@ -149,10 +149,10 @@ struct NowPlayingSongActions: View {
                             library.toggle(song: song)
                         } label: {
                             Label(
-                                library.contains(song: song)
+                                library.showsFavoriteIndicator(for: song)
                                     ? L10n.string("ui.common.unfavorite")
                                     : L10n.string("ui.common.favorite"),
-                                systemImage: library.contains(song: song)
+                                systemImage: library.showsFavoriteIndicator(for: song)
                                     ? "star.fill"
                                     : "star"
                             )

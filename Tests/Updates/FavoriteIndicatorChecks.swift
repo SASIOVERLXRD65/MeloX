@@ -10,6 +10,7 @@ struct Song {
 @Observable final class LibraryFixture {
     var settings = Settings()
     struct Settings { var cookie = "current" }
+    var loadedCookie: String? = "current"
     var favoriteStatusCookie: String? = "current"
     var favoriteSongIDs: [Int] = []
     var favoriteSongIDSet: Set<Int> = []
@@ -43,7 +44,12 @@ struct Song {
         precondition(!library.showsFavoriteIndicator(for: Song(id: 42, isPodcastProgram: true)))
         library.settings.cookie = "other"
         precondition(!library.showsFavoriteIndicator(for: song))
+        library.favoriteStatusCookie = nil
+        precondition(!library.showsFavoriteIndicator(for: song))
+        library.settings.cookie = ""
+        precondition(!library.showsFavoriteIndicator(for: song))
         library.settings.cookie = "current"
+        precondition(library.showsFavoriteIndicator(for: song))
         library.set(duplicate, liked: false)
         precondition(!library.showsFavoriteIndicator(for: song))
         print("PASS: multiple observers, like/unlike, account change and podcast exclusion")

@@ -188,7 +188,7 @@ private struct PlaylistTrackRow: View {
                 }
             }
 
-            if !isAlbum { FavoriteSongIndicator(song: song) }
+            FavoriteSongIndicator(song: song)
 
             if !isSelectingDownloads {
                 Menu {

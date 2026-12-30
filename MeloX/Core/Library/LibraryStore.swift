@@ -102,7 +102,8 @@ final class LibraryStore {
     func showsFavoriteIndicator(for song: Song) -> Bool {
         guard song.id > 0, !song.isPodcastProgram, contains(song: song) else { return false }
         // A row can outlive its account while the replacement library is loading.
-        return hasCurrentFavoriteStatus || (favoriteStatusCookie == nil && isLoggedIn)
+        let account = settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !account.isEmpty && (favoriteStatusCookie ?? loadedCookie) == account
     }
 
     func contains(playlist: Playlist) -> Bool {

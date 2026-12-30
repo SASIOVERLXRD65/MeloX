@@ -9,6 +9,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class PreAudioTests(unittest.TestCase):
+    def test_album_row_keeps_one_favorite_indicator(self):
+        source = (ROOT / "MeloX/Features/Playlist/PlaylistTrackList.swift").read_text()
+        row = source.split("private struct PlaylistTrackRow: View", 1)[1]
+        self.assertEqual(row.count("FavoriteSongIndicator("), 1)
+        self.assertIn("\n            FavoriteSongIndicator(song: song)\n", row)
+
     def test_favorite_observation(self):
         source = (ROOT / "MeloX/Core/Library/LibraryStore.swift").read_text()
         methods = []
@@ -22,7 +28,7 @@ class PreAudioTests(unittest.TestCase):
             harness = Path(tmp) / "Harness.swift"
             harness.write_text(fixture.replace("// LIBRARY_METHODS", "\n".join(methods)))
             executable = Path(tmp) / "favorites"
-            subprocess.run(["swiftc", "-parse-as-library", harness, "-o", executable], check=True)
+            subprocess.run(["swiftc", "-parse-as-library", *(["-use-ld=lld"] if sys.platform == "linux" else []), harness, "-o", executable], check=True)
             subprocess.run([executable], check=True, timeout=30)
 
     def test_offline_updates_and_output_labels(self):
