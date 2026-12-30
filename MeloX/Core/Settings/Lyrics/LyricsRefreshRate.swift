@@ -19,6 +19,11 @@ enum LyricsRefreshRate: Int, CaseIterable, Identifiable {
         1.0 / Double(rawValue)
     }
 
+    /// MelismaKit uses zero to follow the display's native refresh rate.
+    var melismaFPSCap: Int {
+        self == .fps120 ? 0 : rawValue
+    }
+
     /// Vsync-safe interval for `TimelineView(.animation(minimumInterval:))`.
     /// Passing an exact `1 / fps` causes SwiftUI to skip display beats whenever
     /// actual frame timestamps arrive microseconds early (turning 60Hz into

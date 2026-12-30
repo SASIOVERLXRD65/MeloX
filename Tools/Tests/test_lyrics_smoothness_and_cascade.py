@@ -6,6 +6,7 @@ Uses only Python and the Swift command-line tools; no simulator, network or acco
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -76,6 +77,10 @@ IOS_MAIN = r"""
     static func main() {
         testPlaybackClock()
         testRefreshRates()
+        assertEqual(LyricsRefreshRate.lowPowerValue.melismaFPSCap, 30)
+        assertEqual(LyricsRefreshRate.fps60.melismaFPSCap, 60)
+        assertEqual(LyricsRefreshRate.fps90.melismaFPSCap, 90)
+        assertEqual(LyricsRefreshRate.fps120.melismaFPSCap, 0, "native display refresh rate")
 
         let mounted = Array(0..<12)
 
@@ -171,8 +176,17 @@ class LyricsSmoothnessAndCascadeTests(unittest.TestCase):
             harness = Path(directory) / "Harness.swift"
             harness.write_text(harness_code)
             executable = Path(directory) / "regression"
+            compiler = ["xcrun", "swiftc"]
+            if sys.platform == "linux":
+                # Only the EnvironmentKey adapter requires SwiftUI.
+                compiler = ["swiftc"]
+                for index, source in enumerate(sources):
+                    if source.name == "LyricsRefreshRate.swift":
+                        enum = source.read_text().split("private struct EffectiveLyricsRefreshRateKey")[0]
+                        sources[index] = Path(directory) / source.name
+                        sources[index].write_text(enum.replace("import SwiftUI", "import Foundation"))
             cmd = [
-                "xcrun", "swiftc", "-swift-version", "5",
+                *compiler, "-swift-version", "5",
                 "-O", "-parse-as-library",
                 *extra_flags,
                 *[str(path) for path in sources],

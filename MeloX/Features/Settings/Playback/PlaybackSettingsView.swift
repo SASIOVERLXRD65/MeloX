@@ -119,9 +119,25 @@ struct AudioEffectsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                AudioEffectCenterView(songID: player.currentSong?.id, eq: settings.equalizer)
+                NavigationLink {
+                    EqualizerSettingsView()
+                } label: {
+                    LabeledContent(
+                        "ui.settings.equalizer.title",
+                        value: AudioEffectStateManager.shared.usesEqualizer(settings.equalizer)
+                            ? settings.equalizer.selectedPreset.title
+                            : L10n.string("ui.common.off")
+                    )
+                }
+                .accessibilityIdentifier("effects-equalizer")
             }
-            NavigationLink("高级自定义均衡器") { EqualizerSettingsView() }
+            Section("快捷音效") {
+                AudioEffectCenterView(
+                    songID: player.currentSong?.id,
+                    eq: settings.equalizer,
+                    applyEqualizer: { player.applyEqualizerSettings() }
+                )
+            }
         }
         .navigationTitle("音效")
         .navigationBarTitleDisplayMode(.inline)

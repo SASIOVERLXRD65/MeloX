@@ -1,3 +1,4 @@
+import AudioStreaming
 import SwiftUI
 
 struct EqualizerSettingsView: View {
@@ -11,6 +12,7 @@ struct EqualizerSettingsView: View {
         Form {
             Section {
                 Toggle("ui.settings.equalizer.enabled", isOn: enabledBinding)
+                    .accessibilityIdentifier("effects-equalizer-enabled")
             } footer: {
                 Text(
                     AppFeatureAvailability.downloads
@@ -46,7 +48,7 @@ struct EqualizerSettingsView: View {
             } footer: {
                 Text("ui.settings.equalizer.gain.footer")
             }
-            .disabled(!settings.equalizer.isEnabled)
+            .disabled(!enabledBinding.wrappedValue)
 
             Section {
                 if dynamicTypeSize.isAccessibilitySize {
@@ -68,7 +70,7 @@ struct EqualizerSettingsView: View {
             } footer: {
                 Text("ui.settings.equalizer.bands.footer")
             }
-            .disabled(!settings.equalizer.isEnabled)
+            .disabled(!enabledBinding.wrappedValue)
         }
         .navigationTitle("ui.settings.equalizer.title")
         .navigationBarTitleDisplayMode(.inline)
@@ -228,8 +230,15 @@ struct EqualizerSettingsView: View {
 
     private var enabledBinding: Binding<Bool> {
         Binding(
-            get: { settings.equalizer.isEnabled },
-            set: { settings.equalizer.isEnabled = $0 }
+            get: { AudioEffectStateManager.shared.usesEqualizer(settings.equalizer) },
+            set: { enabled in
+                if !enabled { settings.equalizer.isEnabled = false }
+                AudioEffectStateManager.shared.select(
+                    enabled ? .custom : .original,
+                    eq: settings.equalizer,
+                    applyEqualizer: { player.applyEqualizerSettings() }
+                )
+            }
         )
     }
 

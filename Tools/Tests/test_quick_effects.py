@@ -1,6 +1,7 @@
 """Run the app's effect preferences without a SwiftUI host or playback engine."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -54,13 +55,41 @@ let storage = UserDefaults(suiteName: suite)!
         settings.compare = true
         let player = AudioEffectStateManager.shared
         precondition(player === settings && player.compare && player.moodEnabled)
-        player.mode = .vocal
+        var applied = AudioEqualizerConfiguration.disabled
+        var applications = 0
+        func applyCurve() {
+            applied = eq.configuration
+            applications += 1
+        }
+        player.select(.vocal, eq: eq, applyEqualizer: applyCurve)
+        precondition(!player.compare && !player.usesEqualizer(eq))
+        precondition(eq.configuration == curve && applications == 0)
         let restored = AudioEffectStateManager()
         precondition(restored.mode == .vocal && restored.strength == 0.37)
         precondition(restored.moodEnabled && restored.warmth == -0.25 && !restored.compare)
         player.moodEnabled = false
         precondition(!AudioEffectStateManager().moodEnabled)
+        // The effects sheet can be used without opening the EQ settings page.
+        eq.isEnabled = false
+        player.compare = true
+        player.select(.custom, eq: eq, applyEqualizer: applyCurve)
+        precondition(!player.compare && player.usesEqualizer(eq))
+        precondition(applied == curve && applications == 1)
+        player.select(.bass, eq: eq, applyEqualizer: applyCurve)
+        precondition(!player.usesEqualizer(eq) && eq.configuration == curve)
+        player.select(.custom, eq: eq, applyEqualizer: applyCurve)
+        precondition(player.usesEqualizer(eq) && applied == curve && applications == 2)
+        precondition(AudioEffectStateManager().usesEqualizer(eq))
+        player.resetEffects()
+        let defaults = AudioEffectStateManager()
+        precondition(defaults.mode == .original && defaults.strength == 0.5)
+        precondition(defaults.warmth == 0 && !defaults.moodEnabled && !defaults.usesEqualizer(eq))
         precondition(AudioEqualizerPreferences(defaults: storage).configuration == curve)
+        let optIn = AudioEffectStateManager()
+        optIn.select(.intelligent, eq: eq, applyEqualizer: applyCurve)
+        precondition(!optIn.moodEnabled && !optIn.checkingModel)
+        optIn.moodEnabled = true
+        precondition(optIn.checkingModel)
     }
 }
 """
@@ -68,7 +97,8 @@ let storage = UserDefaults(suiteName: suite)!
             harness = Path(tmp) / "Preferences.swift"
             harness.write_text(source)
             binary = Path(tmp) / "check"
-            subprocess.run(["swiftc", "-swift-version", "5", "-parse-as-library",
+            linker = ["-use-ld=lld"] if sys.platform == "linux" else []
+            subprocess.run(["swiftc", *linker, "-swift-version", "5", "-parse-as-library",
                             ROOT / "MeloX/Core/Settings/Playback/AudioEqualizerPreferences.swift",
                             harness, "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=15)

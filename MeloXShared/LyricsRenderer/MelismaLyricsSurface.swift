@@ -74,6 +74,7 @@ struct MelismaLyricsSurface {
         var config = LyricsConfiguration()
         let profile = settings.appleMusicLyricsMotionProfile
         #if os(iOS)
+        config.fpsCap = environment.effectiveLyricsRefreshRate.melismaFPSCap
         // The player already applies the lyric advance to the playback clock.
         // Follow the authored intervals and release each voice when it ends,
         // while bridging brief inter-line breaths (<= 2.0s) so outgoing rows

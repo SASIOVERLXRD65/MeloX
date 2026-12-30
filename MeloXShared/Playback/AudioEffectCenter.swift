@@ -27,12 +27,37 @@ final class AudioEffectStateManager {
   }
   var compare = false { didSet { refresh() } }
   private(set) var moodAvailable = false
-  private var checkingModel = false
+  private(set) var checkingModel = false
   var moodEnabled = UserDefaults.standard.bool(forKey: "effects.mood.enabled") {
     didSet {
       UserDefaults.standard.set(moodEnabled, forKey: "effects.mood.enabled")
+      if mode == .intelligent && moodEnabled { checkMoodModel() }
       refresh()
     }
+  }
+
+  func usesEqualizer(_ eq: AudioEqualizerPreferences) -> Bool {
+    mode == .custom && eq.isEnabled
+  }
+
+  func select(
+    _ preset: SoundEffectPreset, eq: AudioEqualizerPreferences, applyEqualizer: () -> Void
+  ) {
+    if preset == .custom {
+      eq.isEnabled = true
+      // The player caches the configuration separately from the saved curve.
+      applyEqualizer()
+    }
+    if compare { compare = false }
+    mode = preset
+  }
+
+  func resetEffects() {
+    mode = .original
+    compare = false
+    strength = 0.5
+    warmth = 0
+    moodEnabled = false
   }
 
   func checkMoodModel() {
@@ -71,6 +96,7 @@ final class AudioEffectStateManager {
 struct AudioEffectCenterView: View {
   let songID: Int?
   @Bindable var eq: AudioEqualizerPreferences
+  var applyEqualizer: () -> Void = {}
   @State private var state = AudioEffectStateManager.shared
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -88,27 +114,13 @@ struct AudioEffectCenterView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding().modifier(EffectSurface())
-      if state.mode == .intelligent {
-        let deck = state.deck(songID)
-        Text(deck?.status ?? "等待播放").font(.subheadline)
-          .task { state.checkMoodModel() }
-        if let f = deck?.features {
-          if let bpm = deck?.beatBPM ?? f.bpm {
-            Text("\(Int(bpm.rounded())) BPM · \(deck?.beatBPM == nil ? "节奏估计" : "BeatNet")")
-          }
-          Text("低 / 中 / 高频占比  \(Int(f.low*100)) / \(Int(f.mid*100)) / \(Int(f.high*100))%")
-          Text("动态范围 \(Int(f.rangeDB)) dB · 频谱质心 \(Int(f.centroid)) Hz")
-        }
-        Slider(value: $state.warmth, in: -1...1) { Text("温暖度") }
-        Button("清理歌曲分析缓存") { Task { await AudioAnalysisCache.shared.clear() } }
-          .buttonStyle(.borderless)
-      }
+      #if os(macOS)
+      if state.mode == .intelligent { intelligentControls }
+      #endif
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 105))]) {
-        ForEach(SoundEffectPreset.allCases, id: \.self) { mode in
+        ForEach(presets, id: \.self) { mode in
           Button {
-            if mode == .custom { eq.isEnabled = true }
-            state.compare = false
-            state.mode = mode
+            state.select(mode, eq: eq, applyEqualizer: applyEqualizer)
           } label: {
             Text(mode.rawValue).frame(maxWidth: .infinity, minHeight: 36)
           }
@@ -121,33 +133,79 @@ struct AudioEffectCenterView: View {
       Slider(value: $state.strength, in: 0...1) { Text("音效强度") }
         .disabled(state.mode == .original)
       Toggle("A/B · 暂听原声", isOn: $state.compare).disabled(state.mode == .original)
-      Button("恢复默认音效") {
-        state.mode = .original
-        state.compare = false
-        state.strength = 0.5
-        state.warmth = 0
-        state.moodEnabled = false
+      #if os(iOS)
+      if state.mode == .intelligent { intelligentControls }
+      #endif
+      Button("恢复默认音效") { state.resetEffects() }
+        .buttonStyle(.borderless)
+      #if os(iOS)
+      if state.mode == .intelligent {
+        DisclosureGroup("高级选项") { moodOptions }
       }
-      .buttonStyle(.borderless)
+      #else
       if state.mode == .intelligent && state.moodAvailable {
-        DisclosureGroup("实验性功能") {
-          Toggle(isOn: $state.moodEnabled) {
-            Label("AI 情绪调音", systemImage: "waveform.badge.magnifyingglass")
-          }
-          .accessibilityIdentifier("effects-mood-toggle")
-          if state.moodEnabled {
-            Text(state.deck(songID)?.moodStatus ?? "等待播放 · 仅在本机分析")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
-          }
-        }
+        DisclosureGroup("实验性功能") { moodOptions }
       }
+      #endif
     }
+    #if os(macOS)
     .onChange(of: eq.isEnabled) { _, enabled in
       if enabled { state.mode = .custom }
     }
+    #endif
     .animation(reduceMotion ? nil : .spring(duration: 0.3), value: state.mode)
     .sensoryFeedback(.selection, trigger: state.mode)
+  }
+
+  @ViewBuilder private var intelligentControls: some View {
+    let deck = state.deck(songID)
+    Text(deck?.status ?? "等待播放").font(.subheadline)
+      .task {
+        #if os(iOS)
+        guard state.moodEnabled else { return }
+        #endif
+        state.checkMoodModel()
+      }
+    if let f = deck?.features {
+      if let bpm = deck?.beatBPM ?? f.bpm {
+        Text("\(Int(bpm.rounded())) BPM · \(deck?.beatBPM == nil ? "节奏估计" : "BeatNet")")
+      }
+      Text("低 / 中 / 高频占比  \(Int(f.low*100)) / \(Int(f.mid*100)) / \(Int(f.high*100))%")
+      Text("动态范围 \(Int(f.rangeDB)) dB · 频谱质心 \(Int(f.centroid)) Hz")
+    }
+    Slider(value: $state.warmth, in: -1...1) { Text("温暖度") }
+    Button("清理歌曲分析缓存") { Task { await AudioAnalysisCache.shared.clear() } }
+      .buttonStyle(.borderless)
+  }
+
+  @ViewBuilder private var moodOptions: some View {
+    Toggle(isOn: $state.moodEnabled) {
+      Label("AI 情绪调音", systemImage: "waveform.badge.magnifyingglass")
+    }
+    .accessibilityIdentifier("effects-mood-toggle")
+    if state.moodEnabled {
+      Group {
+        if state.checkingModel {
+          Text("正在准备本机模型…")
+        } else if state.moodAvailable {
+          Text(state.deck(songID)?.moodStatus ?? "等待播放 · 仅在本机分析")
+        } else {
+          Text("情绪分析暂不可用，沿用智能音效")
+        }
+      }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+    }
+  }
+
+  private var presets: [SoundEffectPreset] {
+    #if os(iOS)
+    [.original, .custom] + SoundEffectPreset.allCases.filter {
+      $0 != .original && $0 != .custom && $0 != .intelligent
+    } + [.intelligent]
+    #else
+    SoundEffectPreset.allCases
+    #endif
   }
 
   private var enabled: Bool {

@@ -12,6 +12,7 @@ enum PlayerSettingsResetter {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             settings.resetPlayerSettings()
+            AudioEffectStateManager.shared.resetEffects()
         }
 
         await Task.yield()
