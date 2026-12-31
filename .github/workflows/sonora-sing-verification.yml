@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 93c097c08137513823ca22503ce02282d0166640
+          ref: 7a9a5ca58d3cb7e1f021c1944e98f7e9d50b67a3
           persist-credentials: false
           fetch-depth: 0
       - name: Confirm pinned Sonora revision and Xcode
         run: |
-          test "$(git rev-parse HEAD)" = "93c097c08137513823ca22503ce02282d0166640"
+          test "$(git rev-parse HEAD)" = "7a9a5ca58d3cb7e1f021c1944e98f7e9d50b67a3"
           sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           if ! xcrun --find metal >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
@@ -26,7 +26,7 @@ jobs:
         run: python3 -m unittest -v Tools.Tests.test_sing
       - name: Build unsigned Sonora test packages
         env:
-          RELEASE_NOTES_CURRENT_REF: 93c097c08137513823ca22503ce02282d0166640
+          RELEASE_NOTES_CURRENT_REF: 7a9a5ca58d3cb7e1f021c1944e98f7e9d50b67a3
         run: |
           set -euo pipefail
           bash build_ios_unsigned.sh 2>&1 | tee sing-build.log
@@ -40,13 +40,13 @@ jobs:
                   info=plistlib.loads(z.read(app+'Info.plist'))
                   assert info['CFBundleIdentifier']=='Lxrd.Sonora'
                   notes=json.loads(z.read(app+'ReleaseNotes.json'))
-                  assert notes['sourceRevision']=='93c097c08137513823ca22503ce02282d0166640'
+                  assert notes['sourceRevision']=='7a9a5ca58d3cb7e1f021c1944e98f7e9d50b67a3'
                   print(file, info['CFBundleIdentifier'], notes['sourceRevision'])
           PY
           shasum -a 256 build/*.ipa | tee build/SHA256.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: Sonora-Sing-93c097c-unsigned
+          name: Sonora-Sing-7a9a5ca-unsigned
           path: |
             build/*.ipa
             build/SHA256.txt
