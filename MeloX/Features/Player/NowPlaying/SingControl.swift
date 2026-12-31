@@ -21,13 +21,10 @@ struct SingControl: View {
             }
             .clipShape(Capsule())
             .overlay(alignment: .bottom) {
-                Image(systemName: "microphone.fill")
-                    .font(.system(size: 19, weight: .semibold))
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: "sparkles").font(.system(size: 9)).offset(x: 7, y: -3)
-                    }
-                    .foregroundStyle(fill * height > 21 ? Color.black : Color.white)
+                SingMicrophoneGlyph(color: fill * height > 21 ? .black : .white)
+                    .frame(width: 25, height: 25)
                     .frame(width: 44, height: 44)
+                    .allowsHitTesting(false)
             }
             .overlay {
                 if session.phase == .preparing { ProgressView().tint(.white).offset(x: -36) }
@@ -136,5 +133,46 @@ struct SingControl: View {
                 active.adjust(0.35)
             }
         }
+    }
+}
+
+        
+// Original vector glyph, contained in a fixed square so the optical center
+// stays anchored to the same 44-point button when the capsule expands.
+private struct SingMicrophoneGlyph: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let sx = size.width / 25
+            let sy = size.height / 25
+            let transform = CGAffineTransform(scaleX: sx, y: sy)
+            let paint: GraphicsContext.Shading = .color(color)
+
+            // Handheld microphone, inclined towards the upper right.
+            var handle = Path()
+            handle.move(to: CGPoint(x: 12.5, y: 10.0))
+            handle.addLine(to: CGPoint(x: 16.0, y: 13.4))
+            handle.addLine(to: CGPoint(x: 7.7, y: 21.4))
+            handle.addQuadCurve(to: CGPoint(x: 4.6, y: 18.3), control: CGPoint(x: 5.1, y: 22.0))
+            handle.closeSubpath()
+            context.fill(handle.applying(transform), with: paint)
+            let head = Path(ellipseIn: CGRect(x: 11.1, y: 2.3, width: 10.1, height: 10.1))
+            context.fill(head.applying(transform), with: paint)
+
+            // Small independent four-point glints, kept inside the same bounds.
+            let glints: [(CGFloat, CGFloat, CGFloat)] = [(4.1, 5.7, 3.1), (21.0, 17.0, 2.7), (13.4, 22.3, 1.7)]
+            for (x, y, radius) in glints {
+                var star = Path()
+                star.move(to: CGPoint(x: x, y: y - radius))
+                star.addQuadCurve(to: CGPoint(x: x + radius, y: y), control: CGPoint(x: x + radius * 0.25, y: y - radius * 0.25))
+                star.addQuadCurve(to: CGPoint(x: x, y: y + radius), control: CGPoint(x: x + radius * 0.25, y: y + radius * 0.25))
+                star.addQuadCurve(to: CGPoint(x: x - radius, y: y), control: CGPoint(x: x - radius * 0.25, y: y + radius * 0.25))
+                star.addQuadCurve(to: CGPoint(x: x, y: y - radius), control: CGPoint(x: x - radius * 0.25, y: y - radius * 0.25))
+                star.closeSubpath()
+                context.fill(star.applying(transform), with: paint)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
