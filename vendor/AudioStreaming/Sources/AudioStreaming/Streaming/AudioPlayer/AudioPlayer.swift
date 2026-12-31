@@ -189,7 +189,8 @@ open class AudioPlayer {
     var entriesQueue: PlayerQueueEntries
 
     public init(configuration: AudioPlayerConfiguration = .default, outputFormat: AVAudioFormat? = nil,
-                sampleBufferSession: SampleBufferAudioSession? = nil) {
+                sampleBufferSession: SampleBufferAudioSession? = nil,
+                accompaniment: AccompanimentMix? = nil) {
         if let outputFormat { self.outputAudioFormat = outputFormat }
         self.configuration = configuration.normalizeValues()
         let engine = AVAudioEngine()
@@ -221,6 +222,8 @@ open class AudioPlayer {
             rendererContext: rendererContext,
             outputAudioFormat: outputAudioFormat.basicStreamDescription
         )
+
+        playerRenderProcessor.accompaniment = accompaniment
 
         frameFilterProcessor = FrameFilterProcessor(
             mixerNodeProvider: {

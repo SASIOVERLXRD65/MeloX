@@ -134,6 +134,7 @@ struct NowPlayingTabletView: View {
 
                     Spacer(minLength: 0)
 
+                    if page == .lyrics { SingControl() }
                     NowPlayingTabletPageSwitcher(page: $page)
                 }
             }

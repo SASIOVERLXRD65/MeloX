@@ -97,6 +97,8 @@ struct NowPlayingAdaptiveView: View {
                 .axisBehavior(.verticalPreferred)
             }
 
+            ToolbarItem(placement: .bottomBar) { SingControl() }
+
             if !lyrics.isEmpty {
                 ToolbarItem(placement: .bottomBar) {
                     Button(action: onExpandLyrics) {

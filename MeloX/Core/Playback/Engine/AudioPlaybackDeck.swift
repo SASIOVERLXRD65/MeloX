@@ -13,6 +13,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     private(set) var itemID: UUID?
     private(set) var error: Error?
     private(set) var channelCount: AVAudioChannelCount = 2
+    let sing = SingSession()
     private var player: AudioStreaming.AudioPlayer?
     private var loadContinuation: CheckedContinuation<Bool, Never>?
     private var source: PlaybackSource?
@@ -83,7 +84,8 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
             configuration: AudioPlayerConfiguration(
                 bufferSizeInSeconds: max(source.preferredForwardBufferDuration, 8),
                 secondsRequiredToStartPlaying: 0.3, gracePeriodAfterSeekInSeconds: 0.1),
-            outputFormat: format)
+            outputFormat: format,
+            accompaniment: sing.bind(url: source.url, format: format, id: identifier))
         self.player = player
         channelCount = format?.channelCount ?? 2
         player.volume = 0
@@ -154,6 +156,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     }
 
     func clear() {
+        sing.clear()
         equalizer.adaptive.reset()
         itemID = nil
         itemIdentifier = nil

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DC0100000000000000000001 = {isa = PBXBuildFile; productRef = DC0100000000000000000002; };
 		A1D0AD000000000000000001 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = A1D0AD000000000000000003 /* GRDB */; };
 		A71000000000000000000002 /* TagLibSwift in Frameworks */ = {isa = PBXBuildFile; productRef = A71000000000000000000003 /* TagLibSwift */; };
 		A71000000000000000000005 /* MeloXShared/Playback/CloudShuffle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71000000000000000000006 /* MeloXShared/Playback/CloudShuffle.swift */; };
@@ -178,6 +179,7 @@
 				ADED00000000000000000001 /* MQTTNIO in Frameworks */,
 				AD6900000000000000000001 /* MelismaKit in Frameworks */,
 				F60000000000000000000001 /* AudioStreaming in Frameworks */,
+				DC0100000000000000000001,
 				C20000000000000000000001 /* NukeUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -299,6 +301,7 @@
 				ADED00000000000000000004 /* MQTTNIO */,
 				AD6900000000000000000004 /* MelismaKit */,
 				F60000000000000000000004 /* AudioStreaming */,
+				DC0100000000000000000002,
 				C20000000000000000000003 /* NukeUI */,
 			);
 			productName = MeloX;
@@ -406,6 +409,7 @@
 			mainGroup = 6DB1D879300F5FA000FB3AEE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				DC0100000000000000000003,
 				A71000000000000000000004 /* XCRemoteSwiftPackageReference "TagLibSwift" */,
 				A1D0AD000000000000000002 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
 				ACDD00000000000000000003 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
@@ -1021,6 +1025,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+        DC0100000000000000000003 = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/SplitFireAI/demucs-swift";
+            requirement = {kind = revision; revision = 326ca71a2297bb9f20da56c67bd1d0701b6a3235; };
+        };
 		A1D0AD000000000000000002 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift.git";
@@ -1072,6 +1081,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+        DC0100000000000000000002 = {
+            isa = XCSwiftPackageProductDependency;
+            package = DC0100000000000000000003;
+            productName = Demucs;
+        };
 		A1D0AD000000000000000003 /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A1D0AD000000000000000002 /* XCRemoteSwiftPackageReference "GRDB.swift" */;

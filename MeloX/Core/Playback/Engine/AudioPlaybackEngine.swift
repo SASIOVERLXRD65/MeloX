@@ -67,6 +67,7 @@ final class AudioPlaybackEngine {
     private var decks: [AudioPlaybackDeck] { autoMixController.decks }
     private var activeDeckIndex: Int { autoMixController.activeDeckIndex }
     private var activeDeck: AudioPlaybackDeck { autoMixController.activeDeck }
+    var sing: SingSession { activeDeck.sing }
     var hasCurrentItem: Bool { activeDeck.hasCurrentItem }
     var currentPlaybackTime: TimeInterval? { activeDeck.currentPlaybackTime }
     var expectsPlaybackToContinue: Bool { wantsPlayback }

@@ -114,6 +114,7 @@ private struct NowPlayingLyricsUtilityControls: View {
             }
 
             Spacer()
+            SingControl()
         }
         .offset(
             y: isVisible

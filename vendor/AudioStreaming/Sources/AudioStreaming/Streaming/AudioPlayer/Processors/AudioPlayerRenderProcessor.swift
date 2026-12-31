@@ -19,6 +19,7 @@ final class AudioPlayerRenderProcessor: NSObject {
     private let rendererContext: AudioRendererContext
     private let outputAudioFormat: AudioStreamBasicDescription
     let effects: DSPProcessingGraph
+    var accompaniment: AccompanimentMix?
 
     init(playerContext: AudioPlayerContext,
          rendererContext: AudioRendererContext,
@@ -214,12 +215,20 @@ final class AudioPlayerRenderProcessor: NSObject {
             framesPlayedForCurrent = min(playedFrames, framesPlayedForCurrent)
         }
 
+        let startFrame = currentPlayingEntry.framesState.played
+        let seekTime = currentPlayingEntry.seekTime
         currentPlayingEntry.framesState.played += Int(framesPlayedForCurrent)
         extraFramesPlayedNotAssigned = Int(totalFramesCopied) - framesPlayedForCurrent
 
         let lastFramePlayed = currentPlayingEntry.framesState.played == currentPlayingEntry.framesState.lastFrameQueued
 
         currentPlayingEntry.lock.unlock()
+        if let accompaniment, !isMuted, framesPlayedForCurrent > 0,
+           let bytes = bufferList.mBuffers.mData {
+            let offset = Int((seekTime * outputAudioFormat.mSampleRate).rounded()) + startFrame
+            accompaniment.render(bytes.assumingMemoryBound(to: Float.self), offset: offset,
+                                 frames: framesPlayedForCurrent, channels: Int(outputAudioFormat.mChannelsPerFrame))
+        }
         if signal || lastFramePlayed {
             playerContext.entriesLock.lock()
             let entry = playerContext.audioPlayingEntry

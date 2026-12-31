@@ -187,6 +187,8 @@ final class PlayerStore {
     @ObservationIgnored
     private let downloads: DownloadStore
 
+    var sing: SingSession { engine.sing }
+
     @ObservationIgnored
     private let engine: AudioPlaybackEngine
 
