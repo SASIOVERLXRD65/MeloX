@@ -1,237 +1,61 @@
-# Manual only. The two-device simulator check is independent of the IPA build.
-definitions:
-  scripts:
-    - &preflight
-      name: Verify development checkout and Xcode
-      script: |
-        set -euo pipefail
-        test "$CM_BRANCH" = dev/audio-quick-effects
-        head=$(git rev-parse HEAD)
-        test "$head" = "${CM_COMMIT:-$head}"
-        mkdir reports
-        echo "$head" | tee reports/revision.txt
-        git diff --exit-code HEAD --stat
-        xcodebuild -version | grep -E '^Xcode 27\.2$'
-        # Xcode 27 on the M2 image may omit this optional component.
-        if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
-          xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
-        fi
-        xcrun -sdk macosx metal --version
-    - &djPreflight
-      name: Verify Sonora DJ checkout and Xcode
-      script: |
-        set -euo pipefail
-        test "$CM_BRANCH" = dev/ios-dj
-        head=$(git rev-parse HEAD)
-        test "$head" = "${CM_COMMIT:-$head}"
-        mkdir reports
-        echo "$head" | tee reports/revision.txt
-        git diff --exit-code HEAD --stat
-        xcodebuild -version | grep -E '^Xcode 27\.2$'
-        # Xcode 27 on the M2 image may omit this optional component.
-        if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
-          xcodebuild -downloadComponent MetalToolchain 2>&1 | tee reports/metal-toolchain.log
-        fi
-        xcrun -sdk macosx metal --version
-    - &djTests
-      name: Exercise the two-deck PCM renderer and the DJ session on Apple silicon
-      script: |
-        set -euo pipefail
-        test "$(uname -m)" = arm64
-        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
-        bash Tests/DJ/run.sh reports/Sonora-DJ-signals.zip 2>&1 | tee reports/dj-signals.log
-    - &validate
-      name: Signal and mood tests, Apple builds and playback regressions
-      script: |
-        set -euo pipefail
-        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
-        bash Tests/Audio/run.sh 2>&1 | tee reports/signals.log
-        derived="$PWD/build/QuickEffectsValidation"
-        for scheme in "MeloX Desktop" "MeloX"; do
-          destination="platform=macOS"
-          if [[ "$scheme" == MeloX ]]; then destination="generic/platform=iOS"; fi
-          xcodebuild build -project MeloX.xcodeproj -scheme "$scheme" \
-            -derivedDataPath "$derived" -configuration Debug -destination "$destination" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 \
-            | tee "reports/$scheme.log" | grep -E 'error:|BUILD (SUCCEEDED|FAILED)'
-          resources="$derived/Build/Products/Debug/$scheme.app/Contents/Resources"
-          if [[ "$scheme" == MeloX ]]; then
-            resources="$derived/Build/Products/Debug-iphoneos/MeloX.app"
-          fi
-          test -d "$resources/MeloXMoodNet.mlmodelc"
-          test -s "$resources/MeloXMood-LICENSE.txt"
-          echo "Verified mood model and license in $scheme"
-        done
-        python3 -m unittest discover -v -s Tools/Tests 2>&1 | tee reports/regressions.log
-        test "$(git rev-parse HEAD)" = "$(cat reports/revision.txt)"
-        git diff --exit-code HEAD --stat
-        cp reports/revision.txt reports/validated-revision.txt
-
+# Manual-only, free M2, exact source revision.
 workflows:
-  audio-quick-effects-ui:
-    name: MeloX Quick Effects - iPhone and iPad rotation
+  sonora-sing-ipa-free:
+    name: Sonora Sing - updated microphone unsigned IPA (free M2)
     instance_type: mac_mini_m2
-    max_build_duration: 40
+    max_build_duration: 15
     environment:
       xcode: "27.2"
     scripts:
-      - *preflight
-      - name: Open effects from Now Playing and rotate on both simulators
-        script: bash .github/scripts/check_quick_effects_ui.sh
-    artifacts:
-      - reports/*
-
-  audio-quick-effects:
-    name: MeloX Quick Effects - Apple validation
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *preflight
-      - *validate
-    artifacts:
-      - reports/*
-
-  audio-quick-effects-watch-ipa:
-    name: MeloX Quick Effects - Apple validation + unsigned Watch test IPA
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *preflight
-      - *validate
-      - name: Build unsigned variants from the selected commit
+      - name: Pin source and check Xcode
         script: |
           set -euo pipefail
-          revision=$(cat reports/validated-revision.txt)
+          test "$CM_BRANCH" = build/sonora-sing-codemagic-7a9a5ca
+          revision=7a9a5ca58d3cb7e1f021c1944e98f7e9d50b67a3
+          if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$revision"
+          fi
+          git checkout --detach "$revision"
           test "$(git rev-parse HEAD)" = "$revision"
-          git diff --exit-code HEAD --stat
-          export MELOX_BUILD_BUNDLE_VARIANT=legacy
-          export RELEASE_NOTES_CURRENT_REF="$revision"
-          bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
-      - name: Verify provenance, bundles, dependencies, signatures and SHA256
+          mkdir -p reports
+          echo "$revision" | tee reports/SOURCE-REVISION.txt
+          xcodebuild -version | grep -E '^Xcode 27\.2$'
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+      - name: Run focused Sing regressions
         script: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(cat reports/validated-revision.txt)"
-          git diff --exit-code HEAD --stat
-          python3 .github/scripts/check_ipa_binaries.py \
-            build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee reports/binaries.log
-          python3 - <<'PY' | tee reports/verification.log
-          import json, plistlib, zipfile
-          from pathlib import Path
-
-          revision = Path("reports/revision.txt").read_text().strip()
-          base = "Payload/MeloX.app/"
-          watch = "Watch/MeloX Watch App.app/"
-          for suffix in ("", "-no-watch"):
-              with zipfile.ZipFile(f"build/MeloX-iOS{suffix}-unsigned.ipa") as z:
-                  if z.testzip() is not None:
-                      raise SystemExit("Invalid ZIP data")
-                  if not any(n.startswith(base + "MeloXMoodNet.mlmodelc/") and z.getinfo(n).file_size > 0
-                             for n in z.namelist()):
-                      raise SystemExit("Missing compiled mood model")
-                  if b"Apache License" not in z.read(base + "MeloXMood-LICENSE.txt"):
-                      raise SystemExit("Missing mood model license")
-                  notes = json.loads(z.read(base + "ReleaseNotes.json"))
-                  if notes["sourceRevision"] != revision:
-                      raise SystemExit("Source revision mismatch")
-                  bundles = {"": "moye.MeloX", "PlugIns/MeloXLyricsWidget.appex/": "moye.MeloX.LyricsWidget"}
-                  if not suffix:
-                      bundles[watch] = "moye.MeloX.watchkitapp"
-                  elif any(n.startswith(base + "Watch/") for n in z.namelist()):
-                      raise SystemExit("Unexpected Watch payload")
-                  for path, expected in bundles.items():
-                      info = plistlib.loads(z.read(base + path + "Info.plist"))
-                      if info["CFBundleIdentifier"] != expected:
-                          raise SystemExit("Unexpected bundle identifier")
-                      if path == watch and info["WKCompanionAppBundleIdentifier"] != bundles[""]:
-                          raise SystemExit("Watch companion mismatch")
-                      if z.getinfo(base + path + info["CFBundleExecutable"]).file_size <= 4096:
-                          raise SystemExit("Invalid executable")
-                      print(z.filename, revision, expected, info["CFBundleShortVersionString"], info["CFBundleVersion"])
-          PY
-          (cd build && shasum -a 256 MeloX-iOS{,-no-watch}-unsigned.ipa > ../reports/both.sha256 \
-            && shasum -a 256 -c ../reports/both.sha256)
-          artifact=MeloX-QuickEffects-Watch-unsigned.ipa
-          mkdir staging
-          cp build/MeloX-iOS-unsigned.ipa "staging/$artifact"
-          awk -v name="$artifact" '$2 == "MeloX-iOS-unsigned.ipa" { print $1 "  " name }' \
-            reports/both.sha256 > "staging/$artifact.sha256"
-          (cd staging && shasum -a 256 -c "$artifact.sha256")
-          mv staging verified
-    artifacts:
-      - verified/MeloX-QuickEffects-Watch-unsigned.ipa
-      - verified/MeloX-QuickEffects-Watch-unsigned.ipa.sha256
-      - reports/*
-
-  ios-dj-ui:
-    name: Sonora DJ - Main tab and Now Playing on iPhone and iPad Pro
-    instance_type: mac_mini_m2
-    max_build_duration: 40
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *djPreflight
-      - name: Select devices, load both decks from DJ, verify clock, navigation and player shortcut
+          python3 -m unittest -v Tools.Tests.test_sing 2>&1 | tee reports/sing-tests.log
+      - name: Build and verify unsigned Sonora packages
         script: |
           set -euo pipefail
-          bash .github/scripts/check_quick_effects_ui.sh testDJFromMainTab 2>&1 | tee reports/dj-ui.log
-          git diff --exit-code HEAD --stat
-    artifacts:
-      - reports/*
-
-  ios-dj:
-    name: Sonora DJ - Apple audio and build validation
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *djPreflight
-      - *djTests
-      - *validate
-    artifacts:
-      - reports/*
-
-  ios-dj-watch-ipa:
-    name: Sonora DJ - Apple validation + unsigned Watch test IPA
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      xcode: "27.2"
-    scripts:
-      - *djPreflight
-      - *djTests
-      - *validate
-      - name: Build the independent Sonora device variants
-        script: |
-          set -euo pipefail
-          revision=$(cat reports/validated-revision.txt)
+          revision=$(cat reports/SOURCE-REVISION.txt)
           test "$(git rev-parse HEAD)" = "$revision"
-          git diff --exit-code HEAD --stat
           export MELOX_BUILD_BUNDLE_VARIANT=sonora RELEASE_NOTES_CURRENT_REF="$revision"
           bash build_ios_unsigned.sh 2>&1 | tee reports/build.log
-      - name: Inspect signatures, dependencies, companion IDs, DJ resources and SHA256
-        script: |
-          set -euo pipefail
-          revision=$(cat reports/validated-revision.txt)
-          test "$(git rev-parse HEAD)" = "$revision"
-          git diff --exit-code HEAD --stat
-          python3 .github/scripts/check_ipa_binaries.py \
-            build/MeloX-iOS{,-no-watch}-unsigned.ipa 2>&1 | tee reports/binaries.log
-          python3 .github/scripts/check_sonora_dj_ipa.py "$revision" 2>&1 | tee reports/verification.log
-          (cd build && shasum -a 256 MeloX-iOS{,-no-watch}-unsigned.ipa > ../reports/both.sha256 \
-            && shasum -a 256 -c ../reports/both.sha256)
-          artifact=Sonora-DJ-Watch-unsigned.ipa
-          mkdir staging
-          cp build/MeloX-iOS-unsigned.ipa "staging/$artifact"
-          awk -v name="$artifact" '$2 == "MeloX-iOS-unsigned.ipa" { print $1 "  " name }' \
-            reports/both.sha256 > "staging/$artifact.sha256"
-          (cd staging && shasum -a 256 -c "$artifact.sha256")
-          mv staging verified
+          python3 .github/scripts/check_ipa_binaries.py build/MeloX-iOS{,-no-watch}-unsigned.ipa
+          python3 - <<'PY' | tee reports/verification.log
+          import zipfile, plistlib, json
+          from pathlib import Path
+          revision=Path('reports/SOURCE-REVISION.txt').read_text().strip()
+          for file in ('MeloX-iOS-unsigned.ipa','MeloX-iOS-no-watch-unsigned.ipa'):
+              with zipfile.ZipFile('build/'+file) as z:
+                  assert z.testzip() is None
+                  app='Payload/MeloX.app/'
+                  info=plistlib.loads(z.read(app+'Info.plist'))
+                  assert info['CFBundleIdentifier']=='Lxrd.Sonora'
+                  notes=json.loads(z.read(app+'ReleaseNotes.json'))
+                  assert notes['sourceRevision']==revision
+                  print(file, info['CFBundleIdentifier'], notes['sourceRevision'])
+          PY
+          mkdir -p verified
+          cp build/MeloX-iOS-unsigned.ipa verified/Sonora-Watch-unsigned.ipa
+          cp build/MeloX-iOS-no-watch-unsigned.ipa verified/Sonora-no-watch-unsigned.ipa
+          cp reports/SOURCE-REVISION.txt verified/
+          (cd verified && shasum -a 256 *.ipa | tee SHA256.txt && shasum -a 256 -c SHA256.txt)
     artifacts:
-      - verified/Sonora-DJ-Watch-unsigned.ipa
-      - verified/Sonora-DJ-Watch-unsigned.ipa.sha256
+      - verified/*.ipa
+      - verified/SHA256.txt
+      - verified/SOURCE-REVISION.txt
       - reports/*
