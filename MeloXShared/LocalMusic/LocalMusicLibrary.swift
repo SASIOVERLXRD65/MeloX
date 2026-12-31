@@ -111,11 +111,20 @@ actor LocalMusicLibrary {
         let ext = track.fileExtension
         if let location = track.location {
             let access = LocalMusicFolderAccess(try folders.resolve(location.folderID))
-            return PlaybackSource(url: access.url.appending(path: location.relativePath),
-                                  bitrate: nil, format: ext, folderAccess: access)
+            let file = access.url.appending(path: location.relativePath)
+            #if os(iOS)
+            return PlaybackSource(url: file, bitrate: nil, format: ext, folderAccess: access,
+                                  singInput: .authorizedFile(file))
+            #else
+            return PlaybackSource(url: file, bitrate: nil, format: ext, folderAccess: access)
+            #endif
         }
         let url = directory.appending(path: "audio").appendingPathExtension(ext)
+        #if os(iOS)
+        return PlaybackSource(url: url, bitrate: nil, format: ext, singInput: .authorizedFile(url))
+        #else
         return PlaybackSource(url: url, bitrate: nil, format: ext)
+        #endif
     }
 
     private func readTrack(in directory: URL) throws -> LocalMusicTrack {

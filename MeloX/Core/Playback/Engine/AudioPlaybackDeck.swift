@@ -85,7 +85,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
                 bufferSizeInSeconds: max(source.preferredForwardBufferDuration, 8),
                 secondsRequiredToStartPlaying: 0.3, gracePeriodAfterSeekInSeconds: 0.1),
             outputFormat: format,
-            accompaniment: sing.bind(url: source.url, format: format, id: identifier))
+            accompaniment: sing.bind(input: source.singInput, format: format))
         self.player = player
         channelCount = format?.channelCount ?? 2
         player.volume = 0

@@ -31,8 +31,35 @@ class SingTests(unittest.TestCase):
         session = session.replace("import AVFoundation", "import Foundation").replace("import AudioStreaming", "").replace("import Demucs", "")
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / "main.swift"
-            main.write_text(session + (ROOT / "Tests/Playback/SingChecks.swift").read_text())
+            inputs = (ENGINE.parent / "Queue/PlaybackSource.swift").read_text().split("struct PlaybackSource:")[0]
+            main.write_text(inputs + session + (ROOT / "Tests/Playback/SingChecks.swift").read_text())
             exe = Path(tmp) / "sing"
             subprocess.run(["swiftc", "-parse-as-library", *(["-use-ld=lld"] if sys.platform == "linux" else []),
                             AUDIO / "AccompanimentMix.swift", main, "-o", exe], check=True)
             subprocess.run([exe], check=True, timeout=10)
+
+    def test_packaged_model(self):
+        from Tools import bundle_sing_model as model
+        import hashlib
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        data = b"offline model fixture"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(model, "SIZE", len(data)), \
+                patch.object(model, "SHA256", hashlib.sha256(data).hexdigest()), \
+                patch.object(model, "urlopen", side_effect=AssertionError("network")):
+            cache = Path(tmp) / "cache"
+            cache.mkdir()
+            app = Path(tmp) / "MeloX.app"
+            app.mkdir()
+            (app / "Sing-NOTICE.txt").write_text("fixture")
+            (cache / model.NAME).write_bytes(data)
+            model.stage(cache, app)
+            for variant in ("watch", "phone"):
+                ipa = Path(tmp) / (variant + ".ipa")
+                with ZipFile(ipa, "w") as archive:
+                    for item in app.iterdir():
+                        archive.write(item, "Payload/MeloX.app/" + item.name)
+                model.check_ipa(ipa)
+            (cache / model.NAME).write_bytes(b"x" * len(data))
+            with self.assertRaises(ValueError):
+                model.stage(cache, app)

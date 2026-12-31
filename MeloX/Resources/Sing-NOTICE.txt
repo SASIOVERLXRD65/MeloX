@@ -4,7 +4,10 @@ https://github.com/SplitFireAI/demucs-swift
 demucs-rs SDK swift-v0.1.0 https://github.com/SplitFireAI/demucs-rs
 Both are provided under Apache License 2.0, reproduced below.
 
-The optional four-stem HTDemucs model is downloaded by the SDK on first use.
+Bundled four-stem HTDemucs model, converted to safetensors by set-soft.
+https://huggingface.co/set-soft/audio_separation/blob/939723568b2dca203e61cc7294317ba38549964f/Demucs/htdemucs.safetensors
+SHA-256 8193504cdfb3943adaf039b8acb524a46e87ebf232c383ac7a32c80a6578423e
+The weights are included unmodified under the MIT license below.
 Converted weights: https://huggingface.co/set-soft/audio_separation (MIT model card)
 Original model: https://github.com/facebookresearch/demucs
 

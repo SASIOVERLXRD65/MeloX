@@ -89,7 +89,15 @@ final class MusicSourceLibrary {
         if uri.hasPrefix("asset://") { url = try package.asset(uri) }
         else if let remote = URL(string: uri), package.manifest.allows(remote) { url = remote }
         else { throw MusicSourceError("PERMISSION_DENIED") }
-        return PlaybackSource(url: url, bitrate: nil, format: url.pathExtension, headers: response["headers"] as? [String: String] ?? [:])
+        let headers = response["headers"] as? [String: String] ?? [:]
+        #if os(iOS)
+        let input = SingInput.provider(playback: url, capabilities: package.manifest.capabilities,
+                                       response: response, asset: package.asset)
+        return PlaybackSource(url: url, bitrate: nil, format: url.pathExtension,
+                              headers: headers, singInput: input)
+        #else
+        return PlaybackSource(url: url, bitrate: nil, format: url.pathExtension, headers: headers)
+        #endif
     }
 
     private func package(id: String) throws -> MusicSourcePackage {

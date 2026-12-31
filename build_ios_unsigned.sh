@@ -109,6 +109,8 @@ if [[ ! -f "$APP_PATH/ReleaseNotes.json" || ! -f "$APP_PATH/ReleaseNotes.md" ]];
   exit 1
 fi
 
+python3 "$ROOT/Tools/bundle_sing_model.py" --cache "$BUILD/SingModel" --app "$APP_PATH"
+
 WIDGET_PATH="$APP_PATH/PlugIns/MeloXLyricsWidget.appex"
 WATCH_PATH="$APP_PATH/Watch/MeloX Watch App.app"
 
@@ -158,6 +160,7 @@ ditto --norsrc "$APP_PATH" "$STAGING/Payload/$APP_NAME.app"
 ditto -c -k --norsrc --keepParent "$STAGING/Payload" "$IPA_PATH"
 # Copy the compressed entries directly so both variants use the same iOS build.
 zip -qd "$IPA_PATH" "Payload/$APP_NAME.app/Watch/*" --out "$NO_WATCH_IPA_PATH"
+python3 "$ROOT/Tools/bundle_sing_model.py" --ipa "$IPA_PATH" "$NO_WATCH_IPA_PATH"
 
 for ipa in "$IPA_PATH" "$NO_WATCH_IPA_PATH"; do
   unzip -tq "$ipa"
